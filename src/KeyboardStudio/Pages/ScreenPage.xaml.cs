@@ -122,6 +122,30 @@ public partial class ScreenPage : UserControl
         if (dlg.ShowDialog() == true) ImportPaths([dlg.FolderName]);
     }
 
+    private void Banner_Click(object sender, RoutedEventArgs e) =>
+        AddMade(Controls.ScreenTemplateDialog.Banner(Window.GetWindow(this), App.Model.Lcd), "text banner");
+
+    private void Slideshow_Click(object sender, RoutedEventArgs e) =>
+        AddMade(Controls.ScreenTemplateDialog.Slideshow(Window.GetWindow(this), App.Model.Lcd), "slideshow");
+
+    private void AddMade((string Name, ScreenTemplates.Result Frames)? made, string origin)
+    {
+        if (made is not { } m) return;
+        using (m.Frames)
+        {
+            try
+            {
+                var item = Library.CreateFromFrames(m.Name, m.Frames.Frames, origin);
+                LoadLibrary(item.Id);
+                UploadStatus.Text = $"Added \"{m.Name}\" to the library. Upload it to show it on the keyboard.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
+            {
+                UploadStatus.Text = $"Couldn't save it to the library: {ex.Message}";
+            }
+        }
+    }
+
     private void ImportPaths(IEnumerable<string> paths)
     {
         string? last = null;
@@ -363,7 +387,7 @@ public partial class ScreenPage : UserControl
         return bmp;
     }
 
-    private static BitmapSource FromBitmap(System.Drawing.Bitmap b)
+    internal static BitmapSource FromBitmap(System.Drawing.Bitmap b)
     {
         var rect = new System.Drawing.Rectangle(0, 0, b.Width, b.Height);
         var data = b.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);

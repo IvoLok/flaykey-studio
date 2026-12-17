@@ -27,6 +27,10 @@
                     <UniformGrid Columns="2" Margin="0,0,0,6">
                         <Button Content="Add file..." Click="AddFile_Click" Margin="0,0,4,0"/>
                         <Button Content="Add folder..." Click="AddFolder_Click" Margin="4,0,0,0"/>
+                        <Button Content="Text banner..." Click="Banner_Click" Margin="0,6,4,0" AutomationProperties.AutomationId="screen-banner"
+                                ToolTip="Scrolling or still text, in your colors"/>
+                        <Button Content="Slideshow..." Click="Slideshow_Click" Margin="4,6,0,0" AutomationProperties.AutomationId="screen-slideshow"
+                                ToolTip="Several pictures, one after another"/>
                     </UniformGrid>
                     <Button Content="Import from stock app" Click="ImportStock_Click" Margin="0,0,0,10"
                             ToolTip="Copies the animations you made in the official AJAZZ or AULA driver, with their frame timings"/>
@@ -60,13 +64,15 @@
                                       ToolTip="Show the exact 16-bit colors the screen will display"/>
                             <TextBlock x:Name="ItemTitle" Text="No animation selected" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <!-- 240x135 panel shown at 2x inside a bezel -->
-                        <Border HorizontalAlignment="Center" Background="#050506" CornerRadius="14" Padding="14" BorderBrush="{DynamicResource Line}" BorderThickness="1">
-                            <Grid Width="480" Height="270">
-                                <Image x:Name="PreviewImage" RenderOptions.BitmapScalingMode="NearestNeighbor" Stretch="Fill"/>
-                                <TextBlock x:Name="PreviewHint" Text="240 × 135" Foreground="#555" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Border>
+                        <!-- 240x135 panel shown at 2x inside a bezel; shrinks when the column is narrower -->
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
+                            <Border Background="#050506" CornerRadius="14" Padding="14" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                                <Grid Width="480" Height="270">
+                                    <Image x:Name="PreviewImage" RenderOptions.BitmapScalingMode="NearestNeighbor" Stretch="Fill"/>
+                                    <TextBlock x:Name="PreviewHint" Text="240 × 135" Foreground="#555" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                        </Viewbox>
                         <DockPanel Margin="0,12,0,0">
                             <Button x:Name="PlayButton" DockPanel.Dock="Left" Width="40" Click="Play_Click" Style="{StaticResource Ghost}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Content="&#xE769;" ToolTip="Play / pause"/>
                             <TextBlock x:Name="FrameLabel" DockPanel.Dock="Right" Width="90" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Hint}"/>

@@ -23,6 +23,9 @@ internal static class AppTests
         ("macro file: import must fit the keyboard", MacroFileFits),
         ("battery: time left from the drain since the last charge", BatteryEstimate),
         ("battery: history keeps changes and a reading every 10 min", BatteryHistoryFile),
+        ("screen: scrolling banner stays within frame and timing limits", BannerScroll),
+        ("screen: still banner fits its text on screen", BannerStill),
+        ("screen: slideshow holds each picture and cuts what doesn't fit", Slideshow),
         ("profiles: app names are normalized", AppNames),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
         ("music: silence, hiss and mute give no bars", SpectrumSilence),
@@ -245,6 +248,85 @@ internal static class AppTests
         Check.Eq("50 70", string.Join(' ', pruned.Readings.Select(r => r.Percent)), "bad lines skipped when reading");
         pruned.Add(69);
         Check.Eq("70 69", string.Join(' ', new BatteryHistory(KeyboardModel.Ak980).Readings.Select(r => r.Percent)), "readings older than 30 days dropped");
+    }
+
+
+    private static int LitColumns(System.Drawing.Bitmap b)
+    {
+        int lit = 0;
+        for (int x = 0; x < b.Width; x++)
+            for (int y = 0; y < b.Height; y += 2)
+                if (b.GetPixel(x, y).R > 128) { lit++; break; }
+        return lit;
+    }
+
+    private static void BannerScroll()
+    {
+        var g = KeyboardModel.F108Pro.Lcd;
+        using var shortText = ScreenTemplates.Banner(new BannerSpec("Hi", System.Drawing.Color.White, System.Drawing.Color.Black), g);
+        Check.True(shortText.Frames.Count is > 10 and <= 141, $"short text: {shortText.Frames.Count} frames");
+        Check.Eq(40, shortText.Frames[0].DelayMs, "25 frames a second at normal speed");
+        Check.True(shortText.Note is null, "no warning for short text");
+        Check.True(LitColumns(shortText.Frames[0].Image) > 20, "the first frame shows the text (thumbnail)");
+        Check.True(shortText.Frames.All(f => f.Image.Width == 240 && f.Image.Height == 135), "frames are screen-sized");
+
+        using var longText = ScreenTemplates.Banner(new BannerSpec(new string('W', 120), System.Drawing.Color.White, System.Drawing.Color.Black), g);
+        Check.Eq(g.MaxFrames, longText.Frames.Count, "a long text is squeezed into the screen's frames");
+        Check.True(longText.Frames.All(f => f.DelayMs is >= 20 and <= 510 && f.DelayMs % 2 == 0), "delays the keyboard can store (2 ms units, up to 510)");
+        Check.True(longText.Note is not null, "and the user is told it jumps");
+
+        using var slow = ScreenTemplates.Banner(new BannerSpec("Hi", System.Drawing.Color.White, System.Drawing.Color.Black, Speed: BannerSpeed.Slow), g);
+        double pxPerSec(ScreenTemplates.Result r) => (240 + 1.0) / (r.Frames.Count * r.Frames[0].DelayMs / 1000.0);
+        Check.True(pxPerSec(slow) < pxPerSec(shortText), "slow moves fewer pixels a second");
+    }
+
+    private static void BannerStill()
+    {
+        var g = KeyboardModel.Ak980.Lcd;
+        using var r = ScreenTemplates.Banner(new BannerSpec("Back in 5 minutes, grabbing coffee", System.Drawing.Color.White, System.Drawing.Color.Black, Scroll: false), g);
+        Check.Eq(1, r.Frames.Count, "one frame");
+        var b = r.Frames[0].Image;
+        Check.True(LitColumns(b) > 100, "text spread over the screen");
+        bool edgeLit = Enumerable.Range(0, 135).Any(y => b.GetPixel(0, y).R > 128 || b.GetPixel(239, y).R > 128)
+                       || Enumerable.Range(0, 240).Any(x => b.GetPixel(x, 0).R > 128 || b.GetPixel(x, 134).R > 128);
+        Check.True(!edgeLit, "nothing cut off at the edges");
+    }
+
+    private static void Slideshow()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"kbstudio-slides-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var files = new List<string>();
+            foreach (var (name, color, w, h) in new[] { ("a", System.Drawing.Color.Red, 400, 400), ("b", System.Drawing.Color.Lime, 1920, 1080), ("c", System.Drawing.Color.Blue, 100, 300) })
+            {
+                using var bmp = new System.Drawing.Bitmap(w, h);
+                using (var gr = System.Drawing.Graphics.FromImage(bmp)) gr.Clear(color);
+                var path = Path.Combine(dir, name + ".png");
+                bmp.Save(path);
+                files.Add(path);
+            }
+            var g = KeyboardModel.F108Pro.Lcd;
+            using var r = ScreenTemplates.Slideshow(files, 3, fill: false, System.Drawing.Color.Black, g);
+            Check.Eq(18, r.Frames.Count, "3 pictures × 3 s = 18 frames of 500 ms");
+            Check.True(r.Frames.All(f => f.DelayMs == 500), "500 ms each");
+            Check.Eq(System.Drawing.Color.Red.ToArgb(), r.Frames[0].Image.GetPixel(120, 67).ToArgb(), "first picture first");
+            Check.Eq(System.Drawing.Color.Black.ToArgb(), r.Frames[0].Image.GetPixel(5, 67).ToArgb(), "a square picture gets side bars");
+            Check.Eq(System.Drawing.Color.Lime.ToArgb(), r.Frames[6].Image.GetPixel(120, 67).ToArgb(), "second picture after 3 s");
+            Check.Eq(System.Drawing.Color.Blue.ToArgb(), r.Frames[17].Image.GetPixel(120, 67).ToArgb(), "third picture last");
+
+            using var filled = ScreenTemplates.Slideshow(files, 1, fill: true, System.Drawing.Color.Black, g);
+            Check.Eq(System.Drawing.Color.Red.ToArgb(), filled.Frames[0].Image.GetPixel(2, 67).ToArgb(), "fill: no bars");
+
+            using var single = ScreenTemplates.Slideshow(files.Take(1).ToList(), 5, fill: false, System.Drawing.Color.Black, g);
+            Check.Eq(1, single.Frames.Count, "one picture is one frame (no repeats to upload)");
+
+            using var tooLong = ScreenTemplates.Slideshow(files, 30, fill: false, System.Drawing.Color.Black, g);
+            Check.Eq(2, tooLong.Frames.Count / 60, "only 2 pictures of 30 s fit into 141 frames");
+            Check.True(tooLong.Note is not null && tooLong.Frames.Count <= g.MaxFrames, "and the user is told");
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     // ------------------------------------------------------------ music visualizer

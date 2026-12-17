@@ -160,6 +160,20 @@ public static class Library
         return item;
     }
 
+    /// <summary>Saves made-here frames (a text banner or slideshow) as a frame folder with their timings.</summary>
+    public static LibraryItem CreateFromFrames(string name, IReadOnlyList<(Bitmap Image, int DelayMs)> frames, string origin)
+    {
+        var item = new LibraryItem { Name = name, Source = "frames", Origin = origin };
+        var dst = Path.Combine(item.Folder, "frames");
+        Directory.CreateDirectory(dst);
+        for (int i = 0; i < frames.Count; i++)
+            frames[i].Image.Save(Path.Combine(dst, $"{i}.png"), ImageFormat.Png);
+        item.FrameDelays = frames.Select(f => f.DelayMs).ToList();
+        Save(item);
+        TrySaveThumbnail(item);
+        return item;
+    }
+
     public static LibraryItem ImportStock(StockImporter.StockAnimation a)
     {
         var item = new LibraryItem { Name = a.Name, Source = "frames" };
