@@ -6,7 +6,7 @@
         <StackPanel>
             <TextBlock Text="Live lighting" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                       Text="Effects the app draws on the keyboard while it runs (also from the tray). Nothing is stored on the keyboard: when you stop, it goes back to its own lighting by itself within a second. Needs the USB cable."/>
+                       Text="Effects the app draws on the keyboard while it runs (also from the tray). Nothing is stored on the keyboard: when you stop, your own key colors come back right away (a stored effect like a wave takes a few seconds). Needs the USB cable."/>
             <TextBlock x:Name="Unsupported" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource Warn}"/>
 
             <Grid x:Name="Body" Margin="0,16,0,0">
@@ -61,11 +61,21 @@
                             <TextBlock Text="Alerts" FontWeight="SemiBold" Margin="0,0,0,4"/>
                             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"
                                        Text="Shown on top of the effect, or on top of your own key colors when no effect runs. They work while the app is open, even in the tray."/>
-                            <CheckBox x:Name="MicBox" Content="Microphone muted: F1–F12 pulse red" Click="Setting_Changed"/>
-                            <CheckBox x:Name="VolumeBox" Content="Volume change: show the level on 1–0" Click="Setting_Changed" Margin="0,6,0,0"/>
-                            <CheckBox x:Name="CapsBox" Content="Caps Lock on: letters light up amber" Click="Setting_Changed" Margin="0,6,0,0"/>
-                            <CheckBox x:Name="RemapBox" Content="Show my remapped keys in cyan" Click="Setting_Changed" Margin="0,6,0,0"/>
-                            <CheckBox x:Name="AttentionBox" Content="An app wants attention (its taskbar button blinks): pulse blue" Click="Setting_Changed" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="MicBox" Click="Setting_Changed">
+                                <TextBlock Text="Microphone muted: F1–F12 pulse red" TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <CheckBox x:Name="VolumeBox" Click="Setting_Changed" Margin="0,6,0,0">
+                                <TextBlock Text="Volume change: show the level on 1–0" TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <CheckBox x:Name="CapsBox" Click="Setting_Changed" Margin="0,6,0,0">
+                                <TextBlock Text="Caps Lock on: letters light up amber" TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <CheckBox x:Name="RemapBox" Click="Setting_Changed" Margin="0,6,0,0">
+                                <TextBlock Text="Show my remapped keys in cyan" TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <CheckBox x:Name="AttentionBox" Click="Setting_Changed" Margin="0,6,0,0">
+                                <TextBlock Text="An app wants attention (its taskbar button blinks): pulse blue" TextWrapping="Wrap"/>
+                            </CheckBox>
                             <Button Content="Test blue pulse" HorizontalAlignment="Left" Margin="0,10,0,0" Click="Attention_Click" AutomationProperties.AutomationId="live-attention"/>
                         </StackPanel>
                     </Border>

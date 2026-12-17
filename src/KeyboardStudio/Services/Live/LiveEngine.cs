@@ -65,6 +65,13 @@ public sealed class LiveEngine : IDisposable
     private const int FrameMs = 40; // 25 fps; the stock app's fastest is 30 ms
     /// <summary>How long the visualizer keeps going after the sound stops (gaps between songs, quiet passages).</summary>
     private static readonly TimeSpan MusicHold = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// The keyboard keeps showing the last streamed frame for a few seconds before it goes back to its own lighting.
+    /// When an alert or effect ends, frames of the user's own key colors are sent for this long, so their colors come
+    /// back at once and the keyboard's own switch-back later changes nothing visible.
+    /// </summary>
+    private static readonly TimeSpan Handover = TimeSpan.FromSeconds(1);
     private readonly DeviceContext _device;
     private readonly List<LayoutKey> _keys;
     private readonly float _minX, _maxX, _minY, _maxY;
@@ -173,6 +180,7 @@ public sealed class LiveEngine : IDisposable
         DateTime volumeShownUntil = DateTime.MinValue;
         DateTime lastSound = DateTime.MinValue;
         string lastState = "";
+        DateTime handoverUntil = DateTime.MinValue;
         var colors = new Dictionary<int, Rgb>();
 
         while (_running)
@@ -278,7 +286,13 @@ public sealed class LiveEngine : IDisposable
                     else _attentionUntil = null;
                 }
 
-                if (!effect && !alert)
+                // Just after an alert or effect: the user's own per-key colors, see Handover. With a stored effect
+                // (wave, breathing…) there's nothing to match, so the keyboard switches back by itself.
+                bool handover = !effect && !alert && DateTime.Now < handoverUntil
+                                && _device.Settings.ActiveLighting == LightingKind.PerKey;
+                if (handover) EnsureBase(colors);
+
+                if (!effect && !alert && !handover)
                 {
                     status = waitingForMusic ? "Waiting for music. The keyboard shows its own lighting until something plays."
                         : _effectOn ? "Effect is off" : "Stopped. The keyboard shows its own lighting.";
@@ -296,8 +310,9 @@ public sealed class LiveEngine : IDisposable
                         long s0 = clock.ElapsedMilliseconds;
                         bool sent = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor), out timing, out var error);
                         sendMs = clock.ElapsedMilliseconds - s0;
-                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : "Showing an alert"
+                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : alert ? "Showing an alert" : "Back to your own colors"
                             : "The keyboard didn't take the last frame; retrying.";
+                        if (effect || alert) handoverUntil = DateTime.Now + Handover;
                         if (error is not null) LiveLog.Write($"send failed: {error}");
                     }
                     Frame?.Invoke(bytes, status);
