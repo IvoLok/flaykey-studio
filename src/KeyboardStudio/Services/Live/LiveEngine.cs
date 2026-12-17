@@ -51,8 +51,42 @@ public sealed record LiveSettings
     public bool CapsLockAlert { get; init; }
     /// <summary>Keys with a remap on the normal layer are shown in cyan.</summary>
     public bool RemapHighlight { get; init; }
-    /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses blue.</summary>
+    /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses in that app's color.</summary>
     public bool AttentionAlert { get; init; }
+    /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → pulse color; others pulse <see cref="AttentionColor"/>.</summary>
+    public Dictionary<string, string> AttentionColors { get; init; } = DefaultAttentionColors();
+    public string AttentionColor { get; init; } = "#2659FF";
+    /// <summary>Holding Ctrl, Win or Alt (Ctrl+Shift too) lights the keys of common shortcuts, see <see cref="Shortcuts"/>.</summary>
+    public bool ShortcutHelper { get; init; }
+    /// <summary>When the input language isn't <see cref="MainLanguage"/>, the keys that switch language light up.</summary>
+    public bool LanguageAlert { get; init; }
+    /// <summary>Culture name of the main input language ("en-US"); null means Windows' default input language.</summary>
+    public string? MainLanguage { get; init; }
+    /// <summary>Esc turns red while an app uses the microphone or the camera.</summary>
+    public bool PrivacyAlert { get; init; }
+    /// <summary>The C key flashes when something is copied to the clipboard.</summary>
+    public bool ClipboardAlert { get; init; }
+    /// <summary>While Num Lock is off, the number pad glows.</summary>
+    public bool NumLockAlert { get; init; }
+    /// <summary>While Windows is locked, the keyboard dims to a slow glow of its own colors.</summary>
+    public bool LockedGlow { get; init; }
+
+    /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
+                            || LanguageAlert || PrivacyAlert || ClipboardAlert || NumLockAlert || LockedGlow;
+
+    public static Dictionary<string, string> DefaultAttentionColors() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["discord"] = "#5865F2",
+        ["whatsapp"] = "#25D366",
+        ["whatsapp.root"] = "#25D366",
+        ["telegram"] = "#2AABEE",
+        ["slack"] = "#E01E5A",
+        ["ms-teams"] = "#6264A7",
+        ["signal"] = "#3A76F0",
+        ["steamwebhelper"] = "#66C0F4",
+    };
 }
 
 /// <summary>
@@ -122,13 +156,41 @@ public sealed class LiveEngine : IDisposable
     /// <summary>Flashes the whole keyboard (the timer alert, also used by the test button).</summary>
     public void Flash() => _flashUntil = DateTime.Now.AddSeconds(1.8);
 
-    /// <summary>Two blue pulses: an app asked for attention (or the test button). Shown only if that alert is on.</summary>
-    public void Attention() => _attentionUntil = DateTime.Now.AddSeconds(1.6);
+    /// <summary>
+    /// Two soft pulses: an app asked for attention (or the test button), in <paramref name="colorHex"/> (that app's
+    /// color) or the default one. Shown only if that alert is on.
+    /// </summary>
+    public void Attention(string? colorHex = null)
+    {
+        _attentionHex = colorHex;
+        _attentionUntil = DateTime.Now.AddSeconds(1.6);
+    }
+
+    /// <summary>Something was copied to the clipboard: the C key flashes (if that alert is on).</summary>
+    public void ClipboardCopied() => _clipboardUntil = DateTime.Now.AddSeconds(ClipboardFlash);
+
+    /// <summary>Whether Windows is locked (set from the session notifications on the UI thread).</summary>
+    public bool Locked
+    {
+        get => _locked;
+        set => _locked = value;
+    }
+
+    private volatile bool _locked;
+    private volatile string? _attentionHex;
+    private DateTime? _clipboardUntil;
+    private const double ClipboardFlash = 0.8;
+    private static readonly Rgb ShortcutGreen = new(0.3, 1, 0.45);
+    private static readonly Rgb LanguagePink = new(1, 0.2, 0.7);
+    private static readonly Rgb PrivacyRed = new(1, 0, 0);
+    private static readonly Rgb ClipboardGreen = new(0.2, 1, 0.3);
+    /// <summary>How long a modifier is held before the shortcut helper shows (a quick Ctrl+C shows nothing).</summary>
+    private static readonly TimeSpan ShortcutHold = TimeSpan.FromMilliseconds(450);
 
     private DateTime? _attentionUntil;
     private static readonly Rgb Amber = new(1, 0.62, 0);
     private static readonly Rgb Remapped = new(0, 0.85, 1);
-    private static readonly Rgb AttentionBlue = new(0.15, 0.35, 1);
+    private static readonly Rgb AttentionBlue = new(0.15, 0.35, 1); // the default; LiveSettings.AttentionColor
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetKeyState(int virtualKey);
@@ -182,6 +244,12 @@ public sealed class LiveEngine : IDisposable
         string lastState = "";
         DateTime handoverUntil = DateTime.MinValue;
         bool? lastCaps = null;
+        var heldGroup = ModifierGroup.None;
+        var heldSince = DateTime.MinValue;
+        DateTime langNext = DateTime.MinValue, switchKeysNext = DateTime.MinValue;
+        IReadOnlyList<int> switchKeys = [];
+        string? defaultLanguage = null;
+        bool otherLanguage = false;
         var heartbeat = Stopwatch.StartNew();
         var colors = new Dictionary<int, Rgb>();
 
@@ -218,7 +286,8 @@ public sealed class LiveEngine : IDisposable
                     lastSound = DateTime.MinValue;
                 }
 
-                bool effect = _effectOn && cfg.Effect != LiveEffect.Off && !waitingForMusic;
+                // While Windows is locked with the glow on, the effect rests (the glow replaces everything).
+                bool effect = _effectOn && cfg.Effect != LiveEffect.Off && !waitingForMusic && !(cfg.LockedGlow && _locked);
                 if (effect) RenderEffect(cfg, t, colors, spectrum);
 
                 // ---- alerts on top
@@ -267,6 +336,36 @@ public sealed class LiveEngine : IDisposable
                     foreach (var led in remapped) colors[led] = Remapped;
                     alert = true;
                 }
+                if (cfg.NumLockAlert && !SystemSignals.NumLockOn())
+                {
+                    EnsureBase(colors);
+                    foreach (var k in _keys.Where(k => k.Code is >= 0x53 and <= 0x63)) // Num Lock and the number pad
+                        colors[k.Led] = Amber;
+                    alert = true;
+                }
+                if (cfg.LanguageAlert)
+                {
+                    if (DateTime.Now >= langNext)
+                    {
+                        langNext = DateTime.Now.AddMilliseconds(300);
+                        if (DateTime.Now >= switchKeysNext)
+                        {
+                            switchKeys = SystemSignals.LanguageSwitchKeys();
+                            defaultLanguage = SystemSignals.DefaultLanguage();
+                            switchKeysNext = DateTime.Now.AddSeconds(30);
+                        }
+                        string? main = cfg.MainLanguage ?? defaultLanguage;
+                        string? now = SystemSignals.CurrentLanguage();
+                        // Unknown (no window in front, locked screen): keep what was shown.
+                        if (now is not null && main is not null) otherLanguage = !string.Equals(now, main, StringComparison.OrdinalIgnoreCase);
+                    }
+                    if (otherLanguage)
+                    {
+                        EnsureBase(colors);
+                        foreach (var k in _keys.Where(k => switchKeys.Contains(k.Code))) colors[k.Led] = LanguagePink;
+                        alert = true;
+                    }
+                }
                 // Diagnostics for "the Caps Lock highlight sometimes doesn't show": every change the engine sees, and
                 // a sign of life every 5 minutes (a gap in the log then means the thread was stuck).
                 bool caps = CapsLockOn();
@@ -287,18 +386,70 @@ public sealed class LiveEngine : IDisposable
                         colors[k.Led] = Amber;
                     alert = true;
                 }
+                if (cfg.PrivacyAlert && SystemSignals.MicOrCameraInUse())
+                {
+                    EnsureBase(colors);
+                    foreach (var k in _keys.Where(k => k.Code == 0x29)) colors[k.Led] = PrivacyRed; // Esc
+                    alert = true;
+                }
+                if (cfg.ShortcutHelper)
+                {
+                    var group = SystemSignals.HeldModifiers();
+                    // Going from one held group to another (Ctrl, then Ctrl+Shift) keeps showing: no new wait.
+                    if (group != heldGroup)
+                    {
+                        if (heldGroup == ModifierGroup.None || group == ModifierGroup.None) heldSince = DateTime.Now;
+                        heldGroup = group;
+                    }
+                    if (group != ModifierGroup.None && DateTime.Now - heldSince >= ShortcutHold)
+                    {
+                        // The shortcut keys bright on a dimmed keyboard, the held modifiers white.
+                        EnsureBase(colors);
+                        foreach (var k in _keys) colors[k.Led] = colors[k.Led] * 0.2;
+                        var keys = Shortcuts.Groups[group].Select(s => s.Code).ToHashSet();
+                        var mods = Shortcuts.ModifierKeys(group);
+                        foreach (var k in _keys)
+                        {
+                            if (keys.Contains(k.Code)) colors[k.Led] = ShortcutGreen;
+                            else if (mods.Contains(k.Code)) colors[k.Led] = Rgb.White;
+                        }
+                        alert = true;
+                    }
+                }
+                if (_clipboardUntil is { } copied)
+                {
+                    if (cfg.ClipboardAlert && DateTime.Now < copied)
+                    {
+                        EnsureBase(colors);
+                        double fade = (copied - DateTime.Now).TotalSeconds / ClipboardFlash;
+                        foreach (var k in _keys.Where(k => k.Code == 0x06)) colors[k.Led] = Rgb.Lerp(colors[k.Led], ClipboardGreen, fade); // C
+                        alert = true;
+                    }
+                    else _clipboardUntil = null;
+                }
                 if (_attentionUntil is { } att)
                 {
                     if (cfg.AttentionAlert && DateTime.Now < att)
                     {
                         EnsureBase(colors);
-                        // Two soft blue pulses over 1.6 s, on top of everything.
+                        // Two soft pulses over 1.6 s in the app's color, on top of everything.
+                        string? hex = _attentionHex ?? cfg.AttentionColor;
+                        var pulseColor = hex is not null && KeyboardSetup.TryParseColor(hex, out _) ? Rgb.Parse(hex) : AttentionBlue;
                         double remaining = (att - DateTime.Now).TotalSeconds;
                         double pulse = Math.Pow(Math.Sin(remaining / 1.6 * Math.PI * 2), 2);
-                        foreach (var k in _keys) colors[k.Led] = Rgb.Lerp(colors[k.Led], AttentionBlue, pulse);
+                        foreach (var k in _keys) colors[k.Led] = Rgb.Lerp(colors[k.Led], pulseColor, pulse);
                         alert = true;
                     }
                     else _attentionUntil = null;
+                }
+                if (cfg.LockedGlow && _locked)
+                {
+                    // Windows is locked: only a slow, dim breathing of the keyboard's own colors (every 6 s).
+                    colors.Clear();
+                    EnsureBase(colors);
+                    double glow = 0.06 + 0.24 * (0.5 - 0.5 * Math.Cos(t * Math.PI / 3));
+                    foreach (var k in _keys) colors[k.Led] = colors[k.Led] * glow;
+                    alert = true;
                 }
 
                 // Just after an alert or effect: the keyboard's own colors, see Handover. Without a reading or saved
@@ -420,7 +571,7 @@ public sealed class LiveEngine : IDisposable
     /// </summary>
     private void ReadOwnColorsWhenIdle(LiveSettings cfg)
     {
-        if (!(cfg.CapsLockAlert || cfg.RemapHighlight || cfg.MicMuteAlert || cfg.VolumeAlert || cfg.AttentionAlert)) return;
+        if (!cfg.AnyAlert) return;
         if (OwnColorsValid || DateTime.Now - _lastStreamed < OwnLightingBack || DateTime.Now - _lightingSince < TimeSpan.FromSeconds(3)) return;
         if (DateTime.Now < _nextOwnRead || !_device.Service.IsConnected || _device.Service.IsBusy) return;
         string forLighting = Lighting();

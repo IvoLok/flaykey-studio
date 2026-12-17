@@ -27,6 +27,10 @@ internal static class AppTests
         ("screen: still banner fits its text on screen", BannerStill),
         ("screen: slideshow holds each picture and cuts what doesn't fit", Slideshow),
         ("live: CPU load meter fills with the load", CpuMeterFill),
+        ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
+        ("alerts: language switch keys follow the Windows setting", LanguageKeys),
+        ("alerts: mic and camera use counts only since boot", PrivacyEntries),
+        ("alerts: app colors and old settings files", AlertSettings),
         ("profiles: app names are normalized", AppNames),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
         ("music: silence, hiss and mute give no bars", SpectrumSilence),
@@ -344,6 +348,75 @@ internal static class AppTests
         Check.True(dark.R is > 0 and < 0.15, "unlit keys stay dimly on");
         var rightEnd = LiveEngine.CpuMeterKey(idle, busy, 1, 1.0);
         Check.True(Math.Abs(rightEnd.R - busy.R) < 0.01 && Math.Abs(rightEnd.B - busy.B) < 0.01, "the far end shows the busy color");
+    }
+
+
+    private static void ShortcutGroups()
+    {
+        Check.Eq(ModifierGroup.Ctrl, Shortcuts.Group(ctrl: true, shift: false, alt: false, win: false), "Ctrl");
+        Check.Eq(ModifierGroup.CtrlShift, Shortcuts.Group(ctrl: true, shift: true, alt: false, win: false), "Ctrl+Shift");
+        Check.Eq(ModifierGroup.Win, Shortcuts.Group(ctrl: false, shift: false, alt: false, win: true), "Win");
+        Check.Eq(ModifierGroup.WinShift, Shortcuts.Group(ctrl: false, shift: true, alt: false, win: true), "Win+Shift");
+        Check.Eq(ModifierGroup.Alt, Shortcuts.Group(ctrl: false, shift: false, alt: true, win: false), "Alt");
+        Check.Eq(ModifierGroup.None, Shortcuts.Group(ctrl: true, shift: false, alt: true, win: false), "Ctrl+Alt is AltGr");
+        Check.Eq(ModifierGroup.None, Shortcuts.Group(ctrl: false, shift: true, alt: true, win: false), "Alt+Shift switches language");
+        Check.Eq(ModifierGroup.None, Shortcuts.Group(ctrl: false, shift: true, alt: false, win: false), "Shift alone");
+        Check.Eq(ModifierGroup.None, Shortcuts.Group(ctrl: false, shift: false, alt: false, win: false), "nothing held");
+
+        // Every shortcut is a key on the F108 Pro (a full-size board; on smaller ones a missing key simply stays dark), once per group.
+        foreach (var model in new[] { KeyboardModel.F108Pro })
+        {
+            var codes = KeyboardLayout.Load(model).Keys.Select(k => k.Code).ToHashSet();
+            foreach (var (group, list) in Shortcuts.Groups)
+            {
+                foreach (var s in list) Check.True(codes.Contains(s.Code), $"{model.Name}: {Shortcuts.Title(group)} {s.Key} is on the keyboard");
+                Check.Eq(list.Count, list.Select(s => s.Code).Distinct().Count(), $"{Shortcuts.Title(group)}: no key twice");
+                foreach (var m in Shortcuts.ModifierKeys(group).Where(codes.Contains)) Check.True(list.All(s => s.Code != m), "shortcut keys aren't modifiers");
+            }
+        }
+        Check.True(Shortcuts.Groups[ModifierGroup.Ctrl].Any(s => s is { Key: "C", Action: "Copy", Code: 0x06 }), "Ctrl+C is copy on the C key");
+    }
+
+    private static void LanguageKeys()
+    {
+        var winSpace = new[] { Shortcuts.LeftWin, Shortcuts.RightWin, 0x2C };
+        Check.True(winSpace.All(SystemSignals.LanguageSwitchKeys(null).Contains), "Win+Space always");
+        Check.True(SystemSignals.LanguageSwitchKeys(null).Contains(Shortcuts.LeftAlt) && SystemSignals.LanguageSwitchKeys("1").Contains(Shortcuts.LeftShift), "default and 1: Alt+Shift");
+        Check.True(SystemSignals.LanguageSwitchKeys("2").Contains(Shortcuts.LeftCtrl) && !SystemSignals.LanguageSwitchKeys("2").Contains(Shortcuts.LeftAlt), "2: Ctrl+Shift");
+        Check.Eq(3, SystemSignals.LanguageSwitchKeys("3").Count, "3: only Win+Space");
+        Check.True(SystemSignals.LanguageSwitchKeys("4").Contains(0x35), "4: the ` key");
+    }
+
+    private static void PrivacyEntries()
+    {
+        var boot = new DateTime(2026, 12, 18, 8, 0, 0);
+        long after = boot.AddHours(1).ToFileTime(), before = boot.AddDays(-30).ToFileTime();
+        Check.True(SystemSignals.Active(0L, after, boot), "started this boot, not stopped: in use");
+        Check.True(!SystemSignals.Active(after + 1000, after, boot), "stopped: not in use");
+        Check.True(!SystemSignals.Active(0L, before, boot), "left over from an earlier boot: ignored");
+        Check.True(!SystemSignals.Active(0L, 0L, boot), "never used");
+        Check.True(!SystemSignals.Active(null, null, boot), "no values");
+        Check.True(!SystemSignals.Active(0, after, boot), "wrong value type (not a QWORD)");
+    }
+
+    private static void AlertSettings()
+    {
+        var s = new LiveSettings { AttentionColors = new(StringComparer.OrdinalIgnoreCase) { ["discord"] = "#5865F2" } };
+        Check.Eq("#5865F2", AttentionWatcher.ColorFor(s, "Discord"), "an app's color, any case");
+        Check.Eq<string?>(null, AttentionWatcher.ColorFor(s, "notepad"), "other apps: the default color");
+        Check.Eq<string?>(null, AttentionWatcher.ColorFor(s, null), "unknown app");
+        Check.True(!new LiveSettings().AnyAlert, "everything off by default");
+        Check.True(new LiveSettings { LockedGlow = true }.AnyAlert && new LiveSettings { ShortcutHelper = true }.AnyAlert, "new alerts count as alerts");
+
+        // A settings file from before these alerts: they're off, the app colors get the defaults.
+        var old = System.Text.Json.JsonSerializer.Deserialize<LiveSettings>("""{"Speed":3,"CapsLockAlert":true}""")!;
+        Check.True(old.CapsLockAlert && !old.ShortcutHelper && !old.LockedGlow && old.MainLanguage is null, "old file: new alerts off");
+        Check.True(old.AttentionColors.ContainsKey("discord"), "old file: default app colors");
+        var json = System.Text.Json.JsonSerializer.Serialize(s with { PrivacyAlert = true, MainLanguage = "bg-BG" });
+        Check.True(!json.Contains("AnyAlert"), "the computed flag isn't saved");
+        var back = System.Text.Json.JsonSerializer.Deserialize<LiveSettings>(json)!;
+        Check.True(back.PrivacyAlert && back.MainLanguage == "bg-BG" && back.AttentionColors.Count == 1, "round trip");
+        Check.Eq("#5865F2", AttentionWatcher.ColorFor(back, "DISCORD"), "loaded colors match any case");
     }
 
     // ------------------------------------------------------------ music visualizer

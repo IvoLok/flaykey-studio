@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using KeyboardStudio.Services;
+using KeyboardStudio.Controls;
 using KeyboardStudio.Services.Live;
 
 namespace KeyboardStudio.Pages;
@@ -70,6 +71,13 @@ public partial class LivePage : UserControl
         CapsBox.IsChecked = s.CapsLockAlert;
         RemapBox.IsChecked = s.RemapHighlight;
         AttentionBox.IsChecked = s.AttentionAlert;
+        ShortcutBox.IsChecked = s.ShortcutHelper;
+        LanguageBox.IsChecked = s.LanguageAlert;
+        PrivacyBox.IsChecked = s.PrivacyAlert;
+        ClipboardBox.IsChecked = s.ClipboardAlert;
+        NumLockBox.IsChecked = s.NumLockAlert;
+        LockedBox.IsChecked = s.LockedGlow;
+        FillLanguages(s.MainLanguage);
         TimerSlider.Value = 25;
         _loading = false;
         UpdateControls();
@@ -133,6 +141,13 @@ public partial class LivePage : UserControl
         CapsLockAlert = CapsBox.IsChecked == true,
         RemapHighlight = RemapBox.IsChecked == true,
         AttentionAlert = AttentionBox.IsChecked == true,
+        ShortcutHelper = ShortcutBox.IsChecked == true,
+        LanguageAlert = LanguageBox.IsChecked == true,
+        MainLanguage = (LanguageCombo.SelectedItem as LanguageChoice)?.Culture,
+        PrivacyAlert = PrivacyBox.IsChecked == true,
+        ClipboardAlert = ClipboardBox.IsChecked == true,
+        NumLockAlert = NumLockBox.IsChecked == true,
+        LockedGlow = LockedBox.IsChecked == true,
     };
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -208,9 +223,42 @@ public partial class LivePage : UserControl
 
     private void Flash_Click(object sender, RoutedEventArgs e) => _engine?.Flash();
 
+
+    private void AttentionColors_Click(object sender, RoutedEventArgs e)
+    {
+        var s = _device.Settings.Live;
+        if (AttentionColorsDialog.Ask(Window.GetWindow(this), s.AttentionColors ?? new(), s.AttentionColor) is not { } result) return;
+        s = Read() with { AttentionColors = result.Colors, AttentionColor = result.Default };
+        _device.Settings.Live = s;
+        _device.Settings.Save();
+        if (_engine is not null) _engine.Settings = s;
+    }
+
+    private void ShortcutList_Click(object sender, RoutedEventArgs e) => ShortcutLegendWindow.Show(Window.GetWindow(this));
+
+    /// <summary>A main-language choice: null culture means Windows' default input language.</summary>
+    public sealed record LanguageChoice(string? Culture, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private void FillLanguages(string? selected)
+    {
+        var items = new List<LanguageChoice>();
+        string? def = SystemSignals.DefaultLanguage();
+        items.Add(new LanguageChoice(null, def is null ? "Windows' default" : $"Default: {System.Globalization.CultureInfo.GetCultureInfo(def).DisplayName}"));
+        items.AddRange(SystemSignals.InstalledLanguages().Select(c => new LanguageChoice(c.Name, c.DisplayName)));
+        if (selected is not null && items.All(i => i.Culture != selected))
+            items.Add(new LanguageChoice(selected, selected + " (not installed)"));
+        LanguageCombo.ItemsSource = items;
+        LanguageCombo.SelectedItem = items.FirstOrDefault(i => i.Culture == selected) ?? items[0];
+    }
+
+    private void Language_Changed(object sender, SelectionChangedEventArgs e) => Setting_Changed(sender, e);
     private void Attention_Click(object sender, RoutedEventArgs e)
     {
         if (AttentionBox.IsChecked != true) ActionStatus.Text = "Turn on the attention alert first.";
+        else ActionStatus.Text = "";
         _engine?.Attention();
     }
 }
