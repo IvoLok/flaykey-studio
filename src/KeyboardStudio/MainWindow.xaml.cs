@@ -29,6 +29,8 @@ public partial class MainWindow : Window
             device.Service.BatteryChanged += () => Dispatcher.Invoke(() => OnDeviceChanged(device));
         }
         App.CurrentChanged += OnCurrentChanged;
+        DeviceSettings.Saved += s => { if (App.Devices.FirstOrDefault(d => d.Settings == s) is { } d) UpdateDeviceRow(d); };
+        ProfileManager.DataReplaced += OnDataReplaced;
         // Keeps "5 min ago" fresh while the keyboard is wired and can't report its charge.
         var tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         tick.Tick += (_, _) => UpdateBattery();
@@ -67,10 +69,27 @@ public partial class MainWindow : Window
 
     private void UpdateDeviceRow(DeviceContext d)
     {
-        var (_, dot, state) = _deviceRows[d];
+        if (!_deviceRows.TryGetValue(d, out var row)) return;
+        var (button, dot, state) = row;
         var kb = d.Service;
-        state.Text = kb.IsConnected ? "USB" : kb.IsWireless ? "2.4G" : "not connected";
+        var parts = new List<string> { kb.IsConnected ? "USB" : kb.IsWireless ? "2.4G" : "not connected" };
+        if (d.Settings.Active is { } profile) parts.Add(profile.Name);
+        var notSent = d.Settings.NotSent();
+        if (notSent.Count > 0) parts.Add($"{notSent.Count} not sent");
+        state.Text = string.Join(" · ", parts);
+        button.ToolTip = notSent.Count > 0
+            ? "Changed in the app but not on the keyboard yet: " + string.Join(", ", notSent.Select(KeyboardSetup.Name)) + ". See Profiles & backup."
+            : null;
         dot.SetResourceReference(Shape.FillProperty, kb.IsConnected || kb.IsWireless ? "Good" : "Fg2");
+    }
+
+    /// <summary>A profile switch or restore replaced the keyboard's settings: rebuild its pages (the profiles page refreshes itself).</summary>
+    private void OnDataReplaced(DeviceContext d)
+    {
+        UpdateDeviceRow(d);
+        if (d != App.ActiveDevice) return;
+        foreach (var tag in _pages.Keys.Where(t => t != "profiles").ToList()) _pages.Remove(tag);
+        Show(_page);
     }
 
     private void OnDeviceChanged(DeviceContext d)
@@ -144,6 +163,7 @@ public partial class MainWindow : Window
                 "keys" => new KeysPage(),
                 "macros" => new MacrosPage(),
                 "keyboard" => new KeyboardPage(),
+                "profiles" => new ProfilesPage(),
                 "settings" => new SettingsPage(),
                 _ => new ScreenPage(),
             };

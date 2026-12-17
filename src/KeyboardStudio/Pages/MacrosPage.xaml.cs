@@ -352,12 +352,8 @@ public partial class MacrosPage : UserControl
             return;
         }
         Status.Text = "Uploading…";
+        // The service records what was sent and keeps a backup of the previous macros.
         bool ok = await App.Keyboard.SetMacrosAsync(Macros.ToList());
-        if (ok)
-        {
-            App.Device.MacrosAppliedHash = App.Device.MacrosHash();
-            Save();
-        }
         Status.Text = ok ? $"{Macros.Count} macro(s) are on the keyboard." : App.Keyboard.Status;
         UpdateMemory();
     }

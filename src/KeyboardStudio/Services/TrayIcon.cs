@@ -14,14 +14,9 @@ public sealed class TrayIcon : IDisposable
     public TrayIcon(Action show, Action exit)
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Keyboard Studio", null, (_, _) => show());
-        foreach (var d in App.Devices)
-        {
-            var device = d;
-            menu.Items.Add($"Sync {d.Model.ShortName} screen clock", null, async (_, _) => await device.Service.SyncClockAsync());
-        }
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => exit());
+        // Rebuilt each time it opens, so the profile list and the active profile are current.
+        menu.Opening += (_, _) => BuildMenu(menu, show, exit);
+        BuildMenu(menu, show, exit);
         menu.Renderer = new Forms.ToolStripProfessionalRenderer(new DarkMenuColors());
         menu.ForeColor = Color.FromArgb(0xEC, 0xEE, 0xF3);
 
@@ -33,6 +28,38 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = menu,
         };
         _icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) show(); };
+    }
+
+    private void BuildMenu(Forms.ContextMenuStrip menu, Action show, Action exit)
+    {
+        menu.Items.Clear();
+        menu.Items.Add("Open Keyboard Studio", null, (_, _) => show());
+        foreach (var d in App.Devices)
+        {
+            var device = d;
+            if (d.Settings.Profiles.Count > 0)
+            {
+                var sub = new Forms.ToolStripMenuItem($"{d.Model.ShortName} profile");
+                foreach (var p in d.Settings.Profiles)
+                {
+                    var profile = p;
+                    var item = new Forms.ToolStripMenuItem(p.Name) { Checked = p.Name == d.Settings.ActiveProfile };
+                    item.Click += async (_, _) =>
+                    {
+                        var result = await ProfileManager.SwitchAsync(device, profile);
+                        if (!result.Sent)
+                            Notify($"{device.Model.ShortName}: {profile.Name}", result.Message);
+                    };
+                    sub.DropDownItems.Add(item);
+                }
+                sub.DropDown.Renderer = menu.Renderer;
+                sub.DropDown.ForeColor = menu.ForeColor;
+                menu.Items.Add(sub);
+            }
+            menu.Items.Add($"Sync {d.Model.ShortName} screen clock", null, async (_, _) => await device.Service.SyncClockAsync());
+        }
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => exit());
     }
 
     /// <summary>Tray tooltip text (Windows caps it at 127 characters).</summary>

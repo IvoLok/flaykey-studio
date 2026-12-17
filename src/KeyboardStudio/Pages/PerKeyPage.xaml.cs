@@ -146,6 +146,8 @@ public partial class PerKeyPage : UserControl
     {
         App.Device.PerKeyColors = _colors.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
         App.Device.PerKeyBrightness = (int)BrightnessSlider.Value;
+        // Painting means the backlight should show these colors rather than the effect.
+        App.Device.ActiveLighting = LightingKind.PerKey;
         App.Device.Save();
     }
 
@@ -153,8 +155,7 @@ public partial class PerKeyPage : UserControl
     {
         Persist();
         Status.Text = "Applying...";
-        var map = _colors.ToDictionary(kv => kv.Key, kv => (kv.Value.R, kv.Value.G, kv.Value.B));
-        bool ok = await App.Keyboard.SetCustomColorsAsync(map, (int)BrightnessSlider.Value);
+        bool ok = await App.Keyboard.SetPerKeyColorsAsync(App.Device.PerKeyColors, App.Device.PerKeyBrightness);
         Status.Text = ok ? "Per-key colors are on the keyboard." : App.Keyboard.Status;
     }
 }

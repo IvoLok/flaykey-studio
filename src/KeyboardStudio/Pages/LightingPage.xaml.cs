@@ -136,6 +136,7 @@ public partial class LightingPage : UserControl
     private void Changed()
     {
         App.Device.Light = _light;
+        App.Device.ActiveLighting = LightingKind.Effect;
         if (LiveBox.IsChecked == true)
         {
             _debounce.Stop();
@@ -146,6 +147,8 @@ public partial class LightingPage : UserControl
     private async Task ApplyAsync()
     {
         ApplyStatus.Text = "Applying...";
+        App.Device.Light = _light;
+        App.Device.ActiveLighting = LightingKind.Effect;
         bool ok = await App.Keyboard.SetLightingAsync(_light);
         ApplyStatus.Text = ok ? $"{CurrentMode.Name} applied." : App.Keyboard.Status;
         App.Device.Save();

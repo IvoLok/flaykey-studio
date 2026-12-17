@@ -40,6 +40,7 @@ public sealed class KeyboardService : IDisposable
         Model = model;
         _app = app;
         _settings = settings;
+        Backups = new BackupStore(model);
         Status = $"Looking for the {model.ShortName}...";
         _poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _poll.Tick += async (_, _) => await PollAsync();
@@ -149,7 +150,15 @@ public sealed class KeyboardService : IDisposable
     private async Task OnConnectedAsync()
     {
         if (_settings.RestoreLightingOnConnect)
-            await RunAsync(kb => kb.SetLighting(_settings.Light), null);
+        {
+            // Restores whichever the user picked last: the effect or the per-key colors.
+            var lighting = _settings.CurrentSetup();
+            if (lighting.Has(SetupSection.Lighting))
+                await WriteAsync(new KeyboardSetup
+                {
+                    Lighting = lighting.Lighting, Light = lighting.Light, PerKeyColors = lighting.PerKeyColors, PerKeyBrightness = lighting.PerKeyBrightness,
+                }, null, "Lighting restored on connect");
+        }
         if (_settings.SyncClockOnConnect)
             await RunAsync(kb => SyncClock(kb), null);
     }
@@ -199,22 +208,93 @@ public sealed class KeyboardService : IDisposable
 
     public Task<bool> SyncClockAsync() => RunAsync(SyncClock, $"Clock synced ({DateTime.Now:HH:mm})");
 
-    public Task<bool> SetLightingAsync(LightSettings s) => RunAsync(kb => kb.SetLighting(s), null);
+    // ------------------------------------------------------------ configuration writes
+    //
+    // Everything that replaces stored configuration goes through WriteAsync: after a successful write it records what
+    // the keyboard now holds (DeviceSettings.OnKeyboard) and keeps a backup of what was there before.
 
-    public Task<bool> SetCustomColorsAsync(IReadOnlyDictionary<int, (byte, byte, byte)> colors, int brightness) =>
-        RunAsync(kb => kb.SetCustomColors(colors, brightness), "Per-key colors applied");
+    public BackupStore Backups { get; }
 
-    public Task<bool> SetOptionsAsync(KeyboardOptions o) => RunAsync(kb => kb.SetOptions(o), "Keyboard settings saved");
+    public Task<bool> SetLightingAsync(LightSettings s) =>
+        WriteAsync(new KeyboardSetup { Lighting = LightingKind.Effect, Light = s }, "Lighting applied", "Lighting");
+
+    public Task<bool> SetPerKeyColorsAsync(Dictionary<int, string> colors, int brightness) =>
+        WriteAsync(new KeyboardSetup { Lighting = LightingKind.PerKey, PerKeyColors = colors, PerKeyBrightness = brightness }, "Per-key colors applied", "Per-key colors");
+
+    public Task<bool> SetOptionsAsync(KeyboardOptions o) =>
+        WriteAsync(new KeyboardSetup { Options = o }, "Keyboard settings saved", "Keyboard options");
 
     /// <summary>Writes both key layers, like the stock app's full sync.</summary>
-    public Task<bool> SetKeyMapsAsync(IReadOnlyDictionary<int, KeyAction> top, IReadOnlyDictionary<int, KeyAction> fn) =>
-        RunAsync(kb =>
-        {
-            kb.SetKeyMap(KeyMapLayer.Top, top);
-            kb.SetKeyMap(KeyMapLayer.Fn, fn);
-        }, "Key remaps saved");
+    public Task<bool> SetKeyMapsAsync(Dictionary<int, KeyAction> top, Dictionary<int, KeyAction> fn) =>
+        WriteAsync(new KeyboardSetup { KeyMapTop = top, KeyMapFn = fn }, "Key remaps saved", "Key remaps");
 
-    public Task<bool> SetMacrosAsync(IReadOnlyList<Macro> macros) => RunAsync(kb => kb.SetMacros(macros), "Macros saved");
+    public Task<bool> SetMacrosAsync(List<Macro> macros) =>
+        WriteAsync(new KeyboardSetup { Macros = macros }, "Macros saved", "Macros");
+
+    /// <summary>The sections of <paramref name="target"/> that differ from what the keyboard holds (or that aren't known).</summary>
+    public List<SetupSection> SectionsToSend(KeyboardSetup target) =>
+        KeyboardSetup.SendOrder.Where(s => target.Has(s) && (!_settings.OnKeyboard.Has(s) || _settings.OnKeyboard.Fingerprint(s) != target.Fingerprint(s))).ToList();
+
+    /// <summary>Writes the sections of <paramref name="target"/> that differ from the keyboard, as one backed-up change.</summary>
+    public Task<bool> SendSetupAsync(KeyboardSetup target, string reason) => WriteAsync(target, null, reason, onlyChanged: true);
+
+    private async Task<bool> WriteAsync(KeyboardSetup target, string? doneMessage, string reason, bool onlyChanged = false)
+    {
+        target = target.Clone();
+        var sections = onlyChanged ? SectionsToSend(target) : KeyboardSetup.SendOrder.Where(target.Has).ToList();
+        if (sections.Count == 0)
+        {
+            SetStatus("The keyboard already has these settings");
+            return true;
+        }
+        // Never send anything the app couldn't have produced itself (imported files, hand-edited settings).
+        var errors = target.Validate(Model);
+        if (errors.Count > 0)
+        {
+            SetStatus("Not sent: " + string.Join("; ", errors.Distinct().Take(3)));
+            return false;
+        }
+
+        var before = _settings.OnKeyboard.Clone();
+        bool ok = await RunAsync(kb =>
+        {
+            foreach (var s in sections) Write(kb, target, s);
+        }, doneMessage ?? $"{reason}: {string.Join(", ", sections.Select(KeyboardSetup.Name))} sent");
+        if (!ok) return false;
+
+        Backups.Record(before, target, sections, reason);
+        foreach (var s in sections) _settings.OnKeyboard.CopySection(target, s);
+        if (sections.Contains(SetupSection.Keys)) _settings.KeysAppliedHash = target.Fingerprint(SetupSection.Keys);
+        if (sections.Contains(SetupSection.Macros)) _settings.MacrosAppliedHash = target.Fingerprint(SetupSection.Macros);
+        _settings.Save();
+        return true;
+    }
+
+    private static void Write(SonixKeyboard kb, KeyboardSetup t, SetupSection s)
+    {
+        switch (s)
+        {
+            case SetupSection.Lighting when t.Lighting == LightingKind.Effect:
+                kb.SetLighting(t.Light!);
+                break;
+            case SetupSection.Lighting:
+                var colors = new Dictionary<int, (byte, byte, byte)>();
+                foreach (var (led, hex) in t.PerKeyColors!)
+                    if (KeyboardSetup.TryParseColor(hex, out var rgb)) colors[led] = rgb;
+                kb.SetCustomColors(colors, t.PerKeyBrightness ?? LightSettings.MaxLevel);
+                break;
+            case SetupSection.Keys:
+                kb.SetKeyMap(KeyMapLayer.Top, t.KeyMapTop!);
+                kb.SetKeyMap(KeyMapLayer.Fn, t.KeyMapFn!);
+                break;
+            case SetupSection.Macros:
+                kb.SetMacros(t.Macros!);
+                break;
+            case SetupSection.Options:
+                kb.SetOptions(t.Options!);
+                break;
+        }
+    }
 
     public Task<bool> UploadAsync(LcdAnimation anim, IProgress<double> progress) =>
         RunAsync(kb => kb.UploadLcd(anim, _settings.LcdSlot, progress), "Upload complete");

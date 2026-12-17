@@ -1,0 +1,383 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using KeyboardStudio.Controls;
+using KeyboardStudio.Services;
+using Microsoft.Win32;
+
+namespace KeyboardStudio.Pages;
+
+public partial class ProfilesPage : UserControl
+{
+    private readonly DeviceContext _device = App.ActiveDevice;
+
+    private DeviceSettings Settings => _device.Settings;
+    private KeyboardService Keyboard => _device.Service;
+
+    public ProfilesPage()
+    {
+        InitializeComponent();
+        AutoSwitchBox.IsChecked = Settings.AutoSwitchProfiles;
+        // Static events: subscribe only while shown, so cached pages of another keyboard don't keep reacting.
+        Loaded += (_, _) =>
+        {
+            DeviceSettings.Saved += OnSaved;
+            BackupStore.Changed += OnBackupsChanged;
+            ProfileManager.DataReplaced += OnReplaced;
+            Refresh();
+        };
+        Unloaded += (_, _) =>
+        {
+            DeviceSettings.Saved -= OnSaved;
+            BackupStore.Changed -= OnBackupsChanged;
+            ProfileManager.DataReplaced -= OnReplaced;
+        };
+    }
+
+    private void OnSaved(DeviceSettings s)
+    {
+        if (s != Settings) return;
+        RefreshSections();
+        RefreshProfiles();
+    }
+
+    private void OnBackupsChanged() => RefreshBackups();
+
+    private void OnReplaced(DeviceContext d)
+    {
+        if (d == _device) Refresh();
+    }
+
+    private void Refresh()
+    {
+        RefreshSections();
+        RefreshProfiles();
+        RefreshBackups();
+    }
+
+    // ------------------------------------------------------------ on the keyboard
+
+    private void RefreshSections()
+    {
+        SectionGrid.Children.Clear();
+        SectionGrid.RowDefinitions.Clear();
+        var current = Settings.CurrentSetup();
+        int row = 0;
+        foreach (var s in KeyboardSetup.AllSections)
+        {
+            SectionGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var name = new TextBlock { Text = SectionLabel(s, current), Margin = new Thickness(0, 3, 12, 3) };
+            Grid.SetRow(name, row);
+            SectionGrid.Children.Add(name);
+
+            var state = Settings.StateOf(s, current);
+            var text = new TextBlock
+            {
+                Margin = new Thickness(0, 3, 0, 3), TextWrapping = TextWrapping.Wrap,
+                Text = state switch
+                {
+                    SectionState.Sent => "✓ On the keyboard",
+                    SectionState.NotSent => "● Changed here, not sent yet",
+                    _ => "Unknown: not sent since backups were added",
+                },
+            };
+            text.SetResourceReference(TextBlock.ForegroundProperty, state switch
+            {
+                SectionState.Sent => "Good",
+                SectionState.NotSent => "Warn",
+                _ => "Fg2",
+            });
+            AutomationProperties.SetName(text, $"{KeyboardSetup.Name(s)}: {text.Text}");
+            Grid.SetRow(text, row);
+            Grid.SetColumn(text, 1);
+            SectionGrid.Children.Add(text);
+            row++;
+        }
+        SendButton.IsEnabled = Settings.NotSent().Count > 0;
+    }
+
+    private static string SectionLabel(SetupSection s, KeyboardSetup current) => s switch
+    {
+        SetupSection.Lighting => current.Lighting == LightingKind.PerKey ? "Lighting (per-key colors)" : "Lighting (effect)",
+        _ => KeyboardSetup.Name(s),
+    };
+
+    /// <summary>Only the sections marked "not sent": sections the app never wrote are left alone (each page's Apply sends those).</summary>
+    private KeyboardSetup UnsentPart()
+    {
+        var current = Settings.CurrentSetup();
+        var part = new KeyboardSetup();
+        foreach (var s in Settings.NotSent()) part.CopySection(current, s);
+        return part;
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e)
+    {
+        var target = UnsentPart();
+        var sections = Keyboard.SectionsToSend(target);
+        if (sections.Count == 0)
+        {
+            SendStatus.Text = "Nothing to send: the keyboard has everything marked above.";
+            return;
+        }
+        if (!Keyboard.IsConnected)
+        {
+            SendStatus.Text = Keyboard.Status;
+            return;
+        }
+        var unknown = sections.Where(s => !Settings.OnKeyboard.Has(s)).ToList();
+        string msg = $"Write {List(sections)} to the {_device.Model.Name}?\n\nWhat's on the keyboard now is backed up first.";
+        if (unknown.Count > 0)
+            msg += $"\n\nThe app doesn't know what the keyboard holds for {List(unknown)} (it was last set by the stock app or an older version), so that part can't be backed up.";
+        if (!Confirm(msg)) return;
+        SendStatus.Text = "Sending…";
+        SendStatus.Text = await Keyboard.SendSetupAsync(target, "Send changes") ? "Done. The keyboard is up to date." : Keyboard.Status;
+    }
+
+    // ------------------------------------------------------------ profiles
+
+    private void RefreshProfiles()
+    {
+        ProfileList.Children.Clear();
+        NoProfiles.Visibility = Settings.Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var p in Settings.Profiles)
+        {
+            var profile = p;
+            bool active = p.Name == Settings.ActiveProfile;
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            info.Children.Add(new TextBlock { Text = p.Name, FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal });
+            var detail = new TextBlock
+            {
+                Style = (Style)FindResource("Hint"), TextWrapping = TextWrapping.Wrap,
+                Text = (active ? "Active · " : "") + (p.Apps.Count == 0 ? "no apps" : "apps: " + string.Join(", ", p.Apps)),
+            };
+            info.Children.Add(detail);
+
+            var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            buttons.Children.Add(MakeButton(active ? "Active" : "Switch", async () => await Switch(profile), !active, primary: !active, id: $"profile-switch-{p.Name}"));
+            buttons.Children.Add(MakeButton("Apps…", () => EditApps(profile)));
+            buttons.Children.Add(MakeButton("Rename", () => Rename(profile)));
+            buttons.Children.Add(MakeButton("Export…", () => ExportProfile(profile)));
+            buttons.Children.Add(MakeButton("Delete", () => Delete(profile)));
+
+            var dock = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Right);
+            dock.Children.Add(buttons);
+            dock.Children.Add(info);
+            var card = new Border { Padding = new Thickness(12, 8, 8, 8), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = dock };
+            card.SetResourceReference(Border.BackgroundProperty, "Bg2");
+            card.SetResourceReference(Border.BorderBrushProperty, active ? "Accent" : "Line");
+            AutomationProperties.SetName(card, $"Profile {p.Name}");
+            ProfileList.Children.Add(card);
+        }
+    }
+
+    private Button MakeButton(string text, Action click, bool enabled = true, bool primary = false, string? id = null)
+    {
+        var b = new Button { Content = text, Margin = new Thickness(6, 2, 0, 2), Padding = new Thickness(10, 5, 10, 5), IsEnabled = enabled };
+        if (primary) b.Style = (Style)FindResource("Primary");
+        if (id is not null) AutomationProperties.SetAutomationId(b, id);
+        b.Click += (_, _) => click();
+        return b;
+    }
+
+    private async Task Switch(Profile p)
+    {
+        if (Keyboard.IsConnected)
+        {
+            var preview = p.Setup.Clone();
+            var sections = Keyboard.SectionsToSend(preview);
+            ProfileStatus.Text = sections.Count == 0 ? $"Switching to \"{p.Name}\"…" : $"Switching to \"{p.Name}\": writing {List(sections)}…";
+        }
+        ProfileStatus.Text = (await ProfileManager.SwitchAsync(_device, p)).Message;
+    }
+
+    private void NewProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for the new profile", Settings.Profiles.Count == 0 ? "Default" : $"Profile {Settings.Profiles.Count + 1}");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        Settings.Save(); // keep the current edits in the profile being left
+        var p = new Profile { Name = ProfileManager.UniqueName(Settings, name), Setup = Settings.CurrentSetup() };
+        Settings.Profiles.Add(p);
+        // It is a copy of what the pages show, so making it active changes nothing on the keyboard.
+        Settings.ActiveProfile = p.Name;
+        AutoSwitcher.NoteManual(_device, p);
+        Settings.Save();
+        ProfileStatus.Text = $"Saved \"{p.Name}\". It's active now: edits on the other pages go into it.";
+    }
+
+    private void EditApps(Profile p)
+    {
+        var result = AppListDialog.Ask(Window.GetWindow(this), p.Name, p.Apps);
+        if (result is null) return;
+        // An app can only pick one profile.
+        foreach (var other in Settings.Profiles.Where(o => o != p))
+            other.Apps.RemoveAll(result.Contains);
+        p.Apps = result;
+        Settings.Save();
+        ProfileStatus.Text = result.Count == 0 ? $"\"{p.Name}\" has no apps." : $"\"{p.Name}\" is picked for: {string.Join(", ", result)}.";
+        if (result.Count > 0 && !Settings.AutoSwitchProfiles) ProfileStatus.Text += " Turn on automatic switching below to use it.";
+    }
+
+    private void Rename(Profile p)
+    {
+        var name = Prompt.Ask(Window.GetWindow(this), "Rename profile", p.Name);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        bool active = p.Name == Settings.ActiveProfile;
+        p.Name = ProfileManager.UniqueName(Settings, name, except: p);
+        if (active)
+        {
+            Settings.ActiveProfile = p.Name;
+            AutoSwitcher.NoteManual(_device, p);
+        }
+        Settings.Save();
+    }
+
+    private void Delete(Profile p)
+    {
+        if (!Confirm($"Delete the profile \"{p.Name}\"?\n\nNothing on the keyboard changes.")) return;
+        Settings.Profiles.Remove(p);
+        if (Settings.ActiveProfile == p.Name) Settings.ActiveProfile = null;
+        Settings.Save();
+        ProfileStatus.Text = $"Deleted \"{p.Name}\".";
+    }
+
+    private void ImportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = SetupFile.Filter, Title = "Import a Keyboard Studio setup" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            var f = SetupFile.Read(dlg.FileName, _device.Model);
+            var name = string.IsNullOrWhiteSpace(f.Name) ? Path.GetFileNameWithoutExtension(dlg.FileName) : f.Name;
+            var apps = f.Apps.Select(AutoSwitcher.NormalizeApp).Where(a => a.Length > 0).Distinct().ToList();
+            foreach (var other in Settings.Profiles) other.Apps.RemoveAll(apps.Contains);
+            var p = new Profile { Name = ProfileManager.UniqueName(Settings, name), Setup = f.Setup, Apps = apps };
+            Settings.Profiles.Add(p);
+            Settings.Save();
+            var missing = KeyboardSetup.AllSections.Where(s => !f.Setup.Has(s)).ToList();
+            ProfileStatus.Text = $"Imported as \"{p.Name}\". Nothing was sent; press Switch to use it."
+                                 + (missing.Count > 0 ? $" It doesn't include {List(missing)}, so switching keeps the current ones." : "");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            ProfileStatus.Text = "Couldn't import: " + ex.Message;
+        }
+    }
+
+    private void ExportProfile(Profile p) => Export(p.Name, p.Name == Settings.ActiveProfile ? Settings.CurrentSetup() : p.Setup, p.Apps, ProfileStatus);
+
+    private void Export_Click(object sender, RoutedEventArgs e) =>
+        Export(Settings.ActiveProfile ?? $"{_device.Model.ShortName} setup", Settings.CurrentSetup(), Settings.Active?.Apps ?? new(), BackupStatus);
+
+    private void Export(string name, KeyboardSetup setup, List<string> apps, TextBlock status)
+    {
+        var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var dlg = new SaveFileDialog
+        {
+            Filter = SetupFile.Filter, DefaultExt = SetupFile.Extension, Title = "Export setup",
+            FileName = $"{_device.Model.ShortName} - {safe}{SetupFile.Extension}",
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            new SetupFile { Model = _device.Model.Id, Name = name, Apps = apps.ToList(), Setup = setup }.Write(dlg.FileName);
+            status.Text = $"Saved to {dlg.FileName}.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            status.Text = "Couldn't save: " + ex.Message;
+        }
+    }
+
+    private void AutoSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.AutoSwitchProfiles = AutoSwitchBox.IsChecked == true;
+        if (Settings.AutoSwitchProfiles && Settings.Active is { } p) AutoSwitcher.NoteManual(_device, p);
+        Settings.Save();
+        if (Settings.AutoSwitchProfiles && !Settings.Profiles.Any(x => x.Apps.Count > 0))
+            ProfileStatus.Text = "On. Use \"Apps…\" on a profile to pick the apps that switch to it.";
+    }
+
+    // ------------------------------------------------------------ backups
+
+    private void RefreshBackups()
+    {
+        BackupList.Children.Clear();
+        var backups = Keyboard.Backups.List();
+        NoBackups.Visibility = backups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UndoButton.IsEnabled = backups.Count > 0;
+        foreach (var b in backups.Take(20))
+        {
+            var backup = b;
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            info.Children.Add(new TextBlock { Text = $"{When(b.Time)}  ·  before \"{b.Reason}\"" });
+            info.Children.Add(new TextBlock { Style = (Style)FindResource("Hint"), Text = "Changed: " + List(b.Changed) });
+            var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            buttons.Children.Add(MakeButton("Restore", async () => await Restore(backup)));
+            buttons.Children.Add(MakeButton("Save as profile", () => SaveAsProfile(backup)));
+            var dock = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            DockPanel.SetDock(buttons, Dock.Right);
+            dock.Children.Add(buttons);
+            dock.Children.Add(info);
+            BackupList.Children.Add(dock);
+        }
+        if (backups.Count > 20)
+            BackupList.Children.Add(new TextBlock { Style = (Style)FindResource("Hint"), Text = $"…and {backups.Count - 20} older ones." });
+    }
+
+    private static string When(DateTime t) =>
+        t.Date == DateTime.Today ? $"Today {t:HH:mm}" : t.Date == DateTime.Today.AddDays(-1) ? $"Yesterday {t:HH:mm}" : t.ToString("g");
+
+    private async void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        var newest = Keyboard.Backups.List().FirstOrDefault();
+        if (newest is not null) await Restore(newest);
+    }
+
+    private async Task Restore(Backup b)
+    {
+        // What the pages would show after restoring: the backup's sections over the current setup.
+        var preview = Settings.CurrentSetup();
+        foreach (var s in b.Setup.Sections) preview.CopySection(b.Setup, s);
+        var sections = Keyboard.SectionsToSend(preview);
+        var unsent = Settings.NotSent().Where(s => b.Setup.Has(s)).ToList();
+
+        string msg = $"Go back to the setup from {When(b.Time)}?";
+        msg += Keyboard.IsConnected
+            ? sections.Count > 0 ? $"\n\nThis writes {List(sections)} to the keyboard. What's on it now is backed up first, so you can undo this too." : "\n\nThe keyboard already has it."
+            : "\n\nThe keyboard isn't connected by USB, so it's only loaded into the app for now.";
+        if (unsent.Count > 0) msg += $"\n\nYour unsent changes to {List(unsent)} will be replaced.";
+        if (Settings.Active is { } active) msg += $"\n\nThe active profile \"{active.Name}\" will hold this setup.";
+        if (!Confirm(msg)) return;
+
+        BackupStatus.Text = "Restoring…";
+        BackupStatus.Text = await ProfileManager.RestoreAsync(_device, b);
+    }
+
+    private void SaveAsProfile(Backup b)
+    {
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for the profile", $"Backup {b.Time:yyyy-MM-dd HH.mm}");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        // Sections the backup doesn't know come from the current setup, so the profile is complete.
+        var setup = Settings.CurrentSetup();
+        foreach (var s in b.Setup.Sections) setup.CopySection(b.Setup, s);
+        var p = new Profile { Name = ProfileManager.UniqueName(Settings, name), Setup = setup };
+        Settings.Profiles.Add(p);
+        Settings.Save();
+        BackupStatus.Text = $"Saved as profile \"{p.Name}\". Nothing was sent.";
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    private static string List(IEnumerable<SetupSection> sections)
+    {
+        var names = sections.Select(s => KeyboardSetup.Name(s).ToLowerInvariant()).ToList();
+        if (names.Count == 0) return "nothing";
+        return names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
+    }
+
+    private bool Confirm(string msg) =>
+        MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+}

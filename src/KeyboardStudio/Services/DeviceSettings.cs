@@ -59,6 +59,23 @@ public sealed class DeviceSettings
     public int? LastBatteryPercent { get; set; }
     public DateTime? LastBatteryTime { get; set; }
 
+    /// <summary>Whether the backlight should show the effect (Lighting page) or the per-key colors.</summary>
+    public LightingKind ActiveLighting { get; set; } = LightingKind.Effect;
+
+    /// <summary>What the app last wrote successfully, per section (null sections: not known). Kept up to date by <see cref="KeyboardService"/>.</summary>
+    public KeyboardSetup OnKeyboard { get; set; } = new();
+
+    // Profiles: the active one always mirrors the current setup (see Save).
+    public List<Profile> Profiles { get; set; } = new();
+    public string? ActiveProfile { get; set; }
+    public bool AutoSwitchProfiles { get; set; }
+
+    [JsonIgnore]
+    public Profile? Active => Profiles.FirstOrDefault(p => p.Name == ActiveProfile);
+
+    /// <summary>Raised after any device's settings were saved, so the sidebar can update its "not sent" marker.</summary>
+    public static event Action<DeviceSettings>? Saved;
+
     public static string Folder { get; } = Path.Combine(AppSettings.Folder, "devices");
 
     private string FilePath => Path.Combine(Folder, $"{Model.Id}.json");
@@ -99,8 +116,74 @@ public sealed class DeviceSettings
         // Nothing configured and nothing ever sent: the keyboard is at its defaults, so there is nothing to apply.
         if (s.KeysAppliedHash is null && s.KeyMapTop.Count == 0 && s.KeyMapFn.Count == 0) s.KeysAppliedHash = s.KeysHash();
         if (s.MacrosAppliedHash is null && s.Macros.Count == 0) s.MacrosAppliedHash = s.MacrosHash();
+
+        // Settings from before backups existed: what the keyboard holds is known for keys and macros (via the hashes).
+        s.OnKeyboard ??= new();
+        s.Profiles ??= new();
+        if (!s.OnKeyboard.Has(SetupSection.Keys) && s.KeysAppliedHash is not null && s.KeysAppliedHash == s.KeysHash())
+        {
+            s.OnKeyboard.CopySection(s.CurrentSetup(), SetupSection.Keys);
+            save = true;
+        }
+        if (!s.OnKeyboard.Has(SetupSection.Macros) && s.MacrosAppliedHash is not null && s.MacrosAppliedHash == s.MacrosHash())
+        {
+            s.OnKeyboard.CopySection(s.CurrentSetup(), SetupSection.Macros);
+            save = true;
+        }
+        if (s.ActiveProfile is not null && s.Active is null) s.ActiveProfile = null;
+
         if (save) s.Save();
         return s;
+    }
+
+    /// <summary>A copy of everything the pages currently show for this keyboard.</summary>
+    public KeyboardSetup CurrentSetup() => new KeyboardSetup
+    {
+        Lighting = ActiveLighting,
+        Light = Light,
+        PerKeyColors = PerKeyColors,
+        PerKeyBrightness = PerKeyBrightness,
+        Options = KeyboardOptions,
+        KeyMapTop = KeyMapTop,
+        KeyMapFn = KeyMapFn,
+        Macros = Macros,
+    }.Clone();
+
+    /// <summary>Shows <paramref name="setup"/> in the pages: every section it includes replaces the current one (nothing is sent).</summary>
+    public void LoadSetup(KeyboardSetup setup)
+    {
+        var c = setup.Clone();
+        if (c.Light is not null) Light = c.Light;
+        if (c.PerKeyColors is not null) PerKeyColors = c.PerKeyColors;
+        if (c.PerKeyBrightness is not null) PerKeyBrightness = c.PerKeyBrightness.Value;
+        if (c.Has(SetupSection.Lighting)) ActiveLighting = c.Lighting!.Value;
+        if (c.Options is not null) KeyboardOptions = c.Options;
+        if (c.Has(SetupSection.Keys))
+        {
+            KeyMapTop = c.KeyMapTop!;
+            KeyMapFn = c.KeyMapFn!;
+        }
+        if (c.Macros is not null) Macros = c.Macros;
+    }
+
+    /// <summary>Whether a section in the app matches what was last written to the keyboard.</summary>
+    public SectionState StateOf(SetupSection s, KeyboardSetup? current = null)
+    {
+        current ??= CurrentSetup();
+        if (OnKeyboard.Has(s)) return OnKeyboard.Fingerprint(s) == current.Fingerprint(s) ? SectionState.Sent : SectionState.NotSent;
+        // Older settings files only have hashes for keys and macros.
+        return s switch
+        {
+            SetupSection.Keys when KeysAppliedHash is not null => KeysAppliedHash == KeysHash() ? SectionState.Sent : SectionState.NotSent,
+            SetupSection.Macros when MacrosAppliedHash is not null => MacrosAppliedHash == MacrosHash() ? SectionState.Sent : SectionState.NotSent,
+            _ => SectionState.Unknown,
+        };
+    }
+
+    public List<SetupSection> NotSent()
+    {
+        var current = CurrentSetup();
+        return KeyboardSetup.AllSections.Where(s => StateOf(s, current) == SectionState.NotSent).ToList();
     }
 
     /// <summary>Replaces remaps and macros with the stock app's active profile. Returns a summary, or null if there is no stock data.</summary>
@@ -115,30 +198,23 @@ public sealed class DeviceSettings
         {
             KeysAppliedHash = KeysHash();
             MacrosAppliedHash = MacrosHash();
+            var current = CurrentSetup();
+            OnKeyboard.CopySection(current, SetupSection.Keys);
+            OnKeyboard.CopySection(current, SetupSection.Macros);
         }
         string summary = $"{stock.Top.Count} remap(s), {stock.Fn.Count} Fn-layer remap(s), {stock.Macros.Count} macro(s)";
         return stock.Skipped.Count == 0 ? summary : $"{summary}; skipped (needs the stock app running): {string.Join(", ", stock.Skipped)}";
     }
 
-    public string KeysHash() =>
-        Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(
-            KeyMap.EncodeLayer(KeyMapTop).Concat(KeyMap.EncodeLayer(KeyMapFn)).ToArray()));
+    public string KeysHash() => KeyboardSetup.KeysFingerprint(KeyMapTop, KeyMapFn);
 
-    public string MacrosHash()
-    {
-        try
-        {
-            return Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(MacroCodec.Encode(Macros, out _)));
-        }
-        catch (InvalidOperationException)
-        {
-            return "too-big";
-        }
-    }
+    public string MacrosHash() => KeyboardSetup.MacrosFingerprint(Macros);
 
     public void Save()
     {
+        if (Active is { } profile) profile.Setup = CurrentSetup();
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, AppSettings.Json));
+        Saved?.Invoke(this);
     }
 }

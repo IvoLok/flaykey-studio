@@ -37,10 +37,11 @@ Pick the keyboard in the sidebar (both can be plugged in at once); every page wo
 | Keys | Remap any key, on its own or while Fn is held: another key or shortcut (with Ctrl/Shift/Alt/Win), a mouse button or wheel, a media or launcher key, a macro (once, N times, toggle, while held, click), up to three keys at once, or nothing. Capture a key by pressing it, Windows-shortcut presets, a list of everything remapped. First run imports the stock app's remaps. |
 | Macros | Up to 100 macros in the keyboard's macro memory, with a live usage meter. Record by typing (with or without your timing), type text, add keys and mouse clicks, edit each pause, reorder; keys follow their macro when the list changes. |
 | Keyboard | Win / Alt+Tab / Alt+F4 locks, Fn swap, sleep timer, debounce level (with the stock latency figures). |
+| Profiles & backup | Shows which parts (lighting, key remaps, macros, keyboard options) are on the keyboard and which were changed but not sent; the sidebar shows the count too. Every write that changes something keeps a backup of what was there before (last 50), with undo and restore. Named profiles (switch on the page or from the tray; only the parts that differ are written), optionally picked by the app in the foreground. Export and import a setup as a `.kbsetup` file; imported files are checked so they can only hold values the app itself sends. |
 | Battery | Sidebar charge level and tray tooltip per keyboard, read through its 2.4G dongle every 15 s (configurable), low-battery notifications. The keyboards only report their charge in 2.4G mode; in wired mode the last reading and its age are shown. |
 | App settings | Dark/light theme, accent color, UI size, start with Windows (hidden), close to tray, battery alerts, command gap. |
 
-Data lives in `%LOCALAPPDATA%\KeyboardStudio`: `settings.json` (app), `devices\<model>.json` (per keyboard), `library\`.
+Data lives in `%LOCALAPPDATA%\KeyboardStudio`: `settings.json` (app), `devices\<model>.json` (per keyboard, including its profiles), `devices\<model>-backups\` (automatic backups), `library\`.
 
 ### Firmware-only controls
 

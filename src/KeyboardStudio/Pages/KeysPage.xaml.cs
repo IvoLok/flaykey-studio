@@ -320,12 +320,8 @@ public partial class KeysPage : UserControl
     {
         StopCapture();
         Status.Text = "Writing both layers…";
+        // The service records what was sent and keeps a backup of the previous layers.
         bool ok = await App.Keyboard.SetKeyMapsAsync(App.Device.KeyMapTop, App.Device.KeyMapFn);
-        if (ok)
-        {
-            App.Device.KeysAppliedHash = App.Device.KeysHash();
-            Save();
-        }
         Status.Text = ok ? "Remaps are on the keyboard." : App.Keyboard.Status;
         Refresh();
     }

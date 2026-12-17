@@ -90,6 +90,7 @@ public partial class App : Application
             device.Service.BatteryChanged += () => Dispatcher.Invoke(() => OnBatteryChanged(device));
             device.Service.Start();
         }
+        AutoSwitcher.Start();
         UpdateTrayText();
     }
 
