@@ -21,6 +21,8 @@ internal static class AppTests
         ("macro file: export and import round trip", MacroFileRoundTrip),
         ("macro file: refuses bad values and junk", MacroFileRejects),
         ("macro file: import must fit the keyboard", MacroFileFits),
+        ("battery: time left from the drain since the last charge", BatteryEstimate),
+        ("battery: history keeps changes and a reading every 10 min", BatteryHistoryFile),
         ("profiles: app names are normalized", AppNames),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
         ("music: silence, hiss and mute give no bars", SpectrumSilence),
@@ -204,6 +206,45 @@ internal static class AppTests
         Check.True(MacroFile.WhyNotFits(many, small.Concat(small).ToList()) is not null, "101 macros don't");
         var big = new List<Macro> { new() { Steps = Enumerable.Range(0, 300).Select(_ => new MacroStep(MacroAction.KeyDown, 4)).ToList() } };
         Check.True(MacroFile.WhyNotFits(big, big) is not null, "more steps than the keyboard's memory don't");
+    }
+
+
+    private static void BatteryEstimate()
+    {
+        var start = new DateTime(2026, 12, 1, 8, 0, 0);
+        var steady = Enumerable.Range(0, 11).Select(h => (start.AddHours(h), 80 - h)).ToList(); // 1% an hour, now at 70%
+        var left = BatteryHistory.Estimate(steady);
+        Check.True(left is { } l && Math.Abs(l.TotalHours - 70) < 1, $"1%/h at 70% → about 70 h ({left})");
+        Check.Eq("about 3 days", BatteryHistory.Describe(left!.Value), "described in days");
+
+        var charged = steady.Concat([(start.AddHours(11), 100), (start.AddHours(11.5), 99)]).ToList();
+        Check.True(BatteryHistory.Estimate(charged) is null, "after a charge, half an hour isn't enough to tell");
+        Check.True(BatteryHistory.Estimate(steady.Take(1).ToList()) is null, "one reading");
+        var flat = Enumerable.Range(0, 5).Select(h => (start.AddHours(h), 60)).ToList();
+        Check.True(BatteryHistory.Estimate(flat) is null, "no drain (or charging)");
+        Check.Eq("about 14 h", BatteryHistory.Describe(TimeSpan.FromHours(13.6)), "hours under two days");
+    }
+
+    private static void BatteryHistoryFile()
+    {
+        var file = Path.Combine(DeviceSettings.Folder, $"{KeyboardModel.Ak980.Id}-battery.csv");
+        if (File.Exists(file)) File.Delete(file);
+        var t = DateTime.Now.AddHours(-2);
+        var h = new BatteryHistory(KeyboardModel.Ak980);
+        h.Add(90, t);
+        h.Add(90, t.AddMinutes(5));   // same level, too soon: skipped
+        h.Add(89, t.AddMinutes(6));   // changed: kept
+        h.Add(89, t.AddMinutes(17));  // same level, 11 min later: kept
+        Check.Eq("90 89 89", string.Join(' ', h.Readings.Select(r => r.Percent)), "kept readings");
+        var reloaded = new BatteryHistory(KeyboardModel.Ak980).Readings;
+        Check.Eq(3, reloaded.Count, "read back from the file");
+        Check.True(Math.Abs((reloaded[1].Time - t.AddMinutes(6)).TotalSeconds) < 1, "times survive the file");
+
+        File.WriteAllLines(file, [$"{DateTime.Now.AddDays(-40):o},50", "garbage", $"{DateTime.Now.AddHours(-1):o},120", $"{DateTime.Now.AddHours(-1):o},70"]);
+        var pruned = new BatteryHistory(KeyboardModel.Ak980);
+        Check.Eq("50 70", string.Join(' ', pruned.Readings.Select(r => r.Percent)), "bad lines skipped when reading");
+        pruned.Add(69);
+        Check.Eq("70 69", string.Join(' ', new BatteryHistory(KeyboardModel.Ak980).Readings.Select(r => r.Percent)), "readings older than 30 days dropped");
     }
 
     // ------------------------------------------------------------ music visualizer

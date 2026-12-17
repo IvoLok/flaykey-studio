@@ -40,8 +40,21 @@
                     </DockPanel>
                 </Border>
 
-                <Border x:Name="BatteryCard" DockPanel.Dock="Bottom" Background="{DynamicResource Bg2}" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
-                        Visibility="Collapsed" AutomationProperties.Name="Battery">
+                <Button x:Name="BatteryCard" DockPanel.Dock="Bottom" Margin="0,0,0,8" Visibility="Collapsed" Cursor="Hand" Click="Battery_Click"
+                        HorizontalContentAlignment="Stretch" Foreground="{DynamicResource Fg0}"
+                        AutomationProperties.Name="Battery" AutomationProperties.AutomationId="battery">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{DynamicResource Bg2}" CornerRadius="10" Padding="12,10">
+                                <ContentPresenter/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Bg3}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
                     <StackPanel>
                         <DockPanel>
                             <TextBlock x:Name="BatteryIcon" FontFamily="{StaticResource Icons}" FontSize="18" VerticalAlignment="Center"/>
@@ -49,8 +62,9 @@
                             <TextBlock x:Name="BatteryText" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </DockPanel>
                         <ProgressBar x:Name="BatteryBar" Maximum="100" Height="4" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="BatteryLeft" Style="{StaticResource Hint}" FontSize="11" Margin="0,6,0,0" Visibility="Collapsed"/>
                     </StackPanel>
-                </Border>
+                </Button>
 
                 <StackPanel>
                     <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="screen" AutomationProperties.Name="Screen" IsChecked="True" Checked="Nav_Checked">

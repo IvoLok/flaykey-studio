@@ -127,10 +127,16 @@ public partial class MainWindow : Window
         BatteryBar.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, level);
         BatteryIcon.SetResourceReference(TextBlock.ForegroundProperty, level);
         BatteryAge.Text = BatteryFormat.Age(kb);
-        BatteryCard.ToolTip = kb.IsWireless
-            ? "Read from the keyboard over the 2.4G dongle"
-            : "The keyboard only reports its battery in 2.4G mode; this is the last reading.";
+        var left = Services.BatteryHistory.Estimate(kb.BatteryLog.Readings);
+        BatteryLeft.Text = left is { } l ? $"{Services.BatteryHistory.Describe(l)} left" : "";
+        BatteryLeft.Visibility = left is null ? Visibility.Collapsed : Visibility.Visible;
+        BatteryCard.ToolTip = (kb.IsWireless
+            ? "Read from the keyboard over the 2.4G dongle."
+            : "The keyboard only reports its battery in 2.4G mode; this is the last reading.") + " Click for the history.";
     }
+
+    private void Battery_Click(object sender, RoutedEventArgs e) =>
+        Controls.BatteryWindow.Show(this, App.ActiveDevice);
 
     public void ApplyScale()
     {

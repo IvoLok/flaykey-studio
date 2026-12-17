@@ -41,6 +41,7 @@ public sealed class KeyboardService : IDisposable
         _app = app;
         _settings = settings;
         Backups = new BackupStore(model);
+        BatteryLog = new BatteryHistory(model);
         Status = $"Looking for the {model.ShortName}...";
         _poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _poll.Tick += async (_, _) => await PollAsync();
@@ -123,6 +124,7 @@ public sealed class KeyboardService : IDisposable
                 bool changed = _settings.LastBatteryPercent != pct;
                 _settings.LastBatteryPercent = pct;
                 _settings.LastBatteryTime = DateTime.Now;
+                BatteryLog.Add(pct);
                 if (changed) _settings.Save(); // keep the last reading even if the app is killed
                 BatteryChanged?.Invoke();
             }
@@ -214,6 +216,9 @@ public sealed class KeyboardService : IDisposable
     // the keyboard now holds (DeviceSettings.OnKeyboard) and keeps a backup of what was there before.
 
     public BackupStore Backups { get; }
+
+    /// <summary>Battery readings over time (2.4G mode only), for the graph and the time-left estimate.</summary>
+    public BatteryHistory BatteryLog { get; }
 
     public Task<bool> SetLightingAsync(LightSettings s) =>
         WriteAsync(new KeyboardSetup { Lighting = LightingKind.Effect, Light = s }, "Lighting applied", "Lighting");
