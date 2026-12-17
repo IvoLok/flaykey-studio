@@ -32,9 +32,10 @@
                             <WrapPanel x:Name="EffectPanel"/>
                             <StackPanel x:Name="MusicOptions" Margin="0,10,0,0">
                                 <WrapPanel x:Name="StylePanel"/>
+                                <CheckBox x:Name="OnlyPlayingBox" Content="Only while music is playing (otherwise your own lighting shows)" Click="Setting_Changed" Margin="0,8,0,4"/>
                                 <c:LabeledSlider x:Name="SensitivitySlider" Label="Sensitivity" Minimum="1" Maximum="10" Integer="True" Format="{}{0:0}" ValueChanged="Setting_Changed"/>
                                 <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                           Text="Listens to what your PC plays (any app), like the stock music mode. Nothing is recorded or saved, and the microphone isn't used."/>
+                                           Text="Listens to what your PC plays (any app), like the stock music mode, at the Windows volume. Nothing is recorded or saved, and the microphone isn't used."/>
                             </StackPanel>
                             <c:LabeledSlider x:Name="SpeedSlider" Label="Speed" Minimum="1" Maximum="10" Integer="True" Format="{}{0:0}" ValueChanged="Setting_Changed" Margin="0,8,0,0"/>
                             <c:LabeledSlider x:Name="BrightnessSlider" Label="Brightness" Minimum="10" Maximum="100" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>

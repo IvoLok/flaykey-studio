@@ -63,6 +63,7 @@ public partial class LivePage : UserControl
         Color1.Color = ThemeManager.ParseColor(s.Color1, Colors.Cyan);
         Color2.Color = ThemeManager.ParseColor(s.Color2, Colors.MediumPurple);
         StartWithAppBox.IsChecked = s.StartWithApp;
+        OnlyPlayingBox.IsChecked = s.OnlyWhenPlaying;
         MicBox.IsChecked = s.MicMuteAlert;
         VolumeBox.IsChecked = s.VolumeAlert;
         TimerSlider.Value = 25;
@@ -122,6 +123,7 @@ public partial class LivePage : UserControl
         Color1 = Hex(Color1.Color),
         Color2 = Hex(Color2.Color),
         StartWithApp = StartWithAppBox.IsChecked == true,
+        OnlyWhenPlaying = OnlyPlayingBox.IsChecked == true,
         MicMuteAlert = MicBox.IsChecked == true,
         VolumeAlert = VolumeBox.IsChecked == true,
     };

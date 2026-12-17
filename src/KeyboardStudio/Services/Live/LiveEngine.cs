@@ -33,6 +33,8 @@ public sealed record LiveSettings
     public int Brightness { get; init; } = 100;
     /// <summary>1..10, music only.</summary>
     public int Sensitivity { get; init; } = 5;
+    /// <summary>Music only: show the visualizer only while sound is playing; otherwise the keyboard keeps its own lighting.</summary>
+    public bool OnlyWhenPlaying { get; init; } = true;
     public string Color1 { get; init; } = "#00E5FF";
     public string Color2 { get; init; } = "#B48CFF";
     /// <summary>Start the effect when Keyboard Studio starts (it then runs from the tray).</summary>
@@ -49,6 +51,8 @@ public sealed record LiveSettings
 public sealed class LiveEngine : IDisposable
 {
     private const int FrameMs = 40; // 25 fps; the stock app's fastest is 30 ms
+    /// <summary>How long the visualizer keeps going after the sound stops (gaps between songs, quiet passages).</summary>
+    private static readonly TimeSpan MusicHold = TimeSpan.FromSeconds(2);
     private readonly DeviceContext _device;
     private readonly List<LayoutKey> _keys;
     private readonly float _minX, _maxX, _minY, _maxY;
@@ -128,6 +132,7 @@ public sealed class LiveEngine : IDisposable
         float? lastVolume = null;
         bool? lastSpeakerMute = null;
         DateTime volumeShownUntil = DateTime.MinValue;
+        DateTime lastSound = DateTime.MinValue;
         var colors = new Dictionary<int, Rgb>();
 
         while (_running)
@@ -140,19 +145,26 @@ public sealed class LiveEngine : IDisposable
                 colors.Clear();
                 double t = clock.Elapsed.TotalSeconds;
                 bool music = _effectOn && cfg.Effect == LiveEffect.Music;
+                bool waitingForMusic = false;
                 if (music)
                 {
                     audio ??= new LoopbackCapture();
-                    if (audio.Pull()) spectrum.Update(audio, cfg.Sensitivity);
+                    var speakers = levels.Speakers();
+                    double volume = speakers is var (vol, mute) ? (mute ? 0 : vol) : 1;
+                    if (audio.Pull()) spectrum.Update(audio, cfg.Sensitivity, volume);
                     else spectrum.Silence();
+                    if (spectrum.Sounding) lastSound = DateTime.Now;
+                    // Only while something plays: after a short silence, stop sending so the keyboard shows its own lighting.
+                    waitingForMusic = cfg.OnlyWhenPlaying && DateTime.Now - lastSound > MusicHold;
                 }
                 else if (audio is not null)
                 {
                     audio.Dispose();
                     audio = null;
+                    lastSound = DateTime.MinValue;
                 }
 
-                bool effect = _effectOn && cfg.Effect != LiveEffect.Off;
+                bool effect = _effectOn && cfg.Effect != LiveEffect.Off && !waitingForMusic;
                 if (effect) RenderEffect(cfg, t, colors, spectrum);
 
                 // ---- alerts on top
@@ -198,7 +210,8 @@ public sealed class LiveEngine : IDisposable
 
                 if (!effect && !alert)
                 {
-                    status = _effectOn ? "Effect is off" : "Stopped. The keyboard shows its own lighting.";
+                    status = waitingForMusic ? "Waiting for music. The keyboard shows its own lighting until something plays."
+                        : _effectOn ? "Effect is off" : "Stopped. The keyboard shows its own lighting.";
                     Frame?.Invoke(null, status);
                 }
                 else
@@ -351,19 +364,50 @@ internal sealed class Spectrum
     /// <summary>Level of the band under horizontal position <paramref name="x"/> (0 left .. 1 right).</summary>
     public double Band(double x) => _levels[Math.Clamp((int)(x * Bands), 0, Bands - 1)];
 
+    /// <summary>Below this RMS (about −54 dBFS, after the Windows volume) the sound counts as silence: no bars, and it doesn't count as music playing.</summary>
+    public const double SilenceRms = 0.002;
+
+    /// <summary>
+    /// The automatic gain never boosts beyond what a tone at about −16 dBFS would need (a Hann-windowed sine of
+    /// amplitude A peaks at about 256 × A in its band), shifted by the sensitivity. So only loud music fills the bars,
+    /// turning the Windows volume down shrinks them, and near-silence
+    /// and background hiss stay dark.
+    /// </summary>
+    private static double PeakFloor(int sensitivity) => 256 * 0.15 * Math.Pow(2, (5 - Math.Clamp(sensitivity, 1, 10)) / 2.0);
+
+    /// <summary>RMS of the newest samples after the Windows volume (0 when muted).</summary>
+    public double Loudness { get; private set; }
+
+    /// <summary>True when the newest samples are louder than <see cref="SilenceRms"/>.</summary>
+    public bool Sounding => Loudness >= SilenceRms;
+
     public void Silence()
     {
+        Loudness = 0;
         for (int b = 0; b < Bands; b++) _levels[b] *= 0.85;
     }
 
-    public void Update(LoopbackCapture audio, int sensitivity)
+    /// <param name="volume">
+    /// The Windows output volume 0..1 (0 when muted). Loopback capture hears the mix before the volume is applied,
+    /// so the samples are scaled by it to match what's actually heard.
+    /// </param>
+    public void Update(LoopbackCapture audio, int sensitivity, double volume)
     {
         audio.Latest(_samples);
+        double sumSq = 0;
         for (int i = 0; i < N; i++)
         {
+            double s = _samples[i] * volume;
+            sumSq += s * s;
             double hann = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (N - 1));
-            _re[i] = _samples[i] * hann;
+            _re[i] = s * hann;
             _im[i] = 0;
+        }
+        Loudness = Math.Sqrt(sumSq / N);
+        if (!Sounding)
+        {
+            for (int b = 0; b < Bands; b++) _levels[b] *= 0.85; // fade out, don't amplify noise
+            return;
         }
         Fft(_re, _im);
 
@@ -379,10 +423,11 @@ internal sealed class Spectrum
             raw[b] = sum / (i1 - i0) * (1 + b * 0.12);
         }
 
-        // Automatic gain: follow the loudest band, decaying slowly so quiet songs still move the bars.
+        // Automatic gain: follow the loudest band, decaying slowly so quiet songs still move the bars,
+        // but never below the floor, so quiet sounds give small bars instead of full ones.
         double max = raw.Max();
-        _peak = Math.Max(max, _peak * 0.995);
-        double gain = (0.6 + sensitivity * 0.14) / Math.Max(_peak, 1e-3);
+        _peak = Math.Max(max, Math.Max(_peak * 0.995, PeakFloor(sensitivity)));
+        double gain = (0.6 + sensitivity * 0.14) / _peak;
         for (int b = 0; b < Bands; b++)
         {
             double v = Math.Clamp(raw[b] * gain, 0, 1);
