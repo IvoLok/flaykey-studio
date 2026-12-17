@@ -14,7 +14,10 @@ public sealed record DeviceContext(KeyboardModel Model, DeviceSettings Settings,
 
 public partial class App : Application
 {
-    private const string InstanceName = "KeyboardStudio.SingleInstance";
+    /// <summary>One instance per data folder: a test copy (KEYBOARDSTUDIO_HOME) can run next to the real app.</summary>
+    private static readonly string InstanceName = "KeyboardStudio.SingleInstance" + (AppSettings.IsSandboxed
+        ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(AppSettings.Folder.ToLowerInvariant())))[..12]
+        : "");
     private Mutex? _mutex;
     private EventWaitHandle? _showSignal;
     private TrayIcon? _tray;

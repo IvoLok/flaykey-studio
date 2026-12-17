@@ -72,6 +72,7 @@ public sealed class KeyboardSetup
         _ => Options is not null,
     };
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<SetupSection> Sections => AllSections.Where(Has);
 
     /// <summary>

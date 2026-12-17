@@ -90,6 +90,8 @@ public partial class KeysPage : UserControl
         int count = Map.Count(kv => !kv.Value.IsDefault);
         bool unsent = App.Device.KeysHash() != App.Device.KeysAppliedHash;
         Summary.Text = $"{count} remapped on this layer{(unsent ? " · not applied yet" : "")}";
+        CopyLayerButton.Content = _layer == KeyMapLayer.Fn ? "Copy these to the normal layer" : "Copy these to the Fn layer";
+        if (SearchBox.Text.Length > 0) Search_Changed(SearchBox, null!);
     }
 
     private void Select(LayoutKey key)
@@ -324,6 +326,82 @@ public partial class KeysPage : UserControl
         bool ok = await App.Keyboard.SetKeyMapsAsync(App.Device.KeyMapTop, App.Device.KeyMapFn);
         Status.Text = ok ? "Remaps are on the keyboard." : App.Keyboard.Status;
         Refresh();
+    }
+
+    // ------------------------------------------------------------ search
+
+    /// <summary>Keys whose name or current action on this layer matches <paramref name="query"/>, best matches first.</summary>
+    private List<LayoutKey> Find(string query)
+    {
+        static string Norm(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        string q = Norm(query);
+        if (q.Length == 0) return [];
+        var results = new List<(LayoutKey Key, int Rank)>();
+        foreach (var key in Board.Layout.Keys.GroupBy(k => k.Index).Select(g => g.First()))
+        {
+            string name = Norm(key.Name);
+            int rank = name == q ? 0 : name.StartsWith(q) ? 1 : name.Contains(q) ? 2 : -1;
+            if (rank < 0 && Map.TryGetValue(key.Index, out var a) && !a.IsDefault && Norm(Describe(a)).Contains(q)) rank = 3;
+            if (rank >= 0) results.Add((key, rank));
+        }
+        return results.OrderBy(r => r.Rank).ThenBy(r => r.Key.Name.Length).ThenBy(r => r.Key.Name).Select(r => r.Key).ToList();
+    }
+
+    private void Search_Changed(object sender, TextChangedEventArgs e)
+    {
+        SearchResults.Children.Clear();
+        var found = Find(SearchBox.Text);
+        foreach (var key in found.Take(8))
+        {
+            string label = Map.TryGetValue(key.Index, out var a) && !a.IsDefault ? $"{key.Name} → {Describe(a)}" : key.Name;
+            var b = new Button { Content = label, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Select this key" };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(b, $"keys-found-{key.Index}");
+            b.Click += (_, _) => Select(key);
+            SearchResults.Children.Add(b);
+        }
+        if (SearchBox.Text.Trim().Length > 0 && found.Count == 0)
+            SearchResults.Children.Add(new TextBlock { Text = "No key matches", Style = (Style)FindResource("Hint") });
+        else if (found.Count > 8)
+            SearchResults.Children.Add(new TextBlock { Text = $"+{found.Count - 8} more", Style = (Style)FindResource("Hint") });
+    }
+
+    private void Search_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Find(SearchBox.Text).FirstOrDefault() is { } key)
+        {
+            Select(key);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
+    }
+
+    // ------------------------------------------------------------ copy between layers
+
+    private void CopyLayer_Click(object sender, RoutedEventArgs e)
+    {
+        StopCapture();
+        var target = _layer == KeyMapLayer.Fn ? App.Device.KeyMapTop : App.Device.KeyMapFn;
+        string targetName = _layer == KeyMapLayer.Fn ? "the normal layer" : "the Fn layer";
+        var copy = Map.Where(kv => !kv.Value.IsDefault).ToList();
+        if (copy.Count == 0)
+        {
+            Status.Text = "This layer has no remaps to copy.";
+            return;
+        }
+        var replaced = copy.Where(kv => target.TryGetValue(kv.Key, out var old) && !old.IsDefault && old != kv.Value)
+            .Select(kv => Board.Layout.ByIndex(kv.Key)?.Name ?? $"key {kv.Key}").ToList();
+        string msg = $"Copy {copy.Count} remap{(copy.Count == 1 ? "" : "s")} to {targetName}?"
+                     + (replaced.Count > 0 ? $"\n\nThis replaces what {string.Join(", ", replaced.Take(6))}{(replaced.Count > 6 ? $" and {replaced.Count - 6} more" : "")} already {(replaced.Count == 1 ? "does" : "do")} there." : "")
+                     + "\n\nOther keys there stay as they are. Nothing is sent until you press Apply.";
+        if (MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        foreach (var (index, action) in copy) target[index] = action;
+        Save();
+        Refresh();
+        Status.Text = $"Copied {copy.Count} to {targetName}. Press Apply to send it.";
     }
 
     private void ResetLayer_Click(object sender, RoutedEventArgs e)
