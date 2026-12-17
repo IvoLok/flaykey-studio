@@ -82,12 +82,32 @@ public sealed class HidDevice : IDisposable
         return FeatureRequest(Native.IOCTL_HID_GET_FEATURE, buf, read: true, timeoutMs) ? buf : null;
     }
 
+    private const int ERROR_OPERATION_ABORTED = 995;
+
+    /// <summary>Why the last <see cref="TrySetFeature"/>/<see cref="TryGetFeature"/> gave up, for diagnostics.</summary>
+    public string? LastTimeout { get; private set; }
+
     private bool FeatureRequest(uint code, byte[] buf, bool read, int timeoutMs)
     {
+        string what = read ? "HID get feature" : "HID set feature";
+        LastTimeout = null;
         var mem = Marshal.AllocHGlobal(buf.Length);
         var ov = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());
         var done = new ManualResetEvent(false);
-        bool release = true;
+        var gate = new object();
+        bool finished = false, cancelled = false, release = true;
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        // The watchdog cancels the request when time is up. It runs on another thread because the HID driver can hold
+        // the DeviceIoControl call itself (not just leave it pending) until the USB transfer ends, up to 5 s.
+        using var watchdog = new System.Threading.Timer(_ =>
+        {
+            lock (gate)
+            {
+                if (finished) return;
+                cancelled = true;
+                Native.CancelIoEx(_handle, ov);
+            }
+        }, null, timeoutMs, Timeout.Infinite);
         try
         {
             Marshal.Copy(buf, 0, mem, buf.Length);
@@ -98,23 +118,33 @@ public sealed class HidDevice : IDisposable
             Marshal.StructureToPtr(new NativeOverlapped { EventHandle = done.SafeWaitHandle.DangerousGetHandle() | 1 }, ov, false);
             // Reads pass the same buffer in and out, like the stock transport (report ID in byte 0).
             bool ok = Native.DeviceIoControl(_handle, code, mem, buf.Length, read ? mem : IntPtr.Zero, read ? buf.Length : 0, out _, ov);
-            if (!ok && Marshal.GetLastWin32Error() is var err and not Native.ERROR_IO_PENDING)
-                throw new Win32Exception(err, read ? "HID get feature failed" : "HID set feature failed");
-            if (!done.WaitOne(timeoutMs))
+            int err = ok ? 0 : Marshal.GetLastWin32Error();
+            if (!ok && err != Native.ERROR_IO_PENDING)
             {
-                Native.CancelIoEx(_handle, ov);
+                if (cancelled && err == ERROR_OPERATION_ABORTED) return TimedOut($"{what} held by the driver, cancelled after {started.ElapsedMilliseconds} ms");
+                throw new Win32Exception(err, $"{what} failed after {started.ElapsedMilliseconds} ms (Windows error {err})");
+            }
+            // Pending (or already done): the watchdog cancels it at the time limit; give the cancel 2 s to land.
+            if (!done.WaitOne(timeoutMs + 2000))
+            {
                 // The buffers belong to Windows until the request is really over; if even the cancel hangs,
                 // leave them allocated rather than free memory the driver may still write to.
-                if (!done.WaitOne(2000)) release = false;
-                return false;
+                release = false;
+                return TimedOut($"{what} didn't end even after cancelling ({started.ElapsedMilliseconds} ms)");
             }
             if (!Native.GetOverlappedResult(_handle, ov, out _, false))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), read ? "HID get feature failed" : "HID set feature failed");
+            {
+                err = Marshal.GetLastWin32Error();
+                if (cancelled && err == ERROR_OPERATION_ABORTED) return TimedOut($"{what} cancelled after {started.ElapsedMilliseconds} ms");
+                throw new Win32Exception(err, $"{what} failed after {started.ElapsedMilliseconds} ms (Windows error {err})");
+            }
             if (read) Marshal.Copy(mem, buf, 0, buf.Length);
             return true;
         }
         finally
         {
+            // After this the watchdog can no longer touch the OVERLAPPED.
+            lock (gate) finished = true;
             if (release)
             {
                 Marshal.FreeHGlobal(mem);
@@ -122,6 +152,12 @@ public sealed class HidDevice : IDisposable
                 done.Dispose();
             }
         }
+    }
+
+    private bool TimedOut(string why)
+    {
+        LastTimeout = why;
+        return false;
     }
 
     /// <summary>Writes an output report. <paramref name="report"/>[0] is the report ID; it is padded to the output length.</summary>
@@ -160,6 +196,26 @@ public sealed class HidDevice : IDisposable
     public static List<HidDeviceInfo> Enumerate(ushort vendorId)
     {
         var result = new List<HidDeviceInfo>();
+        foreach (var path in Paths($"vid_{vendorId:x4}"))
+        {
+            var info = Describe(path);
+            if (info is not null) result.Add(info);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Whether a device with these IDs is plugged in, from Windows' device list alone (the IDs are in the path).
+    /// Unlike <see cref="Enumerate"/> it opens nothing and asks the device nothing: Enumerate reads each interface's
+    /// product string, a USB request to the keyboard, and the 2-second presence check shouldn't put 8 of those
+    /// between live-lighting frames.
+    /// </summary>
+    public static bool IsPresent(ushort vendorId, ushort productId) =>
+        Paths($"vid_{vendorId:x4}&pid_{productId:x4}").Any();
+
+    private static List<string> Paths(string idFilter)
+    {
+        var result = new List<string>();
         Native.HidD_GetHidGuid(out var guid);
         var set = Native.SetupDiGetClassDevs(ref guid, IntPtr.Zero, IntPtr.Zero, Native.DIGCF_PRESENT | Native.DIGCF_DEVICEINTERFACE);
         if (set == new IntPtr(-1)) return result;
@@ -169,10 +225,7 @@ public sealed class HidDevice : IDisposable
             for (int i = 0; Native.SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref guid, i, ref ifData); i++)
             {
                 var path = GetDevicePath(set, ref ifData);
-                if (path is null || !path.Contains($"vid_{vendorId:x4}", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                var info = Describe(path);
-                if (info is not null) result.Add(info);
+                if (path is not null && path.Contains(idFilter, StringComparison.OrdinalIgnoreCase)) result.Add(path);
             }
         }
         finally

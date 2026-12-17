@@ -84,8 +84,8 @@ public sealed class SonixKeyboard : IDisposable
     /// and the dongle is the only way to reach it.
     /// </summary>
     public static (bool Usb, bool Dongle) Detect(KeyboardModel model) =>
-        (HidDevice.Enumerate(model.VendorId).Any(d => d.ProductId == model.ProductId),
-         HidDevice.Enumerate(model.DongleVendorId).Any(d => d.ProductId == model.DongleProductId));
+        (HidDevice.IsPresent(model.VendorId, model.ProductId),
+         HidDevice.IsPresent(model.DongleVendorId, model.DongleProductId));
 
     /// <summary>Models currently plugged in, by cable or dongle.</summary>
     public static List<KeyboardModel> DetectAll() =>
@@ -239,7 +239,7 @@ public sealed class SonixKeyboard : IDisposable
                     data512.AsSpan(i * 64, 64).CopyTo(report.AsSpan(1));
                     if (!_command.TrySetFeature(report, StreamTimeoutMs))
                     {
-                        stalled = $"data packet {i + 1}";
+                        stalled = $"data packet {i + 1}: {_command.LastTimeout}";
                         complete = false;
                         break;
                     }
@@ -308,14 +308,14 @@ public sealed class SonixKeyboard : IDisposable
             Thread.Sleep(5);
             if (!_command.TrySetFeature(report, StreamTimeoutMs))
             {
-                stalled = name + " (send)";
+                stalled = $"{name} (send): {_command.LastTimeout}";
                 return null;
             }
             Thread.Sleep(5);
             reply = _command.TryGetFeature(0, StreamTimeoutMs);
             if (reply is null)
             {
-                stalled = name + " (reply)";
+                stalled = $"{name} (reply): {_command.LastTimeout}";
                 return null;
             }
             if (reply.Length <= 4 || reply[4] != 0xFF) break;
