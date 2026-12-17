@@ -37,6 +37,8 @@ public sealed record KeyboardModel
     public IReadOnlyList<FirmwareCombo> FirmwareCombos { get; init; } = [];
     /// <summary>How to reset the keyboard to factory settings, if the manual documents it.</summary>
     public string? FactoryReset { get; init; }
+    /// <summary>The real-time lighting stream (opcode 0x20, <see cref="RealtimeFrame"/>) was traced in this model's stock driver build.</summary>
+    public bool RealtimeLighting { get; init; }
 
     public override string ToString() => Name;
 
@@ -96,6 +98,8 @@ public sealed record KeyboardModel
             new("Fn + Esc 3 s", "Factory reset"),
         ],
         FactoryReset = "Holding Fn + Esc for 3 s resets the keyboard to factory settings.",
+        // Traced in the AULA F108 Pro driver 1.0.0.1 (0x432920 / 0x427fe0, transport 0x44efb0).
+        RealtimeLighting = true,
     };
 
     public static readonly IReadOnlyList<KeyboardModel> All = [Ak980, F108Pro];

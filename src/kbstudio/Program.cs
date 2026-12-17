@@ -24,6 +24,8 @@ static int Usage()
           kbstudio light <mode 0-19> [--color RRGGBB] [--bright 0-5] [--speed 0-5] [--dir N] [--rainbow]
           kbstudio custom <RRGGBB> [led=RRGGBB ...] [--bright 0-5]
                                                           per-key colors (every LED, then overrides by LED index)
+          kbstudio stream <RRGGBB> [led=RRGGBB ...] [--seconds S] [--fps N] [--dry]
+                                                          live colors (real-time stream, nothing stored; F108 Pro), at most 33 fps
           kbstudio options [--sleep 0-3] [--response N] [--nowin] [--noalttab] [--noaltf4] [--fnswitch]
           kbstudio side <off|flowing|red|yellow|green|iceblue|blue|pink|white|neon>
           kbstudio battery                                read the battery level through the 2.4G dongle
@@ -192,6 +194,46 @@ try
             using var kb = OpenKeyboard(ResolveModel());
             kb.SetCustomColors(colors, int.TryParse(Opt("--bright"), out var b) ? b : LightSettings.MaxLevel);
             Console.WriteLine($"Custom colors set ({colors.Count} LEDs)");
+            return 0;
+        }
+
+        case "stream" when rest.Count >= 2:
+        {
+            // Live colors only (opcode 0x20), for every key of the model's layout, then per-LED overrides.
+            static (byte, byte, byte) Rgb(string hex) { var c = Convert.FromHexString(hex); return (c[0], c[1], c[2]); }
+            var model = ResolveModel();
+            if (!model.RealtimeLighting) throw new InvalidOperationException($"Real-time lighting hasn't been traced for the {model.Name}");
+            var layout = KeyboardLayout.Load(model);
+            var colors = layout.Keys.Select(k => k.Led).Distinct().ToDictionary(led => led, _ => Rgb(rest[1]));
+            foreach (var a in rest.Skip(2).Where(a => a.Contains('=')))
+            {
+                int led = int.Parse(a.Split('=')[0]);
+                if (!colors.ContainsKey(led)) throw new FormatException($"LED {led} isn't on the {model.Name} (see 'kbstudio keys')");
+                colors[led] = Rgb(a.Split('=')[1]);
+            }
+            var data = RealtimeFrame.Encode(colors.OrderBy(kv => kv.Key));
+            double seconds = double.TryParse(Opt("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var sec) ? sec : 0;
+            int period = Math.Max(RealtimeFrame.MinFrameMs, 1000 / Math.Clamp(int.TryParse(Opt("--fps"), out var f) ? f : 20, 1, 1000));
+            if (args.Contains("--dry"))
+            {
+                Dump($"{model.Name} real-time frame ({colors.Count} LEDs), header:", RealtimeFrame.Header());
+                Dump("data (8 packets):", data);
+                Dump("commit:", RealtimeFrame.Commit());
+                Console.WriteLine(seconds > 0 ? $"would repeat every {period} ms for {seconds} s" : "would send once");
+                return 0;
+            }
+            using var kb = OpenKeyboard(model);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int frames = 0, cut = 0;
+            do
+            {
+                long start = sw.ElapsedMilliseconds;
+                if (!kb.SendRealtimeFrame(data)) cut++;
+                frames++;
+                long left = period - (sw.ElapsedMilliseconds - start);
+                if (left > 0) Thread.Sleep((int)left);
+            } while (sw.Elapsed.TotalSeconds < seconds);
+            Console.WriteLine($"{model.Name}: {frames} frame(s) in {sw.ElapsedMilliseconds} ms{(cut > 0 ? $", {cut} cut short" : "")}");
             return 0;
         }
 

@@ -202,6 +202,55 @@ public sealed class SonixKeyboard : IDisposable
     /// <summary>The last echo report read by <see cref="ReadCustomTable"/> (for diagnostics).</summary>
     public byte[]? LastEcho { get; private set; }
 
+    // ---------------------------------------------------------------- real-time lighting
+
+    /// <summary>
+    /// Shows one frame of live LED colors (see <see cref="RealtimeFrame"/>), with the stock transport's timing (0x44efb0):
+    /// header and commit wait 5 ms, are sent, wait 5 ms and are read back (sent once more if the status byte is FF);
+    /// data packets go out 2 ms apart without read-back, stopping if the burst takes more than 100 ms.
+    /// Only for models with <see cref="KeyboardModel.RealtimeLighting"/>. Returns false if the burst was cut short.
+    /// </summary>
+    public bool SendRealtimeFrame(byte[] data512)
+    {
+        if (!Model.RealtimeLighting) throw new NotSupportedException($"Real-time lighting hasn't been verified on the {Model.Name}");
+        if (data512.Length != RealtimeFrame.DataBytes) throw new ArgumentException($"A frame is {RealtimeFrame.DataBytes} bytes");
+        lock (_io)
+        {
+            StreamCommand(RealtimeFrame.Header());
+            var report = new byte[65];
+            var sw = Stopwatch.StartNew();
+            bool complete = true;
+            for (int i = 0; i < RealtimeFrame.Packets; i++)
+            {
+                data512.AsSpan(i * 64, 64).CopyTo(report.AsSpan(1));
+                _command.SetFeature(report);
+                Thread.Sleep(2);
+                if (sw.ElapsedMilliseconds > 100 && i < RealtimeFrame.Packets - 1)
+                {
+                    complete = false;
+                    break;
+                }
+            }
+            StreamCommand(RealtimeFrame.Commit());
+            return complete;
+        }
+    }
+
+    /// <summary>The stock streaming transport's short-packet path: 5 ms, SetFeature, 5 ms, GetFeature, once more if report byte 4 is FF.</summary>
+    private void StreamCommand(byte[] packet64)
+    {
+        var report = new byte[65];
+        packet64.CopyTo(report.AsSpan(1));
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            Thread.Sleep(5);
+            _command.SetFeature(report);
+            Thread.Sleep(5);
+            var reply = _command.GetFeature(0);
+            if (reply.Length <= 4 || reply[4] != 0xFF) return;
+        }
+    }
+
     // ---------------------------------------------------------------- lighting
 
     /// <summary>Sets the backlight effect (stock DeviceDriver.exe 0x42b190).</summary>
