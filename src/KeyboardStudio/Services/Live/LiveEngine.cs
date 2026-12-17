@@ -181,6 +181,8 @@ public sealed class LiveEngine : IDisposable
         DateTime lastSound = DateTime.MinValue;
         string lastState = "";
         DateTime handoverUntil = DateTime.MinValue;
+        bool? lastCaps = null;
+        var heartbeat = Stopwatch.StartNew();
         var colors = new Dictionary<int, Rgb>();
 
         while (_running)
@@ -265,7 +267,20 @@ public sealed class LiveEngine : IDisposable
                     foreach (var led in remapped) colors[led] = Remapped;
                     alert = true;
                 }
-                if (cfg.CapsLockAlert && CapsLockOn())
+                // Diagnostics for "the Caps Lock highlight sometimes doesn't show": every change the engine sees, and
+                // a sign of life every 5 minutes (a gap in the log then means the thread was stuck).
+                bool caps = CapsLockOn();
+                if (caps != lastCaps)
+                {
+                    if (lastCaps is not null) LiveLog.Write($"Caps Lock {(caps ? "on" : "off")} (highlight {(cfg.CapsLockAlert ? "on" : "off")})");
+                    lastCaps = caps;
+                }
+                if (heartbeat.Elapsed > TimeSpan.FromMinutes(5))
+                {
+                    LiveLog.Write($"running (state: {lastState})");
+                    heartbeat.Restart();
+                }
+                if (cfg.CapsLockAlert && caps)
                 {
                     EnsureBase(colors);
                     foreach (var k in _keys.Where(k => k.Code is >= 0x04 and <= 0x1D or 0x39)) // A..Z, Caps Lock
