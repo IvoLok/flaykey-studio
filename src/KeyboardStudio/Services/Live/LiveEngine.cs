@@ -286,10 +286,10 @@ public sealed class LiveEngine : IDisposable
                     else _attentionUntil = null;
                 }
 
-                // Just after an alert or effect: the user's own per-key colors, see Handover. With a stored effect
-                // (wave, breathing…) there's nothing to match, so the keyboard switches back by itself.
+                // Just after an alert or effect: the keyboard's own colors, see Handover. Without a reading or saved
+                // per-key colors there's nothing to match, so the keyboard switches back by itself.
                 bool handover = !effect && !alert && DateTime.Now < handoverUntil
-                                && _device.Settings.ActiveLighting == LightingKind.PerKey;
+                                && (_ownColors is not null || _device.Settings.ActiveLighting == LightingKind.PerKey);
                 if (handover) EnsureBase(colors);
 
                 if (!effect && !alert && !handover)
@@ -301,7 +301,9 @@ public sealed class LiveEngine : IDisposable
                 else
                 {
                     var bytes = colors.ToDictionary(kv => kv.Key, kv => kv.Value.ToBytes());
-                    byte factor = (byte)Math.Clamp(cfg.Brightness * 255 / 100, 0, 255);
+                    // The effect's brightness slider; alerts alone sit on colors read from the keyboard, which are
+                    // already at its own brightness.
+                    byte factor = effect ? (byte)Math.Clamp(cfg.Brightness * 255 / 100, 0, 255) : (byte)255;
                     var service = _device.Service;
                     if (!service.IsConnected) status = service.IsWireless ? "Live lighting needs the USB cable (the keyboard is in 2.4G mode)." : "Keyboard not connected by USB.";
                     else if (service.IsBusy) status = "Paused while the keyboard is busy.";
@@ -310,6 +312,7 @@ public sealed class LiveEngine : IDisposable
                         long s0 = clock.ElapsedMilliseconds;
                         bool sent = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor), out timing, out var error);
                         sendMs = clock.ElapsedMilliseconds - s0;
+                        _lastStreamed = DateTime.Now;
                         status = sent ? effect ? $"Playing: {Describe(cfg)}" : alert ? "Showing an alert" : "Back to your own colors"
                             : "The keyboard didn't take the last frame; retrying.";
                         if (effect || alert) handoverUntil = DateTime.Now + Handover;
@@ -359,10 +362,38 @@ public sealed class LiveEngine : IDisposable
         _ => "nothing",
     };
 
-    /// <summary>Alerts drawn without an effect start from the user's own per-key colors (or a dim base for effects the app can't draw).</summary>
+    /// <summary>
+    /// The keyboard's own colors as it showed them before the app streamed anything (read back from the keyboard,
+    /// already at its brightness), or null if it hasn't been read or didn't answer.
+    /// </summary>
+    private Dictionary<int, Rgb>? _ownColors;
+
+    /// <summary>When the last frame was sent. The keyboard keeps showing a streamed frame for a few seconds.</summary>
+    private DateTime _lastStreamed = DateTime.MinValue;
+
+    /// <summary>After this long without frames the keyboard surely shows its own lighting again, so it can be read.</summary>
+    private static readonly TimeSpan OwnLightingBack = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// Alerts drawn without an effect start from what the keyboard showed on its own. That is read from the keyboard
+    /// when a burst of frames starts (and not right after one, when the keys still show streamed colors). If it
+    /// doesn't answer: the saved per-key colors, or a dim base for effects the app can't draw.
+    /// </summary>
     private void EnsureBase(Dictionary<int, Rgb> colors)
     {
         if (colors.Count > 0) return;
+        if (DateTime.Now - _lastStreamed > OwnLightingBack)
+        {
+            var read = _device.Service.ReadLiveColors(out var error);
+            _ownColors = read?.ToDictionary(kv => kv.Key, kv => new Rgb(kv.Value.R / 255.0, kv.Value.G / 255.0, kv.Value.B / 255.0)) ?? _ownColors;
+            LiveLog.Write(read is null ? $"reading the keyboard's own colors failed{(error is null ? "" : ": " + error)}" : "read the keyboard's own colors");
+            _lastStreamed = DateTime.Now; // don't read again on every frame if nothing gets sent
+        }
+        if (_ownColors is not null)
+        {
+            foreach (var k in _keys) colors[k.Led] = _ownColors.GetValueOrDefault(k.Led);
+            return;
+        }
         var s = _device.Settings;
         var perKey = s.ActiveLighting == LightingKind.PerKey ? s.PerKeyColors : null;
         foreach (var k in _keys)

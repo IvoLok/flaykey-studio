@@ -32,7 +32,7 @@ public sealed class SonixKeyboard : IDisposable
     private const byte OpReadCustom = 0xF5;
     private const byte OpOptions = 0x17;
     private const byte CustomLightMode = 0x80;
-    private const int CustomTablePackets = 9; // 576 bytes = [index, R, G, B] x 144, last two bytes AA 55
+    public const int CustomTablePackets = 9; // 576 bytes = [index, R, G, B] x 144, last two bytes AA 55
     private const byte OpKeyMapTop = 0x11;
     private const byte OpKeyMapFn = 0x27;
     private const byte OpMacroBegin = 0x19;

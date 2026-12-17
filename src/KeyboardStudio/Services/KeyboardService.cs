@@ -330,6 +330,31 @@ public sealed class KeyboardService : IDisposable
         }
     }
 
+    /// <summary>
+    /// What the keys show right now (the F5 read-back, read-only), by LED index, or null if the keyboard didn't
+    /// answer. Right after live frames these are still the streamed colors, so callers read only when idle.
+    /// </summary>
+    public Dictionary<int, (byte R, byte G, byte B)>? ReadLiveColors(out string? error)
+    {
+        error = null;
+        var kb = _kb;
+        if (kb is null || IsBusy) return null;
+        try
+        {
+            var table = kb.ReadCustomTable();
+            if (table.Length < SonixKeyboard.CustomTablePackets * 64) return null;
+            var colors = new Dictionary<int, (byte, byte, byte)>();
+            for (int i = 0; i + 4 <= table.Length; i += 4)
+                colors[table[i]] = (table[i + 1], table[i + 2], table[i + 3]);
+            return colors;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return null;
+        }
+    }
+
     public Task<bool> UploadAsync(LcdAnimation anim, IProgress<double> progress) =>
         RunAsync(kb => kb.UploadLcd(anim, _settings.LcdSlot, progress), "Upload complete");
 
