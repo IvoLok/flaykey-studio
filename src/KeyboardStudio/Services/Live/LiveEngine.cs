@@ -304,7 +304,7 @@ public sealed class LiveEngine : IDisposable
                 // Just after an alert or effect: the keyboard's own colors, see Handover. Without a reading or saved
                 // per-key colors there's nothing to match, so the keyboard switches back by itself.
                 bool handover = !effect && !alert && DateTime.Now < handoverUntil
-                                && (_ownColors is not null || _device.Settings.ActiveLighting == LightingKind.PerKey);
+                                && (OwnColorsValid || _device.Settings.ActiveLighting == LightingKind.PerKey);
                 if (handover) EnsureBase(colors);
 
                 if (!effect && !alert && !handover)
@@ -312,6 +312,7 @@ public sealed class LiveEngine : IDisposable
                     status = waitingForMusic ? "Waiting for music. The keyboard shows its own lighting until something plays."
                         : _effectOn ? "Effect is off" : "Stopped. The keyboard shows its own lighting.";
                     Frame?.Invoke(null, status);
+                    ReadOwnColorsWhenIdle(cfg);
                 }
                 else
                 {
@@ -378,10 +379,11 @@ public sealed class LiveEngine : IDisposable
     };
 
     /// <summary>
-    /// The keyboard's own colors as it showed them before the app streamed anything (read back from the keyboard,
-    /// already at its brightness), or null if it hasn't been read or didn't answer.
+    /// The keyboard's own colors (read back from it, already at its brightness) and the app's lighting settings at the
+    /// time, or null if not read yet. A reading is trusted only while those settings are unchanged.
     /// </summary>
     private Dictionary<int, Rgb>? _ownColors;
+    private string? _ownColorsFor;
 
     /// <summary>When the last frame was sent. The keyboard keeps showing a streamed frame for a few seconds.</summary>
     private DateTime _lastStreamed = DateTime.MinValue;
@@ -389,24 +391,63 @@ public sealed class LiveEngine : IDisposable
     /// <summary>After this long without frames the keyboard surely shows its own lighting again, so it can be read.</summary>
     private static readonly TimeSpan OwnLightingBack = TimeSpan.FromSeconds(8);
 
+    private DateTime _nextOwnCheck = DateTime.MinValue;
+    private string _lighting = "";
+    private DateTime _lightingSince = DateTime.MinValue;
+
+    /// <summary>The app's lighting settings as one string, refreshed at most once a second.</summary>
+    private string Lighting()
+    {
+        if (DateTime.Now < _nextOwnCheck && _lighting.Length > 0) return _lighting;
+        var s = _device.Settings;
+        string now = $"{s.ActiveLighting}|{s.Light}|{s.PerKeyBrightness}|" +
+                     string.Join(",", s.PerKeyColors.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}:{kv.Value}"));
+        if (now != _lighting)
+        {
+            _lighting = now;
+            _lightingSince = DateTime.Now;
+        }
+        _nextOwnCheck = DateTime.Now.AddSeconds(1);
+        return _lighting;
+    }
+
+    private bool OwnColorsValid => _ownColors is not null && _ownColorsFor == Lighting();
+
     /// <summary>
-    /// Alerts drawn without an effect start from what the keyboard showed on its own. That is read from the keyboard
-    /// when a burst of frames starts (and not right after one, when the keys still show streamed colors). If it
-    /// doesn't answer: the saved per-key colors, or a dim base for effects the app can't draw.
+    /// Reads the keyboard's own colors while nothing is being shown: never right before an alert, because frames sent
+    /// just after a read-back don't show. Only when an alert is on (that is what needs them), when the app's lighting
+    /// settings changed since the last reading (and then held still for 3 s), and 8 s after the last frame.
+    /// </summary>
+    private void ReadOwnColorsWhenIdle(LiveSettings cfg)
+    {
+        if (!(cfg.CapsLockAlert || cfg.RemapHighlight || cfg.MicMuteAlert || cfg.VolumeAlert || cfg.AttentionAlert)) return;
+        if (OwnColorsValid || DateTime.Now - _lastStreamed < OwnLightingBack || DateTime.Now - _lightingSince < TimeSpan.FromSeconds(3)) return;
+        if (DateTime.Now < _nextOwnRead || !_device.Service.IsConnected || _device.Service.IsBusy) return;
+        string forLighting = Lighting();
+        var read = _device.Service.ReadLiveColors(out var error);
+        if (read is null)
+        {
+            _nextOwnRead = DateTime.Now.AddSeconds(30);
+            LiveLog.Write($"reading the keyboard's own colors failed{(error is null ? "" : ": " + error)}; trying again in 30 s");
+            return;
+        }
+        _ownColors = read.ToDictionary(kv => kv.Key, kv => new Rgb(kv.Value.R / 255.0, kv.Value.G / 255.0, kv.Value.B / 255.0));
+        _ownColorsFor = forLighting;
+        LiveLog.Write("read the keyboard's own colors");
+    }
+
+    private DateTime _nextOwnRead = DateTime.MinValue;
+
+    /// <summary>
+    /// Alerts drawn without an effect start from what the keyboard shows on its own: the colors read from it, or the
+    /// saved per-key colors, or a dim base for effects the app can't draw.
     /// </summary>
     private void EnsureBase(Dictionary<int, Rgb> colors)
     {
         if (colors.Count > 0) return;
-        if (DateTime.Now - _lastStreamed > OwnLightingBack)
+        if (OwnColorsValid)
         {
-            var read = _device.Service.ReadLiveColors(out var error);
-            _ownColors = read?.ToDictionary(kv => kv.Key, kv => new Rgb(kv.Value.R / 255.0, kv.Value.G / 255.0, kv.Value.B / 255.0)) ?? _ownColors;
-            LiveLog.Write(read is null ? $"reading the keyboard's own colors failed{(error is null ? "" : ": " + error)}" : "read the keyboard's own colors");
-            _lastStreamed = DateTime.Now; // don't read again on every frame if nothing gets sent
-        }
-        if (_ownColors is not null)
-        {
-            foreach (var k in _keys) colors[k.Led] = _ownColors.GetValueOrDefault(k.Led);
+            foreach (var k in _keys) colors[k.Led] = _ownColors!.GetValueOrDefault(k.Led);
             return;
         }
         var s = _device.Settings;
