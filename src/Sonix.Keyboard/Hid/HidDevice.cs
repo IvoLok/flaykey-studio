@@ -91,7 +91,11 @@ public sealed class HidDevice : IDisposable
         try
         {
             Marshal.Copy(buf, 0, mem, buf.Length);
-            Marshal.StructureToPtr(new NativeOverlapped { EventHandle = done.SafeWaitHandle.DangerousGetHandle() }, ov, false);
+            // Low bit set on the event: Windows then signals only the event and doesn't post the completion to the I/O
+            // completion port. The handle is bound to .NET's thread pool (FileStream isAsync) when the interface has
+            // input/output reports, and the pool would take this OVERLAPPED for one of its own and crash
+            // (AccessViolationException). Documented under GetQueuedCompletionStatus.
+            Marshal.StructureToPtr(new NativeOverlapped { EventHandle = done.SafeWaitHandle.DangerousGetHandle() | 1 }, ov, false);
             // Reads pass the same buffer in and out, like the stock transport (report ID in byte 0).
             bool ok = Native.DeviceIoControl(_handle, code, mem, buf.Length, read ? mem : IntPtr.Zero, read ? buf.Length : 0, out _, ov);
             if (!ok && Marshal.GetLastWin32Error() is var err and not Native.ERROR_IO_PENDING)
