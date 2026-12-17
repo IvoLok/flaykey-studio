@@ -98,6 +98,7 @@ public partial class App : Application
             device.Service.Start();
         }
         AutoSwitcher.Start();
+        Services.Live.AttentionWatcher.Start();
         UpdateTrayText();
     }
 
@@ -136,6 +137,7 @@ public partial class App : Application
     public void ExitApp()
     {
         Settings.Save();
+        Services.Live.AttentionWatcher.Stop();
         foreach (var d in Devices)
         {
             d.Settings.Save();

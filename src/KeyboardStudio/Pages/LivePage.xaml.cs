@@ -17,6 +17,7 @@ public partial class LivePage : UserControl
         (LiveEffect.Breathing, "Breathing"),
         (LiveEffect.Starlight, "Starlight"),
         (LiveEffect.Ripples, "Ripples"),
+        (LiveEffect.CpuLoad, "CPU load"),
     ];
 
     private readonly DeviceContext _device = App.ActiveDevice;
@@ -66,6 +67,9 @@ public partial class LivePage : UserControl
         OnlyPlayingBox.IsChecked = s.OnlyWhenPlaying;
         MicBox.IsChecked = s.MicMuteAlert;
         VolumeBox.IsChecked = s.VolumeAlert;
+        CapsBox.IsChecked = s.CapsLockAlert;
+        RemapBox.IsChecked = s.RemapHighlight;
+        AttentionBox.IsChecked = s.AttentionAlert;
         TimerSlider.Value = 25;
         _loading = false;
         UpdateControls();
@@ -126,6 +130,9 @@ public partial class LivePage : UserControl
         OnlyWhenPlaying = OnlyPlayingBox.IsChecked == true,
         MicMuteAlert = MicBox.IsChecked == true,
         VolumeAlert = VolumeBox.IsChecked == true,
+        CapsLockAlert = CapsBox.IsChecked == true,
+        RemapHighlight = RemapBox.IsChecked == true,
+        AttentionAlert = AttentionBox.IsChecked == true,
     };
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -146,13 +153,14 @@ public partial class LivePage : UserControl
         var s = Read();
         bool music = s.Effect == LiveEffect.Music;
         MusicOptions.Visibility = music ? Visibility.Visible : Visibility.Collapsed;
-        SpeedSlider.Visibility = music ? Visibility.Collapsed : Visibility.Visible;
-        bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples;
+        bool cpu = s.Effect == LiveEffect.CpuLoad;
+        SpeedSlider.Visibility = music || cpu ? Visibility.Collapsed : Visibility.Visible;
+        bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples or LiveEffect.CpuLoad;
         ColorRow.Visibility = s.Effect == LiveEffect.RainbowWave ? Visibility.Collapsed : Visibility.Visible;
         Color2.Visibility = Color2Label.Visibility = twoColors ? Visibility.Visible : Visibility.Collapsed;
         bool byVolume = music && s.Style is MusicStyle.Color or MusicStyle.BarsColor;
-        Color1Label.Text = byVolume ? "Quiet" : music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
-        Color2Label.Text = byVolume ? "Loud" : music && s.Style == MusicStyle.Bars ? "Top" : "Background";
+        Color1Label.Text = cpu ? "Idle" : byVolume ? "Quiet" : music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
+        Color2Label.Text = cpu ? "Busy" : byVolume ? "Loud" : music && s.Style == MusicStyle.Bars ? "Top" : "Background";
         SaveButton.Visibility = LiveEngine.CanSnapshot(s.Effect) ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -198,4 +206,10 @@ public partial class LivePage : UserControl
     }
 
     private void Flash_Click(object sender, RoutedEventArgs e) => _engine?.Flash();
+
+    private void Attention_Click(object sender, RoutedEventArgs e)
+    {
+        if (AttentionBox.IsChecked != true) ActionStatus.Text = "Turn on the attention alert first.";
+        _engine?.Attention();
+    }
 }

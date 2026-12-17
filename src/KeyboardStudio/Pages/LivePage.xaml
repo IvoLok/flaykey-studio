@@ -63,6 +63,10 @@
                                        Text="Shown on top of the effect, or on top of your own key colors when no effect runs. They work while the app is open, even in the tray."/>
                             <CheckBox x:Name="MicBox" Content="Microphone muted: F1–F12 pulse red" Click="Setting_Changed"/>
                             <CheckBox x:Name="VolumeBox" Content="Volume change: show the level on 1–0" Click="Setting_Changed" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="CapsBox" Content="Caps Lock on: letters light up amber" Click="Setting_Changed" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="RemapBox" Content="Show my remapped keys in cyan" Click="Setting_Changed" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="AttentionBox" Content="An app wants attention (its taskbar button blinks): pulse blue" Click="Setting_Changed" Margin="0,6,0,0"/>
+                            <Button Content="Test blue pulse" HorizontalAlignment="Left" Margin="0,10,0,0" Click="Attention_Click" AutomationProperties.AutomationId="live-attention"/>
                         </StackPanel>
                     </Border>
 

@@ -12,6 +12,8 @@ public enum LiveEffect
     Breathing,
     Starlight,
     Ripples,
+    /// <summary>The whole keyboard goes from the idle color to the busy color with the CPU load.</summary>
+    CpuLoad,
 }
 
 public enum MusicStyle
@@ -45,6 +47,12 @@ public sealed record LiveSettings
     public bool StartWithApp { get; init; }
     public bool MicMuteAlert { get; init; }
     public bool VolumeAlert { get; init; }
+    /// <summary>While Caps Lock is on, the letter keys and Caps Lock light up amber.</summary>
+    public bool CapsLockAlert { get; init; }
+    /// <summary>Keys with a remap on the normal layer are shown in cyan.</summary>
+    public bool RemapHighlight { get; init; }
+    /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses blue.</summary>
+    public bool AttentionAlert { get; init; }
 }
 
 /// <summary>
@@ -106,6 +114,33 @@ public sealed class LiveEngine : IDisposable
 
     /// <summary>Flashes the whole keyboard (the timer alert, also used by the test button).</summary>
     public void Flash() => _flashUntil = DateTime.Now.AddSeconds(1.8);
+
+    /// <summary>Two blue pulses: an app asked for attention (or the test button). Shown only if that alert is on.</summary>
+    public void Attention() => _attentionUntil = DateTime.Now.AddSeconds(1.6);
+
+    private DateTime? _attentionUntil;
+    private static readonly Rgb Amber = new(1, 0.62, 0);
+    private static readonly Rgb Remapped = new(0, 0.85, 1);
+    private static readonly Rgb AttentionBlue = new(0.15, 0.35, 1);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetKeyState(int virtualKey);
+
+    /// <summary>The Caps Lock toggle (the same call Console.CapsLock uses; works from a background thread).</summary>
+    private static bool CapsLockOn() => (GetKeyState(0x14) & 1) != 0;
+
+    /// <summary>LEDs of keys with a remap on the normal layer. The UI thread may be editing the map, so a failed copy just skips a frame.</summary>
+    private IReadOnlyCollection<int> RemappedLeds()
+    {
+        try
+        {
+            return _device.Settings.KeyMapTop.Keys.ToArray();
+        }
+        catch (InvalidOperationException)
+        {
+            return [];
+        }
+    }
 
     /// <summary>Effects that make sense as a still picture (music and starlight depend on what happened before).</summary>
     public static bool CanSnapshot(LiveEffect e) => e is LiveEffect.RainbowWave or LiveEffect.Breathing or LiveEffect.Ripples;
@@ -216,6 +251,32 @@ public sealed class LiveEngine : IDisposable
                         colors[k.Led] = new Rgb(1, 0, 0) * pulse;
                     alert = true;
                 }
+                if (cfg.RemapHighlight && RemappedLeds() is { Count: > 0 } remapped)
+                {
+                    EnsureBase(colors);
+                    foreach (var led in remapped) colors[led] = Remapped;
+                    alert = true;
+                }
+                if (cfg.CapsLockAlert && CapsLockOn())
+                {
+                    EnsureBase(colors);
+                    foreach (var k in _keys.Where(k => k.Code is >= 0x04 and <= 0x1D or 0x39)) // A..Z, Caps Lock
+                        colors[k.Led] = Amber;
+                    alert = true;
+                }
+                if (_attentionUntil is { } att)
+                {
+                    if (cfg.AttentionAlert && DateTime.Now < att)
+                    {
+                        EnsureBase(colors);
+                        // Two soft blue pulses over 1.6 s, on top of everything.
+                        double remaining = (att - DateTime.Now).TotalSeconds;
+                        double pulse = Math.Pow(Math.Sin(remaining / 1.6 * Math.PI * 2), 2);
+                        foreach (var k in _keys) colors[k.Led] = Rgb.Lerp(colors[k.Led], AttentionBlue, pulse);
+                        alert = true;
+                    }
+                    else _attentionUntil = null;
+                }
 
                 if (!effect && !alert)
                 {
@@ -279,6 +340,7 @@ public sealed class LiveEngine : IDisposable
         LiveEffect.Breathing => "breathing",
         LiveEffect.Starlight => "starlight",
         LiveEffect.Ripples => "ripples",
+        LiveEffect.CpuLoad => "CPU load",
         _ => "nothing",
     };
 
@@ -311,8 +373,11 @@ public sealed class LiveEngine : IDisposable
     private readonly Dictionary<int, double> _stars = new();
     private double _lastStarT;
 
+    private readonly CpuMeter _cpu = new();
+
     private void RenderEffect(LiveSettings cfg, double t, Dictionary<int, Rgb> colors, Spectrum? spectrum)
     {
+        if (cfg.Effect == LiveEffect.CpuLoad && spectrum is not null) _cpu.Update(); // not for snapshots
         var c1 = Rgb.Parse(cfg.Color1);
         var c2 = Rgb.Parse(cfg.Color2);
         double speed = Math.Clamp(cfg.Speed, 1, 10) / 5.0;
@@ -325,6 +390,7 @@ public sealed class LiveEngine : IDisposable
                 LiveEffect.RainbowWave => Rgb.FromHue((x * 360 - t * 90 * speed) % 360),
                 LiveEffect.Breathing => c1 * (0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed)),
                 LiveEffect.Ripples => Ripple(c1, c2, x, y, t, speed),
+                LiveEffect.CpuLoad => Rgb.Lerp(c1, c2, _cpu.Load),
                 LiveEffect.Music when spectrum is not null => cfg.Style switch
                 {
                     MusicStyle.Pulse => Pulse(c1, c2, spectrum, x),
