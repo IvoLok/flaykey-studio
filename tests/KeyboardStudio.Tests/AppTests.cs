@@ -18,6 +18,9 @@ internal static class AppTests
         ("setup validation: catches out-of-range values", SetupValidation),
         ("backups: only when a known section changes", BackupWhenChanged),
         ("backups: a run of edits shares one backup", BackupCoalesce),
+        ("macro file: export and import round trip", MacroFileRoundTrip),
+        ("macro file: refuses bad values and junk", MacroFileRejects),
+        ("macro file: import must fit the keyboard", MacroFileFits),
         ("profiles: app names are normalized", AppNames),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
         ("music: silence, hiss and mute give no bars", SpectrumSilence),
@@ -150,6 +153,57 @@ internal static class AppTests
     {
         Check.Eq("game", AutoSwitcher.NormalizeApp("  \"C:\\Games\\Game.EXE\" "), "path, quotes, case, .exe");
         Check.Eq("code", AutoSwitcher.NormalizeApp("Code"), "plain name");
+    }
+
+
+    private static string TempMacroFile() => Path.Combine(Path.GetTempPath(), $"kbstudio-test-{Guid.NewGuid():N}{MacroFile.Extension}");
+
+    private static void MacroFileRoundTrip()
+    {
+        var path = TempMacroFile();
+        try
+        {
+            var macros = new List<Macro>
+            {
+                new() { Name = "hello", Steps = Macro.TextSteps("Hello") },
+                new() { Name = "click", Steps = [new(MacroAction.MouseDown, 1, 25), new(MacroAction.MouseUp, 1, 300)] },
+            };
+            new MacroFile { Macros = macros }.Write(path);
+            var back = MacroFile.Read(path).Macros;
+            Check.Eq(KeyboardSetup.MacrosFingerprint(macros), KeyboardSetup.MacrosFingerprint(back), "macros survive the round trip");
+            Check.Bytes(MacroCodec.Encode(macros, out _), MacroCodec.Encode(back, out _), "same bytes for the keyboard");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void MacroFileRejects()
+    {
+        var path = TempMacroFile();
+        try
+        {
+            string Json(string steps) => $"{{\"Format\":\"{MacroFile.FormatName}\",\"Version\":1,\"Macros\":[{{\"Name\":\"x\",\"Steps\":[{steps}]}}]}}";
+            File.WriteAllText(path, Json("{\"Action\":9,\"Code\":4,\"DelayMs\":10}"));
+            Check.Throws<InvalidDataException>(() => MacroFile.Read(path), "unknown step type");
+            File.WriteAllText(path, Json("{\"Action\":0,\"Code\":4,\"DelayMs\":5}"));
+            Check.Throws<InvalidDataException>(() => MacroFile.Read(path), "pause shorter than 10 ms");
+            File.WriteAllText(path, Json("{\"Action\":2,\"Code\":7,\"DelayMs\":10}"));
+            Check.Throws<InvalidDataException>(() => MacroFile.Read(path), "mouse button 7");
+            File.WriteAllText(path, "{\"Format\":\"keyboard-studio-setup\"}");
+            Check.Throws<InvalidDataException>(() => MacroFile.Read(path), "a setup file instead of macros");
+            File.WriteAllText(path, "nonsense");
+            Check.Throws<InvalidDataException>(() => MacroFile.Read(path), "junk");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void MacroFileFits()
+    {
+        var small = new List<Macro> { new() { Steps = Macro.TextSteps("hi") } };
+        Check.True(MacroFile.WhyNotFits(small, small) is null, "two small macros fit");
+        var many = Enumerable.Range(0, 99).Select(_ => new Macro()).ToList();
+        Check.True(MacroFile.WhyNotFits(many, small.Concat(small).ToList()) is not null, "101 macros don't");
+        var big = new List<Macro> { new() { Steps = Enumerable.Range(0, 300).Select(_ => new MacroStep(MacroAction.KeyDown, 4)).ToList() } };
+        Check.True(MacroFile.WhyNotFits(big, big) is not null, "more steps than the keyboard's memory don't");
     }
 
     // ------------------------------------------------------------ music visualizer

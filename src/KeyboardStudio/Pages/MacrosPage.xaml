@@ -27,6 +27,8 @@
                             <Button Content="Delete" Margin="0,0,6,6" Click="Delete_Click"/>
                             <Button Content="▲" Margin="0,0,6,6" Click="MacroUp_Click" ToolTip="Move up (changes its slot number)"/>
                             <Button Content="▼" Margin="0,0,6,6" Click="MacroDown_Click" ToolTip="Move down (changes its slot number)"/>
+                            <Button Content="Export…" Margin="0,0,6,6" Click="Export_Click" ToolTip="Save all macros to a file (a library, or to share)" AutomationProperties.AutomationId="macros-export"/>
+                            <Button Content="Import…" Margin="0,0,6,6" Click="Import_Click" ToolTip="Add the macros from a file after yours (your macros keep their slots)" AutomationProperties.AutomationId="macros-import"/>
                         </WrapPanel>
                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0"
                                    Text="The number is the macro's slot on the keyboard. Keys follow their macro when you reorder."/>

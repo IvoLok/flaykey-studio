@@ -98,6 +98,61 @@ public partial class MacrosPage : UserControl
         UpdateMemory();
     }
 
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (Macros.Count == 0)
+        {
+            Status.Text = "There are no macros to export yet.";
+            return;
+        }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = Services.MacroFile.Filter, DefaultExt = Services.MacroFile.Extension, Title = "Export macros",
+            FileName = $"{App.Model.ShortName} macros{Services.MacroFile.Extension}",
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            new Services.MacroFile { Macros = Macros }.Write(dlg.FileName);
+            Status.Text = $"Exported {Macros.Count} macro{(Macros.Count == 1 ? "" : "s")} to {System.IO.Path.GetFileName(dlg.FileName)}.";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Status.Text = "Couldn't save the file: " + ex.Message;
+        }
+    }
+
+    private void Import_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Services.MacroFile.Filter, Title = "Import macros" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        Services.MacroFile file;
+        try
+        {
+            file = Services.MacroFile.Read(dlg.FileName);
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            Status.Text = ex.Message;
+            return;
+        }
+        if (file.Macros.Count == 0)
+        {
+            Status.Text = "The file has no macros.";
+            return;
+        }
+        if (Services.MacroFile.WhyNotFits(Macros, file.Macros) is { } why)
+        {
+            Status.Text = "Not imported. " + why;
+            return;
+        }
+        int first = Macros.Count;
+        Macros.AddRange(file.Macros);
+        Save();
+        RefreshList(first);
+        Status.Text = $"Added {file.Macros.Count} macro{(file.Macros.Count == 1 ? "" : "s")} as slots {first}–{Macros.Count - 1}. Upload to put them on the keyboard.";
+    }
+
     private void New_Click(object sender, RoutedEventArgs e)
     {
         if (Macros.Count >= MacroCodec.MaxMacros) return;
