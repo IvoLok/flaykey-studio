@@ -214,14 +214,17 @@ public sealed class SonixKeyboard : IDisposable
     {
         if (!Model.RealtimeLighting) throw new NotSupportedException($"Real-time lighting hasn't been verified on the {Model.Name}");
         if (data512.Length != RealtimeFrame.DataBytes) throw new ArgumentException($"A frame is {RealtimeFrame.DataBytes} bytes");
+        var total = Stopwatch.StartNew();
         lock (_io)
         {
+            long lockWait = total.ElapsedMilliseconds;
             // The stock app raises the timer resolution around each frame (timeBeginPeriod(1) at 0x434230); without it
             // Sleep(2) lasts a whole 15.6 ms tick and the burst runs past the 100 ms limit.
             Native.timeBeginPeriod(1);
             try
             {
                 var header = StreamCommand(RealtimeFrame.Header());
+                long headerMs = total.ElapsedMilliseconds - lockWait;
                 var report = new byte[65];
                 var sw = Stopwatch.StartNew();
                 bool complete = true;
@@ -238,8 +241,10 @@ public sealed class SonixKeyboard : IDisposable
                 }
                 LastStreamMs = sw.ElapsedMilliseconds;
                 // The stock caller only sends the commit when the transport reports success.
+                long beforeCommit = total.ElapsedMilliseconds;
                 var commit = complete ? StreamCommand(RealtimeFrame.Commit()) : null;
                 LastStreamReplies = (header, commit);
+                LastStreamTiming = new StreamTiming(lockWait, headerMs, LastStreamMs, total.ElapsedMilliseconds - beforeCommit);
                 return complete;
             }
             finally
@@ -254,6 +259,15 @@ public sealed class SonixKeyboard : IDisposable
 
     /// <summary>How long the last frame's data burst took.</summary>
     public long LastStreamMs { get; private set; }
+
+    /// <summary>Where the last frame's time went, in ms: waiting for another command, header, data burst, commit.</summary>
+    public StreamTiming LastStreamTiming { get; private set; }
+
+    public readonly record struct StreamTiming(long LockWait, long Header, long Data, long Commit)
+    {
+        public long Total => LockWait + Header + Data + Commit;
+        public override string ToString() => $"wait {LockWait} + header {Header} + data {Data} + commit {Commit} = {Total} ms";
+    }
 
     /// <summary>The stock streaming transport's short-packet path: 5 ms, SetFeature, 5 ms, GetFeature, once more if report byte 4 is FF. Returns the reply.</summary>
     private byte[] StreamCommand(byte[] packet64)

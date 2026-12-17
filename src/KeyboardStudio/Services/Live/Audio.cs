@@ -108,6 +108,7 @@ internal sealed class LoopbackCapture : IDisposable
     private int _channels, _bits;
     private bool _float;
     private DateTime _lastDeviceCheck = DateTime.MinValue;
+    private readonly System.Diagnostics.Stopwatch _sinceData = System.Diagnostics.Stopwatch.StartNew();
 
     public int SampleRate { get; private set; } = 48000;
 
@@ -132,11 +133,21 @@ internal sealed class LoopbackCapture : IDisposable
         if (_capture is null) return false;
         try
         {
+            bool received = false;
             while (_capture.GetNextPacketSize(out uint frames) == 0 && frames > 0)
             {
                 if (_capture.GetBuffer(out var data, out frames, out uint flags, out _, out _) != 0) break;
                 Append(data, (int)frames, (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0);
                 _capture.ReleaseBuffer(frames);
+                received = true;
+            }
+            // While no app plays anything, Windows delivers no loopback packets at all (not silent ones). Without this
+            // the window would keep the last sound heard, and the visualizer would freeze on it.
+            if (received) _sinceData.Restart();
+            else if (_sinceData.ElapsedMilliseconds > 60)
+            {
+                Append(IntPtr.Zero, (int)Math.Min(Window.Length, _sinceData.ElapsedMilliseconds * SampleRate / 1000), silent: true);
+                _sinceData.Restart();
             }
             return true;
         }

@@ -137,13 +137,16 @@ public sealed class LiveEngine : IDisposable
         bool? lastSpeakerMute = null;
         DateTime volumeShownUntil = DateTime.MinValue;
         DateTime lastSound = DateTime.MinValue;
+        string lastState = "";
         var colors = new Dictionary<int, Rgb>();
 
         while (_running)
         {
             long frameStart = clock.ElapsedMilliseconds;
+            long audioMs = 0, sendMs = 0;
+            Sonix.Keyboard.SonixKeyboard.StreamTiming timing = default;
             var cfg = _cfg;
-            string status;
+            string status = "";
             try
             {
                 colors.Clear();
@@ -152,11 +155,13 @@ public sealed class LiveEngine : IDisposable
                 bool waitingForMusic = false;
                 if (music)
                 {
+                    long a0 = clock.ElapsedMilliseconds;
                     audio ??= new LoopbackCapture();
                     var speakers = levels.Speakers();
                     double volume = speakers is var (vol, mute) ? (mute ? 0 : vol) : 1;
                     if (audio.Pull()) spectrum.Update(audio, cfg.Sensitivity, volume);
                     else spectrum.Silence();
+                    audioMs = clock.ElapsedMilliseconds - a0;
                     if (spectrum.Sounding) lastSound = DateTime.Now;
                     // Only while something plays: after a short silence, stop sending so the keyboard shows its own lighting.
                     waitingForMusic = cfg.OnlyWhenPlaying && DateTime.Now - lastSound > MusicHold;
@@ -225,19 +230,37 @@ public sealed class LiveEngine : IDisposable
                     var service = _device.Service;
                     if (!service.IsConnected) status = service.IsWireless ? "Live lighting needs the USB cable (the keyboard is in 2.4G mode)." : "Keyboard not connected by USB.";
                     else if (service.IsBusy) status = "Paused while the keyboard is busy.";
-                    else status = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor))
-                        ? effect ? $"Playing: {Describe(cfg)}" : "Showing an alert"
-                        : "The keyboard didn't take the last frame; retrying.";
+                    else
+                    {
+                        long s0 = clock.ElapsedMilliseconds;
+                        bool sent = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor), out timing, out var error);
+                        sendMs = clock.ElapsedMilliseconds - s0;
+                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : "Showing an alert"
+                            : "The keyboard didn't take the last frame; retrying.";
+                        if (error is not null) LiveLog.Write($"send failed: {error}");
+                    }
                     Frame?.Invoke(bytes, status);
                 }
             }
             catch (Exception ex)
             {
                 // Never let a bad frame kill the thread (audio devices come and go).
-                Frame?.Invoke(null, "Live lighting error: " + ex.Message);
+                status = "Live lighting error: " + ex.Message;
+                LiveLog.Write(ex.ToString());
+                Frame?.Invoke(null, status);
                 Thread.Sleep(500);
             }
-            long left = FrameMs - (clock.ElapsedMilliseconds - frameStart);
+            long frameMs = clock.ElapsedMilliseconds - frameStart;
+            // A frame normally takes about 30 ms; log anything slow enough to see, and every change of state.
+            if (frameMs > 150)
+                LiveLog.Write($"slow frame: {frameMs} ms (audio {audioMs}, send {sendMs}: {timing})");
+            string state = status.StartsWith("Playing") ? "playing" : status;
+            if (state != lastState)
+            {
+                LiveLog.Write($"state: {status}");
+                lastState = state;
+            }
+            long left = FrameMs - frameMs;
             if (left > 0) Thread.Sleep((int)left);
         }
         audio?.Dispose();

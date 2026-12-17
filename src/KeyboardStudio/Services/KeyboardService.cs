@@ -301,16 +301,26 @@ public sealed class KeyboardService : IDisposable
     /// handling of <see cref="RunAsync"/>: frames come 25 times a second and store nothing. SonixKeyboard locks per
     /// transaction, so a frame never lands inside another command. Returns false if the keyboard isn't there.
     /// </summary>
-    public bool SendLiveFrame(byte[] data512)
+    public bool SendLiveFrame(byte[] data512) => SendLiveFrame(data512, out _, out _);
+
+    /// <inheritdoc cref="SendLiveFrame(byte[])"/>
+    /// <param name="timing">Where the frame's time went (for the live-lighting log).</param>
+    /// <param name="error">Why it failed, if it threw.</param>
+    public bool SendLiveFrame(byte[] data512, out SonixKeyboard.StreamTiming timing, out string? error)
     {
+        timing = default;
+        error = null;
         var kb = _kb;
         if (kb is null || IsBusy) return false;
         try
         {
-            return kb.SendRealtimeFrame(data512);
+            bool ok = kb.SendRealtimeFrame(data512);
+            timing = kb.LastStreamTiming;
+            return ok;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            error = ex.Message;
             return false; // unplugged; the 2-second poll notices and reconnects
         }
     }
