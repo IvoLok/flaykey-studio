@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Layout/*-layout.json" />
+    <!-- The tests build a SonixKeyboard around a fake HID interface. -->
+    <InternalsVisibleTo Include="KeyboardStudio.Tests" />
   </ItemGroup>
 
 </Project>

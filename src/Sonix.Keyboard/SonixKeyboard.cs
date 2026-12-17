@@ -40,8 +40,8 @@ public sealed class SonixKeyboard : IDisposable
     private const byte OpLcdConfig = 0x28;
     private const byte OpLcdUpload = 0x72;
 
-    private readonly HidDevice _command;
-    private readonly HidDevice? _lcd;
+    private readonly IHidDevice _command;
+    private readonly IHidDevice? _lcd;
     private readonly object _io = new();
 
     /// <summary>Pause before each command, from layouts/rgb-keyboard.xml &lt;cmd_delaytime value="35"/&gt;.</summary>
@@ -52,7 +52,8 @@ public sealed class SonixKeyboard : IDisposable
     public string Product => _command.Info.Product;
     public LcdGeometry Lcd => Model.Lcd;
 
-    private SonixKeyboard(KeyboardModel model, ConnectionKind kind, HidDevice command, HidDevice? lcd)
+    /// <summary>Internal so the tests can wrap fake interfaces; everything else goes through <see cref="Open"/>.</summary>
+    internal SonixKeyboard(KeyboardModel model, ConnectionKind kind, IHidDevice command, IHidDevice? lcd)
     {
         Model = model;
         Connection = kind;

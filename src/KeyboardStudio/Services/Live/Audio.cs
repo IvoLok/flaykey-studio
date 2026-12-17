@@ -158,6 +158,16 @@ internal sealed class LoopbackCapture : IDisposable
         }
     }
 
+    /// <summary>For the tests: appends mono samples as if they had been captured.</summary>
+    internal void Feed(ReadOnlySpan<float> mono)
+    {
+        foreach (var s in mono)
+        {
+            Window[_write % Window.Length] = s;
+            _write = (_write + 1) % (Window.Length * 1024);
+        }
+    }
+
     /// <summary>Copies <see cref="Window"/> in time order into <paramref name="dest"/> (its length, newest last).</summary>
     public void Latest(float[] dest)
     {

@@ -18,7 +18,7 @@ public sealed record HidDeviceInfo(
     string Product);
 
 /// <summary>Thin wrapper around a Windows HID handle: feature reports + overlapped interrupt I/O.</summary>
-public sealed class HidDevice : IDisposable
+public sealed class HidDevice : IHidDevice
 {
     private readonly SafeFileHandle _handle;
     private readonly FileStream? _stream;

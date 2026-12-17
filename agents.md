@@ -5,6 +5,7 @@ Keyboard Studio replaces the stock driver software of SONiX-based keyboards (AJA
 ## Build
 
 - `dotnet build` (.NET 8 SDK, Windows only: WPF + WinForms tray + GDI+)
+- Tests: `dotnet run --project tests/KeyboardStudio.Tests` (no packages, no keyboard needed). They check every packet against the protocol tables in README.md through a fake HID device, plus setup files, backups and the music visualizer. Run them before any hardware test; update a test only when the protocol itself was re-verified.
 - Publish: `dotnet publish src/KeyboardStudio -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/KeyboardStudio` and the same for `src/kbstudio` into `publish/cli`. Close a running copy first; it locks its exe.
 - CLI for hardware testing: `src/kbstudio` (`models`, `list`, `read`, `lcd`, `light`, `custom`, `options`, `keys`, `remap`, `macros`, `raw`). Pass `--model ak980|f108pro` when both keyboards are plugged in. `remap --dry` and `macros --dry` print the exact bytes without touching a keyboard.
 

@@ -1,0 +1,211 @@
+using System.IO;
+using KeyboardStudio.Services;
+using KeyboardStudio.Services.Live;
+using Sonix.Keyboard;
+using Sonix.Keyboard.Layout;
+
+namespace KeyboardStudio.Tests;
+
+/// <summary>The app's own logic: setup files, backups, profiles' app names and the music visualizer. Runs on a temporary data folder.</summary>
+internal static class AppTests
+{
+    public static IEnumerable<(string Name, Action Run)> All() =>
+    [
+        ("setup file: export and import round trip", SetupRoundTrip),
+        ("setup file: refuses keys this keyboard doesn't have", SetupStrictKeys),
+        ("setup file: refuses another keyboard's setup", SetupOtherModel),
+        ("setup file: refuses junk and newer versions", SetupJunk),
+        ("setup validation: catches out-of-range values", SetupValidation),
+        ("backups: only when a known section changes", BackupWhenChanged),
+        ("backups: a run of edits shares one backup", BackupCoalesce),
+        ("profiles: app names are normalized", AppNames),
+        ("music: bars follow pitch (low left, high right)", SpectrumPitch),
+        ("music: silence, hiss and mute give no bars", SpectrumSilence),
+        ("music: Windows volume shrinks the bars", SpectrumVolume),
+        ("music: color level follows loudness smoothly", SpectrumLevel),
+    ];
+
+    private static readonly KeyboardModel Model = KeyboardModel.F108Pro;
+
+    private static string TempFile() => Path.Combine(Path.GetTempPath(), $"kbstudio-test-{Guid.NewGuid():N}{SetupFile.Extension}");
+
+    private static int ValidKey(int nth = 0) => KeyboardLayout.Load(Model).Keys.Select(k => k.Index).Distinct().OrderBy(i => i).ElementAt(10 + nth);
+
+    private static KeyboardSetup SampleSetup() => new()
+    {
+        Lighting = LightingKind.Effect,
+        Light = new LightSettings { Mode = 7, R = 1, G = 2, B = 3 },
+        Options = new KeyboardOptions { DisableWinKey = true },
+        KeyMapTop = new() { [ValidKey()] = new KeyAction { Kind = KeyActionKind.Disabled } },
+        KeyMapFn = new(),
+        Macros = [new Macro { Name = "hi", Steps = Macro.TextSteps("hi") }],
+    };
+
+    private static void SetupRoundTrip()
+    {
+        var path = TempFile();
+        try
+        {
+            var setup = SampleSetup();
+            new SetupFile { Model = Model.Id, Name = "Test", Apps = ["game"], Setup = setup }.Write(path);
+            var back = SetupFile.Read(path, Model);
+            Check.Eq("Test", back.Name, "name");
+            Check.Eq("game", back.Apps.Single(), "apps");
+            foreach (var s in KeyboardSetup.AllSections)
+                Check.Eq(setup.Fingerprint(s), back.Setup.Fingerprint(s), $"{s} survives the round trip");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void SetupStrictKeys()
+    {
+        var path = TempFile();
+        try
+        {
+            var setup = SampleSetup();
+            int missing = Enumerable.Range(1, 142).First(i => !KeyboardLayout.Load(Model).Keys.Any(k => k.Index == i));
+            setup.KeyMapTop![missing] = new KeyAction { Kind = KeyActionKind.Disabled };
+            new SetupFile { Model = Model.Id, Setup = setup }.Write(path);
+            Check.Throws<InvalidDataException>(() => SetupFile.Read(path, Model), $"remap on key index {missing}, which the F108 Pro doesn't have");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void SetupOtherModel()
+    {
+        var path = TempFile();
+        try
+        {
+            new SetupFile { Model = Model.Id, Setup = SampleSetup() }.Write(path);
+            try
+            {
+                SetupFile.Read(path, KeyboardModel.Ak980);
+                throw new CheckFailed("an F108 Pro setup was accepted for the AK980");
+            }
+            catch (InvalidDataException e)
+            {
+                Check.True(e.Message.Contains(Model.Name), $"message names the keyboard it's for ({e.Message})");
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void SetupJunk()
+    {
+        var path = TempFile();
+        try
+        {
+            File.WriteAllText(path, "not json at all");
+            Check.Throws<InvalidDataException>(() => SetupFile.Read(path, Model), "junk text");
+            File.WriteAllText(path, "{\"Format\":\"something-else\"}");
+            Check.Throws<InvalidDataException>(() => SetupFile.Read(path, Model), "another app's JSON");
+            File.WriteAllText(path, $"{{\"Format\":\"{SetupFile.FormatName}\",\"Version\":2,\"Model\":\"{Model.Id}\"}}");
+            Check.Throws<InvalidDataException>(() => SetupFile.Read(path, Model), "a newer version");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void SetupValidation()
+    {
+        Check.Eq(0, SampleSetup().Validate(Model, strict: true).Count, "the sample is valid");
+        var s = SampleSetup();
+        s.Light = s.Light! with { Brightness = 9 };
+        Check.True(s.Validate(Model).Count > 0, "brightness 9");
+        s = SampleSetup();
+        s.Light = s.Light! with { Mode = 42 };
+        Check.True(s.Validate(Model).Count > 0, "lighting effect 42");
+        s = SampleSetup();
+        s.KeyMapTop![ValidKey()] = new KeyAction { Kind = KeyActionKind.Macro, MacroIndex = 100 };
+        Check.True(s.Validate(Model).Count > 0, "macro slot 100");
+    }
+
+    private static void BackupWhenChanged()
+    {
+        var store = new BackupStore(KeyboardModel.Ak980); // its own folder, separate from the next test
+        foreach (var b in store.List()) store.Delete(b);
+        var before = SampleSetup();
+        Check.True(!store.Record(before, before.Clone(), [SetupSection.Keys], "Keys"), "same keys: no backup");
+        Check.True(!store.Record(new KeyboardSetup(), SampleSetup(), [SetupSection.Keys], "Keys"), "nothing known before: no backup");
+        var after = before.Clone();
+        after.KeyMapTop![ValidKey(1)] = new KeyAction { Kind = KeyActionKind.Disabled };
+        Check.True(store.Record(before, after, [SetupSection.Keys, SetupSection.Lighting], "Keys"), "changed keys: backup");
+        var saved = store.List().Single();
+        Check.Eq(SetupSection.Keys, saved.Changed.Single(), "only the changed section is listed");
+        Check.Eq(before.Fingerprint(SetupSection.Keys), saved.Setup.Fingerprint(SetupSection.Keys), "the backup holds the state from before");
+    }
+
+    private static void BackupCoalesce()
+    {
+        var store = new BackupStore(Model);
+        foreach (var b in store.List()) store.Delete(b);
+        KeyboardSetup Light(byte mode) { var s = SampleSetup(); s.Light = s.Light! with { Mode = mode }; return s; }
+        Check.True(store.Record(Light(1), Light(2), [SetupSection.Lighting], "Lighting"), "first edit");
+        Check.True(!store.Record(Light(2), Light(3), [SetupSection.Lighting], "Lighting"), "second edit right after: same backup");
+        Check.True(store.Record(Light(3), Light(4), [SetupSection.Lighting], "Restore"), "a different action: new backup");
+        Check.Eq(2, store.List().Count, "two backups");
+        Check.Eq((byte)1, store.List().Last().Setup.Light!.Mode, "the first backup keeps the state before the whole run");
+    }
+
+    private static void AppNames()
+    {
+        Check.Eq("game", AutoSwitcher.NormalizeApp("  \"C:\\Games\\Game.EXE\" "), "path, quotes, case, .exe");
+        Check.Eq("code", AutoSwitcher.NormalizeApp("Code"), "plain name");
+    }
+
+    // ------------------------------------------------------------ music visualizer
+
+    private static double[] Bars(Spectrum s) => Enumerable.Range(0, 24).Select(b => s.Band((b + 0.5) / 24)).ToArray();
+
+    /// <summary>Feeds 40 frames (1.6 s) of a signal and returns the spectrum.</summary>
+    private static Spectrum Play(Func<int, double> signal, double volume, Spectrum? s = null, int frames = 40)
+    {
+        s ??= new Spectrum();
+        var audio = new LoopbackCapture();
+        var block = new float[1920]; // 40 ms at 48 kHz
+        for (int f = 0; f < frames; f++)
+        {
+            for (int i = 0; i < block.Length; i++) block[i] = (float)signal(f * block.Length + i);
+            audio.Feed(block);
+            s.Update(audio, 5, volume);
+        }
+        return s;
+    }
+
+    private static Func<int, double> Tone(double hz, double amp) => i => amp * Math.Sin(2 * Math.PI * hz * i / 48000);
+
+    private static void SpectrumPitch()
+    {
+        int Loudest(double hz) { var b = Bars(Play(Tone(hz, 0.5), 1)); return Array.IndexOf(b, b.Max()); }
+        int low = Loudest(80), mid = Loudest(1000), high = Loudest(8000);
+        Check.True(low < 7 && mid is > 9 and < 17 && high > 18, $"loudest bars: 80 Hz → {low}, 1 kHz → {mid}, 8 kHz → {high} (of 24)");
+    }
+
+    private static void SpectrumSilence()
+    {
+        var rng = new Random(1);
+        Check.True(Bars(Play(_ => 0, 1)).Max() == 0, "digital silence");
+        var hiss = Play(_ => (rng.NextDouble() * 2 - 1) * 0.0017, 1);
+        Check.True(!hiss.Sounding && Bars(hiss).Max() < 0.05, "faint hiss (−60 dB) is silence, not blown up into bars");
+        var muted = Play(Tone(1000, 0.5), 0);
+        Check.True(!muted.Sounding && Bars(muted).Max() < 0.05, "muted");
+    }
+
+    private static void SpectrumVolume()
+    {
+        double full = Bars(Play(Tone(1000, 0.5), 1)).Max(), quarter = Bars(Play(Tone(1000, 0.5), 0.25)).Max(), tenth = Bars(Play(Tone(1000, 0.5), 0.1)).Max();
+        Check.True(full > 0.95 && quarter is > 0.6 and < 0.85 && tenth is > 0.2 and < 0.4, $"tallest bar at 100% / 25% / 10% volume: {full:0.00} / {quarter:0.00} / {tenth:0.00}");
+    }
+
+    private static void SpectrumLevel()
+    {
+        var s = Play(Tone(440, 0.5), 1);
+        Check.True(s.Level > 0.9, $"loud part → loud color ({s.Level:0.00})");
+        double before = s.Level;
+        Play(Tone(440, 0.16), 1, s, frames: 1);
+        Check.True(before - s.Level < 0.1, $"a sudden drop fades instead of jumping ({before:0.00} → {s.Level:0.00})");
+        Play(Tone(440, 0.16), 1, s, frames: 25);
+        Check.True(s.Level is > 0.35 and < 0.65, $"a part 10 dB quieter sits in between ({s.Level:0.00})");
+        Play(_ => 0, 1, s, frames: 50);
+        Check.True(s.Level < 0.03, $"silence → quiet color ({s.Level:0.00})");
+    }
+}

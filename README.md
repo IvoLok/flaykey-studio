@@ -20,6 +20,7 @@ The stock apps re-send the LCD clock **and a screen page number** every time the
 - Build: `dotnet build`, then
   - `dotnet publish src/KeyboardStudio -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/KeyboardStudio`
   - `dotnet publish src/kbstudio -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/cli`
+- Tests: `dotnet run --project tests/KeyboardStudio.Tests` checks every packet against the protocol tables below (through a fake keyboard, nothing is sent) plus the app's own logic
 
 Don't run a stock app afterwards: it will reset the screen again.
 
