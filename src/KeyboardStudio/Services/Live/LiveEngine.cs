@@ -20,6 +20,10 @@ public enum MusicStyle
     Bars,
     /// <summary>The whole keyboard pulses with the beat.</summary>
     Pulse,
+    /// <summary>No graph: the whole keyboard fades from the quiet color to the loud color with the volume.</summary>
+    Color,
+    /// <summary>Spectrum bars whose color goes from the quiet color to the loud color with the volume.</summary>
+    BarsColor,
 }
 
 /// <summary>Live-lighting choices for one keyboard, saved with its settings. Immutable: the engine thread reads a snapshot.</summary>
@@ -241,7 +245,13 @@ public sealed class LiveEngine : IDisposable
 
     public static string Describe(LiveSettings s) => s.Effect switch
     {
-        LiveEffect.Music => s.Style == MusicStyle.Bars ? "music visualizer (bars)" : "music visualizer (pulse)",
+        LiveEffect.Music => s.Style switch
+        {
+            MusicStyle.Pulse => "music visualizer (pulse)",
+            MusicStyle.Color => "music visualizer (color)",
+            MusicStyle.BarsColor => "music visualizer (bars + color)",
+            _ => "music visualizer (bars)",
+        },
         LiveEffect.RainbowWave => "rainbow wave",
         LiveEffect.Breathing => "breathing",
         LiveEffect.Starlight => "starlight",
@@ -292,7 +302,13 @@ public sealed class LiveEngine : IDisposable
                 LiveEffect.RainbowWave => Rgb.FromHue((x * 360 - t * 90 * speed) % 360),
                 LiveEffect.Breathing => c1 * (0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed)),
                 LiveEffect.Ripples => Ripple(c1, c2, x, y, t, speed),
-                LiveEffect.Music when spectrum is not null => cfg.Style == MusicStyle.Bars ? Bar(c1, c2, spectrum, x, y) : Pulse(c1, c2, spectrum, x),
+                LiveEffect.Music when spectrum is not null => cfg.Style switch
+                {
+                    MusicStyle.Pulse => Pulse(c1, c2, spectrum, x),
+                    MusicStyle.Color => Rgb.Lerp(c1, c2, spectrum.Level),
+                    MusicStyle.BarsColor => VolumeBar(c1, c2, spectrum, x, y),
+                    _ => Bar(c1, c2, spectrum, x, y),
+                },
                 _ => c2 * 0.15,
             };
         }
@@ -333,6 +349,14 @@ public sealed class LiveEngine : IDisposable
         double height = 1 - y; // bottom row is 0
         if (height > level + 0.04) return c2 * 0.05;
         return Rgb.Lerp(c1, c2, height);
+    }
+
+    /// <summary>Bars in one color for the whole keyboard, from the quiet color to the loud color with the volume.</summary>
+    private static Rgb VolumeBar(Rgb quiet, Rgb loud, Spectrum s, double x, double y)
+    {
+        var color = Rgb.Lerp(quiet, loud, s.Level);
+        double height = 1 - y;
+        return height > s.Band(x) + 0.04 ? color * 0.05 : color;
     }
 
     private static Rgb Pulse(Rgb c1, Rgb c2, Spectrum s, double x)
@@ -381,9 +405,30 @@ internal sealed class Spectrum
     /// <summary>True when the newest samples are louder than <see cref="SilenceRms"/>.</summary>
     public bool Sounding => Loudness >= SilenceRms;
 
+    /// <summary>
+    /// How loud it is right now, 0 (quiet) .. 1 (as loud as this song gets), smoothed so colors don't flicker.
+    /// On a decibel scale over the top 18 dB, against the loudest recent moment but never against less than
+    /// <see cref="LoudFloor"/>, so quiet music stays near 0 and the Windows volume counts.
+    /// </summary>
+    public double Level { get; private set; }
+
+    private double _loudPeak;
+
+    /// <summary>The loudness that counts as "loud" at the very least: the RMS of a −16 dBFS tone, shifted by the sensitivity like <see cref="PeakFloor"/>.</summary>
+    private static double LoudFloor(int sensitivity) => 0.15 / Math.Sqrt(2) * Math.Pow(2, (5 - Math.Clamp(sensitivity, 1, 10)) / 2.0);
+
+    private void UpdateLevel(int sensitivity)
+    {
+        _loudPeak = Math.Max(Loudness, _loudPeak * 0.998); // forgets a loud moment over about 20 s
+        double reference = Math.Max(_loudPeak, LoudFloor(sensitivity));
+        double target = Loudness < SilenceRms ? 0 : Math.Clamp(1 + 20 * Math.Log10(Loudness / reference) / 18, 0, 1);
+        Level += (target - Level) * (target > Level ? 0.35 : 0.08); // quick to rise, gentle to fall
+    }
+
     public void Silence()
     {
         Loudness = 0;
+        UpdateLevel(5);
         for (int b = 0; b < Bands; b++) _levels[b] *= 0.85;
     }
 
@@ -404,6 +449,7 @@ internal sealed class Spectrum
             _im[i] = 0;
         }
         Loudness = Math.Sqrt(sumSq / N);
+        UpdateLevel(sensitivity);
         if (!Sounding)
         {
             for (int b = 0; b < Bands; b++) _levels[b] *= 0.85; // fade out, don't amplify noise

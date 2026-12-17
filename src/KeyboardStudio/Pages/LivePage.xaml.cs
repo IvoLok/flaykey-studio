@@ -51,7 +51,7 @@ public partial class LivePage : UserControl
             rb.Checked += Setting_Changed;
             EffectPanel.Children.Add(rb);
         }
-        foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse") })
+        foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color") })
         {
             var rb = new RadioButton { Content = name, Tag = style, GroupName = "live-style", Style = (Style)FindResource("Segment"), IsChecked = style == s.Style };
             rb.Checked += Setting_Changed;
@@ -150,8 +150,9 @@ public partial class LivePage : UserControl
         bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples;
         ColorRow.Visibility = s.Effect == LiveEffect.RainbowWave ? Visibility.Collapsed : Visibility.Visible;
         Color2.Visibility = Color2Label.Visibility = twoColors ? Visibility.Visible : Visibility.Collapsed;
-        Color1Label.Text = music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
-        Color2Label.Text = music && s.Style == MusicStyle.Bars ? "Top" : "Background";
+        bool byVolume = music && s.Style is MusicStyle.Color or MusicStyle.BarsColor;
+        Color1Label.Text = byVolume ? "Quiet" : music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
+        Color2Label.Text = byVolume ? "Loud" : music && s.Style == MusicStyle.Bars ? "Top" : "Background";
         SaveButton.Visibility = LiveEngine.CanSnapshot(s.Effect) ? Visibility.Visible : Visibility.Collapsed;
     }
 
