@@ -252,7 +252,7 @@ public sealed class LiveEngine : IDisposable
             }
             long frameMs = clock.ElapsedMilliseconds - frameStart;
             // A frame normally takes about 30 ms; log anything slow enough to see, and every change of state.
-            if (frameMs > 150)
+            if (frameMs > 150 || timing.Stalled is not null)
                 LiveLog.Write($"slow frame: {frameMs} ms (audio {audioMs}, send {sendMs}: {timing})");
             string state = status.StartsWith("Playing") ? "playing" : status;
             if (state != lastState)

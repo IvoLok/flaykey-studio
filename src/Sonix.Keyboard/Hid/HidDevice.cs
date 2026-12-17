@@ -62,6 +62,64 @@ public sealed class HidDevice : IDisposable
         return buf;
     }
 
+    /// <summary>
+    /// <see cref="SetFeature"/> that gives up after <paramref name="timeoutMs"/>: same request (IOCTL_HID_SET_FEATURE),
+    /// but if the device doesn't take it in time, the request is cancelled on the PC side and false is returned,
+    /// instead of Windows waiting its full 5 s USB timeout.
+    /// </summary>
+    public bool TrySetFeature(ReadOnlySpan<byte> report, int timeoutMs)
+    {
+        var buf = new byte[Info.FeatureLength];
+        report[..Math.Min(report.Length, buf.Length)].CopyTo(buf);
+        return FeatureRequest(Native.IOCTL_HID_SET_FEATURE, buf, read: false, timeoutMs);
+    }
+
+    /// <summary><see cref="GetFeature"/> that gives up after <paramref name="timeoutMs"/> (see <see cref="TrySetFeature"/>); null on timeout.</summary>
+    public byte[]? TryGetFeature(byte reportId, int timeoutMs)
+    {
+        var buf = new byte[Info.FeatureLength];
+        buf[0] = reportId;
+        return FeatureRequest(Native.IOCTL_HID_GET_FEATURE, buf, read: true, timeoutMs) ? buf : null;
+    }
+
+    private bool FeatureRequest(uint code, byte[] buf, bool read, int timeoutMs)
+    {
+        var mem = Marshal.AllocHGlobal(buf.Length);
+        var ov = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());
+        var done = new ManualResetEvent(false);
+        bool release = true;
+        try
+        {
+            Marshal.Copy(buf, 0, mem, buf.Length);
+            Marshal.StructureToPtr(new NativeOverlapped { EventHandle = done.SafeWaitHandle.DangerousGetHandle() }, ov, false);
+            // Reads pass the same buffer in and out, like the stock transport (report ID in byte 0).
+            bool ok = Native.DeviceIoControl(_handle, code, mem, buf.Length, read ? mem : IntPtr.Zero, read ? buf.Length : 0, out _, ov);
+            if (!ok && Marshal.GetLastWin32Error() is var err and not Native.ERROR_IO_PENDING)
+                throw new Win32Exception(err, read ? "HID get feature failed" : "HID set feature failed");
+            if (!done.WaitOne(timeoutMs))
+            {
+                Native.CancelIoEx(_handle, ov);
+                // The buffers belong to Windows until the request is really over; if even the cancel hangs,
+                // leave them allocated rather than free memory the driver may still write to.
+                if (!done.WaitOne(2000)) release = false;
+                return false;
+            }
+            if (!Native.GetOverlappedResult(_handle, ov, out _, false))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), read ? "HID get feature failed" : "HID set feature failed");
+            if (read) Marshal.Copy(mem, buf, 0, buf.Length);
+            return true;
+        }
+        finally
+        {
+            if (release)
+            {
+                Marshal.FreeHGlobal(mem);
+                Marshal.FreeHGlobal(ov);
+                done.Dispose();
+            }
+        }
+    }
+
     /// <summary>Writes an output report. <paramref name="report"/>[0] is the report ID; it is padded to the output length.</summary>
     public void Write(ReadOnlySpan<byte> report, int timeoutMs = 2000)
     {

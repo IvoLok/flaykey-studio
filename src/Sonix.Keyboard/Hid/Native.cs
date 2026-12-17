@@ -96,6 +96,19 @@ internal static class Native
     public static extern SafeFileHandle CreateFile(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
 
     // Timer resolution, raised around real-time frames like the stock app does.
+    public const uint IOCTL_HID_SET_FEATURE = 0xB0191;
+    public const uint IOCTL_HID_GET_FEATURE = 0xB0192; // what the stock transport calls directly (0x4513d0)
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool DeviceIoControl(SafeFileHandle device, uint ioControlCode, IntPtr inBuffer, int inBufferSize,
+        IntPtr outBuffer, int outBufferSize, out int bytesReturned, IntPtr overlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetOverlappedResult(SafeFileHandle file, IntPtr overlapped, out int bytesTransferred, bool wait);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CancelIoEx(SafeFileHandle file, IntPtr overlapped);
+
     [DllImport("winmm.dll")]
     public static extern uint timeBeginPeriod(uint periodMs);
 

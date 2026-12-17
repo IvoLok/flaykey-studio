@@ -218,20 +218,31 @@ public sealed class SonixKeyboard : IDisposable
         lock (_io)
         {
             long lockWait = total.ElapsedMilliseconds;
+            long headerMs = 0, dataMs = 0, commitMs = 0;
+            string? stalled = null;
+            byte[]? header = null, commit = null;
+            bool complete = false;
             // The stock app raises the timer resolution around each frame (timeBeginPeriod(1) at 0x434230); without it
             // Sleep(2) lasts a whole 15.6 ms tick and the burst runs past the 100 ms limit.
             Native.timeBeginPeriod(1);
             try
             {
-                var header = StreamCommand(RealtimeFrame.Header());
-                long headerMs = total.ElapsedMilliseconds - lockWait;
+                header = StreamCommand(RealtimeFrame.Header(), "header", ref stalled);
+                headerMs = total.ElapsedMilliseconds - lockWait;
+                if (header is null) return false; // the keyboard didn't answer: skip this frame, the next one starts over
+
                 var report = new byte[65];
                 var sw = Stopwatch.StartNew();
-                bool complete = true;
+                complete = true;
                 for (int i = 0; i < RealtimeFrame.Packets; i++)
                 {
                     data512.AsSpan(i * 64, 64).CopyTo(report.AsSpan(1));
-                    _command.SetFeature(report);
+                    if (!_command.TrySetFeature(report, StreamTimeoutMs))
+                    {
+                        stalled = $"data packet {i + 1}";
+                        complete = false;
+                        break;
+                    }
                     Thread.Sleep(2);
                     if (sw.ElapsedMilliseconds > 100 && i < RealtimeFrame.Packets - 1)
                     {
@@ -239,20 +250,33 @@ public sealed class SonixKeyboard : IDisposable
                         break;
                     }
                 }
-                LastStreamMs = sw.ElapsedMilliseconds;
+                LastStreamMs = dataMs = sw.ElapsedMilliseconds;
                 // The stock caller only sends the commit when the transport reports success.
                 long beforeCommit = total.ElapsedMilliseconds;
-                var commit = complete ? StreamCommand(RealtimeFrame.Commit()) : null;
-                LastStreamReplies = (header, commit);
-                LastStreamTiming = new StreamTiming(lockWait, headerMs, LastStreamMs, total.ElapsedMilliseconds - beforeCommit);
+                if (complete)
+                {
+                    commit = StreamCommand(RealtimeFrame.Commit(), "commit", ref stalled);
+                    complete = commit is not null;
+                }
+                commitMs = total.ElapsedMilliseconds - beforeCommit;
                 return complete;
             }
             finally
             {
                 Native.timeEndPeriod(1);
+                LastStreamReplies = (header ?? [], commit);
+                LastStreamTiming = new StreamTiming(lockWait, headerMs, dataMs, commitMs, stalled);
             }
         }
     }
+
+    /// <summary>
+    /// How long one live-frame request may take before it is given up (cancelled on the PC side; nothing else is sent).
+    /// Normally a request takes a few ms; now and then the keyboard doesn't answer at all, and Windows would wait 5 s,
+    /// freezing the lights (the stock app waits too). The frame is skipped and the next one starts with a new header,
+    /// like a frame cut short by the stock 100 ms limit.
+    /// </summary>
+    public const int StreamTimeoutMs = 150;
 
     /// <summary>The replies to the last frame's header and commit (commit null if the frame was cut short), for diagnostics.</summary>
     public (byte[] Header, byte[]? Commit) LastStreamReplies { get; private set; }
@@ -260,27 +284,40 @@ public sealed class SonixKeyboard : IDisposable
     /// <summary>How long the last frame's data burst took.</summary>
     public long LastStreamMs { get; private set; }
 
-    /// <summary>Where the last frame's time went, in ms: waiting for another command, header, data burst, commit.</summary>
+    /// <summary>Where the last frame's time went, in ms, and which request the keyboard didn't answer, if any.</summary>
     public StreamTiming LastStreamTiming { get; private set; }
 
-    public readonly record struct StreamTiming(long LockWait, long Header, long Data, long Commit)
+    public readonly record struct StreamTiming(long LockWait, long Header, long Data, long Commit, string? Stalled = null)
     {
         public long Total => LockWait + Header + Data + Commit;
-        public override string ToString() => $"wait {LockWait} + header {Header} + data {Data} + commit {Commit} = {Total} ms";
+        public override string ToString() =>
+            $"wait {LockWait} + header {Header} + data {Data} + commit {Commit} = {Total} ms{(Stalled is null ? "" : $", no answer to the {Stalled}")}";
     }
 
-    /// <summary>The stock streaming transport's short-packet path: 5 ms, SetFeature, 5 ms, GetFeature, once more if report byte 4 is FF. Returns the reply.</summary>
-    private byte[] StreamCommand(byte[] packet64)
+    /// <summary>
+    /// The stock streaming transport's short-packet path: 5 ms, SetFeature, 5 ms, GetFeature, once more if report byte 4
+    /// is FF. Returns the reply, or null (with <paramref name="stalled"/> set) if the keyboard didn't answer in time.
+    /// </summary>
+    private byte[]? StreamCommand(byte[] packet64, string name, ref string? stalled)
     {
         var report = new byte[65];
         packet64.CopyTo(report.AsSpan(1));
-        byte[] reply = [];
+        byte[]? reply = null;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             Thread.Sleep(5);
-            _command.SetFeature(report);
+            if (!_command.TrySetFeature(report, StreamTimeoutMs))
+            {
+                stalled = name + " (send)";
+                return null;
+            }
             Thread.Sleep(5);
-            reply = _command.GetFeature(0);
+            reply = _command.TryGetFeature(0, StreamTimeoutMs);
+            if (reply is null)
+            {
+                stalled = name + " (reply)";
+                return null;
+            }
             if (reply.Length <= 4 || reply[4] != 0xFF) break;
         }
         return reply;
