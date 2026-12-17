@@ -6,7 +6,11 @@ using Sonix.Keyboard;
 namespace KeyboardStudio;
 
 /// <summary>One supported keyboard: its profile, its saved settings and the service that talks to it.</summary>
-public sealed record DeviceContext(KeyboardModel Model, DeviceSettings Settings, KeyboardService Service);
+public sealed record DeviceContext(KeyboardModel Model, DeviceSettings Settings, KeyboardService Service)
+{
+    /// <summary>Live lighting (music visualizer, animations, alerts), for keyboards that support the real-time stream.</summary>
+    public Services.Live.LiveEngine? Live { get; set; }
+}
 
 public partial class App : Application
 {
@@ -62,7 +66,10 @@ public partial class App : Application
         Devices = KeyboardModel.All.Select(m =>
         {
             var s = DeviceSettings.Load(m);
-            return new DeviceContext(m, s, new KeyboardService(m, Settings, s));
+            var d = new DeviceContext(m, s, new KeyboardService(m, Settings, s));
+            // Set before anything keys a dictionary by the record (its hash includes Live). Starts nothing unless the user chose "start with the app".
+            if (m.RealtimeLighting) d.Live = new Services.Live.LiveEngine(d);
+            return d;
         }).ToList();
 
         // Show the keyboard used last, unless only another one is plugged in.
@@ -132,6 +139,7 @@ public partial class App : Application
         foreach (var d in Devices)
         {
             d.Settings.Save();
+            d.Live?.Dispose();
             d.Service.Dispose();
         }
         _tray?.Dispose();

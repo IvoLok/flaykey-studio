@@ -70,6 +70,9 @@ public sealed class DeviceSettings
     public string? ActiveProfile { get; set; }
     public bool AutoSwitchProfiles { get; set; }
 
+    /// <summary>Live lighting choices (not part of profiles: nothing of it is stored on the keyboard).</summary>
+    public KeyboardStudio.Services.Live.LiveSettings Live { get; set; } = new();
+
     [JsonIgnore]
     public Profile? Active => Profiles.FirstOrDefault(p => p.Name == ActiveProfile);
 

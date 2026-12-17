@@ -15,7 +15,7 @@ public sealed class KeyboardService : IDisposable
     private readonly DeviceSettings _settings;
     private readonly DispatcherTimer _poll;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private SonixKeyboard? _kb;
+    private volatile SonixKeyboard? _kb;
     private SonixDongle? _dongle;
     private DateTime _lastClockSync = DateTime.MinValue;
     private DateTime _lastBatteryPoll = DateTime.MinValue;
@@ -293,6 +293,25 @@ public sealed class KeyboardService : IDisposable
             case SetupSection.Options:
                 kb.SetOptions(t.Options!);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Sends one live-lighting frame from the caller's thread (the live engine's), bypassing the status and busy
+    /// handling of <see cref="RunAsync"/>: frames come 25 times a second and store nothing. SonixKeyboard locks per
+    /// transaction, so a frame never lands inside another command. Returns false if the keyboard isn't there.
+    /// </summary>
+    public bool SendLiveFrame(byte[] data512)
+    {
+        var kb = _kb;
+        if (kb is null || IsBusy) return false;
+        try
+        {
+            return kb.SendRealtimeFrame(data512);
+        }
+        catch (Exception)
+        {
+            return false; // unplugged; the 2-second poll notices and reconnects
         }
     }
 

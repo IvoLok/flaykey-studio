@@ -163,6 +163,7 @@ public partial class MainWindow : Window
                 "keys" => new KeysPage(),
                 "macros" => new MacrosPage(),
                 "keyboard" => new KeyboardPage(),
+                "live" => new LivePage(),
                 "profiles" => new ProfilesPage(),
                 "settings" => new SettingsPage(),
                 _ => new ScreenPage(),

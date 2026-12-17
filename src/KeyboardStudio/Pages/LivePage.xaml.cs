@@ -1,0 +1,198 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using KeyboardStudio.Services;
+using KeyboardStudio.Services.Live;
+
+namespace KeyboardStudio.Pages;
+
+public partial class LivePage : UserControl
+{
+    private static readonly (LiveEffect Effect, string Name)[] Effects =
+    [
+        (LiveEffect.Music, "Music visualizer"),
+        (LiveEffect.RainbowWave, "Rainbow wave"),
+        (LiveEffect.Breathing, "Breathing"),
+        (LiveEffect.Starlight, "Starlight"),
+        (LiveEffect.Ripples, "Ripples"),
+    ];
+
+    private readonly DeviceContext _device = App.ActiveDevice;
+    private readonly LiveEngine? _engine;
+    private readonly DispatcherTimer _ui = new() { Interval = TimeSpan.FromMilliseconds(66) };
+    private readonly object _frameLock = new();
+    private IReadOnlyDictionary<int, (byte R, byte G, byte B)>? _frame;
+    private string _status = "";
+    private bool _frameChanged;
+    private bool _loading = true;
+
+    public LivePage()
+    {
+        InitializeComponent();
+        _engine = _device.Live;
+        if (_engine is null)
+        {
+            Unsupported.Text = $"The {_device.Model.Name} isn't supported yet: the live-lighting command has only been traced and tested in the AULA F108 Pro's driver.";
+            Unsupported.Visibility = Visibility.Visible;
+            Body.IsEnabled = false;
+            Body.Opacity = 0.5;
+            _loading = false;
+            return;
+        }
+
+        var s = _device.Settings.Live;
+        var effect = s.Effect == LiveEffect.Off ? LiveEffect.Music : s.Effect;
+        foreach (var (e, name) in Effects)
+        {
+            var rb = new RadioButton { Content = name, Tag = e, GroupName = "live-effect", Style = (Style)FindResource("Segment"), IsChecked = e == effect };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(rb, $"live-{e}");
+            rb.Checked += Setting_Changed;
+            EffectPanel.Children.Add(rb);
+        }
+        foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse") })
+        {
+            var rb = new RadioButton { Content = name, Tag = style, GroupName = "live-style", Style = (Style)FindResource("Segment"), IsChecked = style == s.Style };
+            rb.Checked += Setting_Changed;
+            StylePanel.Children.Add(rb);
+        }
+        SpeedSlider.Value = s.Speed;
+        BrightnessSlider.Value = s.Brightness;
+        SensitivitySlider.Value = s.Sensitivity;
+        Color1.Color = ThemeManager.ParseColor(s.Color1, Colors.Cyan);
+        Color2.Color = ThemeManager.ParseColor(s.Color2, Colors.MediumPurple);
+        StartWithAppBox.IsChecked = s.StartWithApp;
+        MicBox.IsChecked = s.MicMuteAlert;
+        VolumeBox.IsChecked = s.VolumeAlert;
+        TimerSlider.Value = 25;
+        _loading = false;
+        UpdateControls();
+
+        _ui.Tick += (_, _) => Tick();
+        // The engine raises frames on its own thread 25 times a second; the page only picks up the latest.
+        Loaded += (_, _) => { _engine.Frame += OnFrame; _ui.Start(); };
+        Unloaded += (_, _) => { _engine.Frame -= OnFrame; _ui.Stop(); };
+    }
+
+    private void OnFrame(IReadOnlyDictionary<int, (byte R, byte G, byte B)>? frame, string status)
+    {
+        lock (_frameLock)
+        {
+            _frameChanged |= frame is not null || _frame is not null;
+            _frame = frame;
+            _status = status;
+        }
+    }
+
+    private void Tick()
+    {
+        IReadOnlyDictionary<int, (byte R, byte G, byte B)>? frame;
+        string status;
+        bool changed;
+        lock (_frameLock)
+        {
+            (frame, status, changed) = (_frame, _status, _frameChanged);
+            _frameChanged = false;
+        }
+        if (changed) Preview.SetColors(frame);
+        Status.Text = status;
+        StatusDot.SetResourceReference(Shape.FillProperty, frame is null ? "Fg2" : status.StartsWith("Playing") || status.StartsWith("Showing") ? "Good" : "Warn");
+        PlayButton.Content = _engine!.EffectOn ? "Stop" : "Start";
+        if (_engine.TimerEnd is { } end)
+        {
+            var left = end - DateTime.Now;
+            TimerText.Text = $"Flashing in {(int)left.TotalMinutes}:{left.Seconds:00}";
+            TimerButton.Content = "Cancel timer";
+        }
+        else
+        {
+            TimerText.Text = "";
+            TimerButton.Content = "Start timer";
+        }
+    }
+
+    private LiveSettings Read() => _device.Settings.Live with
+    {
+        Effect = EffectPanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as LiveEffect? ?? LiveEffect.Music,
+        Style = StylePanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as MusicStyle? ?? MusicStyle.Bars,
+        Speed = (int)SpeedSlider.Value,
+        Brightness = (int)BrightnessSlider.Value,
+        Sensitivity = (int)SensitivitySlider.Value,
+        Color1 = Hex(Color1.Color),
+        Color2 = Hex(Color2.Color),
+        StartWithApp = StartWithAppBox.IsChecked == true,
+        MicMuteAlert = MicBox.IsChecked == true,
+        VolumeAlert = VolumeBox.IsChecked == true,
+    };
+
+    private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    private void Setting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _engine is null) return;
+        var s = Read();
+        _device.Settings.Live = s;
+        _device.Settings.Save();
+        _engine.Settings = s;
+        UpdateControls();
+    }
+
+    /// <summary>Shows only the controls the chosen effect uses.</summary>
+    private void UpdateControls()
+    {
+        var s = Read();
+        bool music = s.Effect == LiveEffect.Music;
+        MusicOptions.Visibility = music ? Visibility.Visible : Visibility.Collapsed;
+        SpeedSlider.Visibility = music ? Visibility.Collapsed : Visibility.Visible;
+        bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples;
+        ColorRow.Visibility = s.Effect == LiveEffect.RainbowWave ? Visibility.Collapsed : Visibility.Visible;
+        Color2.Visibility = Color2Label.Visibility = twoColors ? Visibility.Visible : Visibility.Collapsed;
+        Color1Label.Text = music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
+        Color2Label.Text = music && s.Style == MusicStyle.Bars ? "Top" : "Background";
+        SaveButton.Visibility = LiveEngine.CanSnapshot(s.Effect) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engine is null) return;
+        _engine.Settings = _device.Settings.Live = Read();
+        _engine.EffectOn = !_engine.EffectOn;
+        ActionStatus.Text = _engine.EffectOn
+            ? _device.Service.IsConnected ? "" : "It starts as soon as the keyboard is connected by USB."
+            : "Stopped. The keyboard returns to its own lighting in about a second.";
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engine?.Snapshot(Read()) is not { } still) return;
+        var s = _device.Settings;
+        string msg = $"Save this {LiveEngine.Describe(Read())} as your per-key colors?\n\n"
+                     + "Unlike the live effect, these stay on the keyboard without the app. Your current key colors are backed up first, so you can undo it on the Profiles & backup page.";
+        if (MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+
+        s.PerKeyColors = still.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
+        s.PerKeyBrightness = Sonix.Keyboard.LightSettings.MaxLevel;
+        s.ActiveLighting = LightingKind.PerKey;
+        s.Save();
+        _engine.EffectOn = false; // so the saved colors show
+        if (!_device.Service.IsConnected)
+        {
+            ActionStatus.Text = "Saved in the app. Connect the keyboard by USB and apply it on the Per-key colors page.";
+            return;
+        }
+        ActionStatus.Text = "Saving to the keyboard…";
+        ActionStatus.Text = await _device.Service.SetPerKeyColorsAsync(s.PerKeyColors, s.PerKeyBrightness)
+            ? "Saved: these are now your key colors, also without the app."
+            : _device.Service.Status;
+    }
+
+    private void Timer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engine is null) return;
+        if (_engine.TimerEnd is not null) _engine.CancelTimer();
+        else _engine.StartTimer(TimeSpan.FromMinutes(TimerSlider.Value));
+    }
+
+    private void Flash_Click(object sender, RoutedEventArgs e) => _engine?.Flash();
+}

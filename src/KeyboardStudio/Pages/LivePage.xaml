@@ -1,0 +1,84 @@
+<UserControl x:Class="KeyboardStudio.Pages.LivePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:KeyboardStudio.Controls">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="Live lighting" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                       Text="Effects the app draws on the keyboard while it runs (also from the tray). Nothing is stored on the keyboard: when you stop, it goes back to its own lighting by itself within a second. Needs the USB cable."/>
+            <TextBlock x:Name="Unsupported" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource Warn}"/>
+
+            <Grid x:Name="Body" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="330"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="{DynamicResource Fg2}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="Status" Style="{StaticResource Hint}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <c:KeyboardView x:Name="Preview"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Effect" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <WrapPanel x:Name="EffectPanel"/>
+                            <StackPanel x:Name="MusicOptions" Margin="0,10,0,0">
+                                <WrapPanel x:Name="StylePanel"/>
+                                <c:LabeledSlider x:Name="SensitivitySlider" Label="Sensitivity" Minimum="1" Maximum="10" Integer="True" Format="{}{0:0}" ValueChanged="Setting_Changed"/>
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                           Text="Listens to what your PC plays (any app), like the stock music mode. Nothing is recorded or saved, and the microphone isn't used."/>
+                            </StackPanel>
+                            <c:LabeledSlider x:Name="SpeedSlider" Label="Speed" Minimum="1" Maximum="10" Integer="True" Format="{}{0:0}" ValueChanged="Setting_Changed" Margin="0,8,0,0"/>
+                            <c:LabeledSlider x:Name="BrightnessSlider" Label="Brightness" Minimum="10" Maximum="100" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
+                            <WrapPanel x:Name="ColorRow" Margin="0,8,0,0">
+                                <TextBlock x:Name="Color1Label" Text="Color" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
+                                <c:ColorButton x:Name="Color1" ColorChanged="Setting_Changed" Margin="0,0,18,0"/>
+                                <TextBlock x:Name="Color2Label" Text="Background" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
+                                <c:ColorButton x:Name="Color2" ColorChanged="Setting_Changed"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button x:Name="PlayButton" Style="{StaticResource Primary}" Content="Start" Padding="18,9" Margin="0,0,8,8" Click="Play_Click" AutomationProperties.AutomationId="live-play"/>
+                                <Button x:Name="SaveButton" Content="Save this look as my key colors" Margin="0,0,8,8" Click="Save_Click" AutomationProperties.AutomationId="live-save"/>
+                            </WrapPanel>
+                            <CheckBox x:Name="StartWithAppBox" Content="Start this effect when Keyboard Studio starts" Click="Setting_Changed"/>
+                            <TextBlock x:Name="ActionStatus" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Alerts" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                       Text="Shown on top of the effect, or on top of your own key colors when no effect runs. They work while the app is open, even in the tray."/>
+                            <CheckBox x:Name="MicBox" Content="Microphone muted: F1–F12 pulse red" Click="Setting_Changed"/>
+                            <CheckBox x:Name="VolumeBox" Content="Volume change: show the level on 1–0" Click="Setting_Changed" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Timer" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" Text="The keyboard flashes when the time is up."/>
+                            <c:LabeledSlider x:Name="TimerSlider" Label="Minutes" Minimum="1" Maximum="120" Integer="True" Format="{}{0:0} min"/>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button x:Name="TimerButton" Content="Start timer" Margin="0,0,8,8" Click="Timer_Click" AutomationProperties.AutomationId="live-timer"/>
+                                <Button Content="Test flash" Margin="0,0,8,8" Click="Flash_Click" AutomationProperties.AutomationId="live-flash"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="TimerText" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

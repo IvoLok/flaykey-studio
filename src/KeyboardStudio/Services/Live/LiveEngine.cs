@@ -1,0 +1,459 @@
+using System.Diagnostics;
+using Sonix.Keyboard;
+using Sonix.Keyboard.Layout;
+
+namespace KeyboardStudio.Services.Live;
+
+public enum LiveEffect
+{
+    Off,
+    Music,
+    RainbowWave,
+    Breathing,
+    Starlight,
+    Ripples,
+}
+
+public enum MusicStyle
+{
+    /// <summary>Spectrum bars: low notes on the left, rising from the bottom row.</summary>
+    Bars,
+    /// <summary>The whole keyboard pulses with the beat.</summary>
+    Pulse,
+}
+
+/// <summary>Live-lighting choices for one keyboard, saved with its settings. Immutable: the engine thread reads a snapshot.</summary>
+public sealed record LiveSettings
+{
+    public LiveEffect Effect { get; init; } = LiveEffect.Off;
+    public MusicStyle Style { get; init; } = MusicStyle.Bars;
+    /// <summary>1..10.</summary>
+    public int Speed { get; init; } = 5;
+    /// <summary>10..100 (%), sent as the stock brightness factor.</summary>
+    public int Brightness { get; init; } = 100;
+    /// <summary>1..10, music only.</summary>
+    public int Sensitivity { get; init; } = 5;
+    public string Color1 { get; init; } = "#00E5FF";
+    public string Color2 { get; init; } = "#B48CFF";
+    /// <summary>Start the effect when Keyboard Studio starts (it then runs from the tray).</summary>
+    public bool StartWithApp { get; init; }
+    public bool MicMuteAlert { get; init; }
+    public bool VolumeAlert { get; init; }
+}
+
+/// <summary>
+/// Streams live colors to one keyboard (<see cref="RealtimeFrame"/>) from a background thread, about 25 frames a second.
+/// Nothing is stored on the keyboard: when no effect and no alert is showing, nothing is sent and the keyboard goes
+/// back to its own lighting by itself about a second later.
+/// </summary>
+public sealed class LiveEngine : IDisposable
+{
+    private const int FrameMs = 40; // 25 fps; the stock app's fastest is 30 ms
+    private readonly DeviceContext _device;
+    private readonly List<LayoutKey> _keys;
+    private readonly float _minX, _maxX, _minY, _maxY;
+    private readonly Thread _thread;
+    private volatile bool _running = true;
+    private volatile LiveSettings _cfg;
+    private volatile bool _effectOn;
+    private DateTime? _timerEnd;
+    private DateTime? _flashUntil;
+
+    /// <summary>Raised on the engine thread after each frame (preview and status); keep handlers cheap.</summary>
+    public event Action<IReadOnlyDictionary<int, (byte R, byte G, byte B)>?, string>? Frame;
+
+    public LiveEngine(DeviceContext device)
+    {
+        _device = device;
+        _keys = KeyboardLayout.Load(device.Model).Keys.GroupBy(k => k.Led).Select(g => g.First()).ToList();
+        _minX = _keys.Min(k => k.X + k.W / 2f);
+        _maxX = _keys.Max(k => k.X + k.W / 2f);
+        _minY = _keys.Min(k => k.Y + k.H / 2f);
+        _maxY = _keys.Max(k => k.Y + k.H / 2f);
+        _cfg = device.Settings.Live;
+        _effectOn = _cfg.StartWithApp && _cfg.Effect != LiveEffect.Off;
+        _thread = new Thread(Loop) { IsBackground = true, Name = $"Live lighting {device.Model.Id}", Priority = ThreadPriority.AboveNormal };
+        _thread.SetApartmentState(ApartmentState.MTA);
+        _thread.Start();
+    }
+
+    public LiveSettings Settings
+    {
+        get => _cfg;
+        set => _cfg = value;
+    }
+
+    /// <summary>Whether the chosen effect is playing (alerts work either way).</summary>
+    public bool EffectOn
+    {
+        get => _effectOn;
+        set => _effectOn = value;
+    }
+
+    public DateTime? TimerEnd => _timerEnd;
+
+    public void StartTimer(TimeSpan length) => _timerEnd = DateTime.Now + length;
+
+    public void CancelTimer() => _timerEnd = null;
+
+    /// <summary>Flashes the whole keyboard (the timer alert, also used by the test button).</summary>
+    public void Flash() => _flashUntil = DateTime.Now.AddSeconds(1.8);
+
+    /// <summary>Effects that make sense as a still picture (music and starlight depend on what happened before).</summary>
+    public static bool CanSnapshot(LiveEffect e) => e is LiveEffect.RainbowWave or LiveEffect.Breathing or LiveEffect.Ripples;
+
+    /// <summary>
+    /// A still frame of <paramref name="cfg"/>'s effect for "save as my key colors" (breathing at its brightest), with the
+    /// brightness already applied. Pure: safe to call from the UI thread while the engine runs.
+    /// </summary>
+    public Dictionary<int, (byte R, byte G, byte B)>? Snapshot(LiveSettings cfg)
+    {
+        if (!CanSnapshot(cfg.Effect)) return null;
+        double speed = Math.Clamp(cfg.Speed, 1, 10) / 5.0;
+        double t = cfg.Effect == LiveEffect.Breathing ? 2 / speed : 0;
+        var colors = new Dictionary<int, Rgb>();
+        RenderEffect(cfg, t, colors, null);
+        double k = Math.Clamp(cfg.Brightness, 10, 100) / 100.0;
+        return colors.ToDictionary(kv => kv.Key, kv => (kv.Value * k).ToBytes());
+    }
+
+    // ------------------------------------------------------------------ loop
+
+    private void Loop()
+    {
+        LoopbackCapture? audio = null;
+        var levels = new EndpointLevels();
+        var spectrum = new Spectrum();
+        var clock = Stopwatch.StartNew();
+        float? lastVolume = null;
+        bool? lastSpeakerMute = null;
+        DateTime volumeShownUntil = DateTime.MinValue;
+        var colors = new Dictionary<int, Rgb>();
+
+        while (_running)
+        {
+            long frameStart = clock.ElapsedMilliseconds;
+            var cfg = _cfg;
+            string status;
+            try
+            {
+                colors.Clear();
+                double t = clock.Elapsed.TotalSeconds;
+                bool music = _effectOn && cfg.Effect == LiveEffect.Music;
+                if (music)
+                {
+                    audio ??= new LoopbackCapture();
+                    if (audio.Pull()) spectrum.Update(audio, cfg.Sensitivity);
+                    else spectrum.Silence();
+                }
+                else if (audio is not null)
+                {
+                    audio.Dispose();
+                    audio = null;
+                }
+
+                bool effect = _effectOn && cfg.Effect != LiveEffect.Off;
+                if (effect) RenderEffect(cfg, t, colors, spectrum);
+
+                // ---- alerts on top
+                bool alert = false;
+                if (_timerEnd is { } end && DateTime.Now >= end)
+                {
+                    _timerEnd = null;
+                    Flash();
+                }
+                if (_flashUntil is { } until)
+                {
+                    if (DateTime.Now < until)
+                    {
+                        EnsureBase(colors);
+                        // Three white flashes.
+                        double phase = (until - DateTime.Now).TotalSeconds % 0.6;
+                        if (phase > 0.3) foreach (var k in _keys) colors[k.Led] = Rgb.White;
+                        alert = true;
+                    }
+                    else _flashUntil = null;
+                }
+                if (cfg.VolumeAlert && levels.Speakers() is var (level, muted))
+                {
+                    if (lastVolume is { } lv && (Math.Abs(lv - level) > 0.005 || lastSpeakerMute != muted))
+                        volumeShownUntil = DateTime.Now.AddSeconds(1.5);
+                    lastVolume = level;
+                    lastSpeakerMute = muted;
+                    if (DateTime.Now < volumeShownUntil)
+                    {
+                        EnsureBase(colors);
+                        DrawVolume(colors, level, muted);
+                        alert = true;
+                    }
+                }
+                if (cfg.MicMuteAlert && levels.MicMuted() == true)
+                {
+                    EnsureBase(colors);
+                    double pulse = 0.55 + 0.45 * Math.Sin(t * Math.PI * 1.2);
+                    foreach (var k in _keys.Where(k => k.Code is >= 0x3A and <= 0x45)) // F1..F12
+                        colors[k.Led] = new Rgb(1, 0, 0) * pulse;
+                    alert = true;
+                }
+
+                if (!effect && !alert)
+                {
+                    status = _effectOn ? "Effect is off" : "Stopped. The keyboard shows its own lighting.";
+                    Frame?.Invoke(null, status);
+                }
+                else
+                {
+                    var bytes = colors.ToDictionary(kv => kv.Key, kv => kv.Value.ToBytes());
+                    byte factor = (byte)Math.Clamp(cfg.Brightness * 255 / 100, 0, 255);
+                    var service = _device.Service;
+                    if (!service.IsConnected) status = service.IsWireless ? "Live lighting needs the USB cable (the keyboard is in 2.4G mode)." : "Keyboard not connected by USB.";
+                    else if (service.IsBusy) status = "Paused while the keyboard is busy.";
+                    else status = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor))
+                        ? effect ? $"Playing: {Describe(cfg)}" : "Showing an alert"
+                        : "The keyboard didn't take the last frame; retrying.";
+                    Frame?.Invoke(bytes, status);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Never let a bad frame kill the thread (audio devices come and go).
+                Frame?.Invoke(null, "Live lighting error: " + ex.Message);
+                Thread.Sleep(500);
+            }
+            long left = FrameMs - (clock.ElapsedMilliseconds - frameStart);
+            if (left > 0) Thread.Sleep((int)left);
+        }
+        audio?.Dispose();
+    }
+
+    public static string Describe(LiveSettings s) => s.Effect switch
+    {
+        LiveEffect.Music => s.Style == MusicStyle.Bars ? "music visualizer (bars)" : "music visualizer (pulse)",
+        LiveEffect.RainbowWave => "rainbow wave",
+        LiveEffect.Breathing => "breathing",
+        LiveEffect.Starlight => "starlight",
+        LiveEffect.Ripples => "ripples",
+        _ => "nothing",
+    };
+
+    /// <summary>Alerts drawn without an effect start from the user's own per-key colors (or a dim base for effects the app can't draw).</summary>
+    private void EnsureBase(Dictionary<int, Rgb> colors)
+    {
+        if (colors.Count > 0) return;
+        var s = _device.Settings;
+        var perKey = s.ActiveLighting == LightingKind.PerKey ? s.PerKeyColors : null;
+        foreach (var k in _keys)
+            colors[k.Led] = perKey is not null && perKey.TryGetValue(k.Led, out var hex) && KeyboardSetup.TryParseColor(hex, out var c)
+                ? new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0)
+                : new Rgb(0.08, 0.08, 0.1);
+    }
+
+    /// <summary>Volume as a bar on the number row 1..0; red when muted.</summary>
+    private void DrawVolume(Dictionary<int, Rgb> colors, float level, bool muted)
+    {
+        var row = _keys.Where(k => k.Code is >= 0x1E and <= 0x27).OrderBy(k => k.X).ToList();
+        for (int i = 0; i < row.Count; i++)
+        {
+            double fill = Math.Clamp(level * row.Count - i, 0, 1);
+            colors[row[i].Led] = muted ? new Rgb(0.6, 0, 0) : Rgb.Lerp(new Rgb(0.05, 0.05, 0.05), new Rgb(0.2, 1, 0.4), fill);
+        }
+    }
+
+    // ------------------------------------------------------------------ effects
+
+    private readonly Random _rng = new();
+    private readonly Dictionary<int, double> _stars = new();
+    private double _lastStarT;
+
+    private void RenderEffect(LiveSettings cfg, double t, Dictionary<int, Rgb> colors, Spectrum? spectrum)
+    {
+        var c1 = Rgb.Parse(cfg.Color1);
+        var c2 = Rgb.Parse(cfg.Color2);
+        double speed = Math.Clamp(cfg.Speed, 1, 10) / 5.0;
+        foreach (var k in _keys)
+        {
+            double x = (k.X + k.W / 2.0 - _minX) / Math.Max(1, _maxX - _minX); // 0 left .. 1 right
+            double y = (k.Y + k.H / 2.0 - _minY) / Math.Max(1, _maxY - _minY); // 0 top .. 1 bottom
+            colors[k.Led] = cfg.Effect switch
+            {
+                LiveEffect.RainbowWave => Rgb.FromHue((x * 360 - t * 90 * speed) % 360),
+                LiveEffect.Breathing => c1 * (0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed)),
+                LiveEffect.Ripples => Ripple(c1, c2, x, y, t, speed),
+                LiveEffect.Music when spectrum is not null => cfg.Style == MusicStyle.Bars ? Bar(c1, c2, spectrum, x, y) : Pulse(c1, c2, spectrum, x),
+                _ => c2 * 0.15,
+            };
+        }
+        if (cfg.Effect == LiveEffect.Starlight) Starlight(c1, c2, t, speed, colors);
+    }
+
+    private static Rgb Ripple(Rgb c1, Rgb c2, double x, double y, double t, double speed)
+    {
+        // Rings spreading from the middle of the keyboard (the layout is about 3.5 times wider than tall).
+        double d = Math.Sqrt(Math.Pow((x - 0.5) * 3.5, 2) + Math.Pow(y - 0.5, 2));
+        double wave = 0.5 + 0.5 * Math.Cos((d * 3.2 - t * speed * 1.6) * Math.PI * 2);
+        return Rgb.Lerp(c2 * 0.25, c1, Math.Pow(wave, 3));
+    }
+
+    private void Starlight(Rgb c1, Rgb c2, double t, double speed, Dictionary<int, Rgb> colors)
+    {
+        double dt = Math.Clamp(t - _lastStarT, 0, 0.2);
+        _lastStarT = t;
+        // New stars: about 6 per second at speed 5.
+        double expected = dt * 6 * speed;
+        while (_rng.NextDouble() < expected)
+        {
+            _stars[_keys[_rng.Next(_keys.Count)].Led] = 1;
+            expected -= 1;
+        }
+        foreach (var led in _stars.Keys.ToList())
+        {
+            _stars[led] -= dt * 0.9 * speed;
+            if (_stars[led] <= 0) _stars.Remove(led);
+        }
+        foreach (var k in _keys)
+            colors[k.Led] = Rgb.Lerp(c2 * 0.12, c1, _stars.TryGetValue(k.Led, out var v) ? v * v : 0);
+    }
+
+    private static Rgb Bar(Rgb c1, Rgb c2, Spectrum s, double x, double y)
+    {
+        double level = s.Band(x);
+        double height = 1 - y; // bottom row is 0
+        if (height > level + 0.04) return c2 * 0.05;
+        return Rgb.Lerp(c1, c2, height);
+    }
+
+    private static Rgb Pulse(Rgb c1, Rgb c2, Spectrum s, double x)
+    {
+        double bass = s.Bass, treble = s.Treble;
+        return Rgb.Lerp(c2 * 0.08, Rgb.Lerp(c1, c2, Math.Clamp(treble * 1.2, 0, 1)), Math.Clamp(bass, 0, 1)) * (0.85 + 0.15 * Math.Sin(x * Math.PI));
+    }
+
+    public void Dispose()
+    {
+        _running = false;
+        _thread.Join(1000);
+    }
+}
+
+/// <summary>Turns the newest audio samples into 24 log-spaced band levels 0..1 with automatic gain and smooth falloff.</summary>
+internal sealed class Spectrum
+{
+    private const int N = 1024;
+    private const int Bands = 24;
+    private readonly float[] _samples = new float[N];
+    private readonly double[] _re = new double[N], _im = new double[N];
+    private readonly double[] _levels = new double[Bands];
+    private double _peak = 1e-3;
+
+    public double Bass => (_levels[0] + _levels[1] + _levels[2] + _levels[3]) / 4;
+    public double Treble => _levels.Skip(14).Average();
+
+    /// <summary>Level of the band under horizontal position <paramref name="x"/> (0 left .. 1 right).</summary>
+    public double Band(double x) => _levels[Math.Clamp((int)(x * Bands), 0, Bands - 1)];
+
+    public void Silence()
+    {
+        for (int b = 0; b < Bands; b++) _levels[b] *= 0.85;
+    }
+
+    public void Update(LoopbackCapture audio, int sensitivity)
+    {
+        audio.Latest(_samples);
+        for (int i = 0; i < N; i++)
+        {
+            double hann = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (N - 1));
+            _re[i] = _samples[i] * hann;
+            _im[i] = 0;
+        }
+        Fft(_re, _im);
+
+        double rate = audio.SampleRate, lo = 40, hi = Math.Min(16000, rate / 2);
+        var raw = new double[Bands];
+        for (int b = 0; b < Bands; b++)
+        {
+            double f0 = lo * Math.Pow(hi / lo, (double)b / Bands), f1 = lo * Math.Pow(hi / lo, (double)(b + 1) / Bands);
+            int i0 = Math.Max(1, (int)(f0 * N / rate)), i1 = Math.Max(i0 + 1, (int)(f1 * N / rate));
+            double sum = 0;
+            for (int i = i0; i < i1 && i < N / 2; i++) sum += Math.Sqrt(_re[i] * _re[i] + _im[i] * _im[i]);
+            // Higher bands get a boost: music has far less energy up there.
+            raw[b] = sum / (i1 - i0) * (1 + b * 0.12);
+        }
+
+        // Automatic gain: follow the loudest band, decaying slowly so quiet songs still move the bars.
+        double max = raw.Max();
+        _peak = Math.Max(max, _peak * 0.995);
+        double gain = (0.6 + sensitivity * 0.14) / Math.Max(_peak, 1e-3);
+        for (int b = 0; b < Bands; b++)
+        {
+            double v = Math.Clamp(raw[b] * gain, 0, 1);
+            _levels[b] = v > _levels[b] ? v : _levels[b] * 0.82 + v * 0.18; // instant rise, smooth fall
+        }
+    }
+
+    /// <summary>In-place radix-2 FFT.</summary>
+    private static void Fft(double[] re, double[] im)
+    {
+        int n = re.Length;
+        for (int i = 1, j = 0; i < n; i++)
+        {
+            int bit = n >> 1;
+            for (; (j & bit) != 0; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j)
+            {
+                (re[i], re[j]) = (re[j], re[i]);
+                (im[i], im[j]) = (im[j], im[i]);
+            }
+        }
+        for (int len = 2; len <= n; len <<= 1)
+        {
+            double ang = -2 * Math.PI / len;
+            double wr = Math.Cos(ang), wi = Math.Sin(ang);
+            for (int i = 0; i < n; i += len)
+            {
+                double cr = 1, ci = 0;
+                for (int k = 0; k < len / 2; k++)
+                {
+                    int a = i + k, b = a + len / 2;
+                    double xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+                    re[b] = re[a] - xr;
+                    im[b] = im[a] - xi;
+                    re[a] += xr;
+                    im[a] += xi;
+                    (cr, ci) = (cr * wr - ci * wi, cr * wi + ci * wr);
+                }
+            }
+        }
+    }
+}
+
+/// <summary>A color with 0..1 channels.</summary>
+internal readonly record struct Rgb(double R, double G, double B)
+{
+    public static readonly Rgb White = new(1, 1, 1);
+
+    public static Rgb operator *(Rgb c, double k) => new(c.R * k, c.G * k, c.B * k);
+
+    public static Rgb Lerp(Rgb a, Rgb b, double t) => new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t);
+
+    public static Rgb Parse(string hex) =>
+        KeyboardSetup.TryParseColor(hex, out var c) ? new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0) : White;
+
+    public static Rgb FromHue(double hue)
+    {
+        hue = (hue % 360 + 360) % 360 / 60;
+        double x = 1 - Math.Abs(hue % 2 - 1);
+        return (int)hue switch
+        {
+            0 => new(1, x, 0),
+            1 => new(x, 1, 0),
+            2 => new(0, 1, x),
+            3 => new(0, x, 1),
+            4 => new(x, 0, 1),
+            _ => new(1, 0, x),
+        };
+    }
+
+    public (byte R, byte G, byte B) ToBytes() =>
+        ((byte)Math.Round(Math.Clamp(R, 0, 1) * 255), (byte)Math.Round(Math.Clamp(G, 0, 1) * 255), (byte)Math.Round(Math.Clamp(B, 0, 1) * 255));
+}

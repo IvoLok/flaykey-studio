@@ -56,6 +56,18 @@ public sealed class TrayIcon : IDisposable
                 sub.DropDown.ForeColor = menu.ForeColor;
                 menu.Items.Add(sub);
             }
+            if (d.Live is { } live)
+            {
+                var item = new Forms.ToolStripMenuItem(live.EffectOn
+                    ? $"Stop {d.Model.ShortName} live lighting"
+                    : $"Start {d.Model.ShortName} live lighting ({Live.LiveEngine.Describe(d.Settings.Live with { Effect = d.Settings.Live.Effect == Live.LiveEffect.Off ? Live.LiveEffect.Music : d.Settings.Live.Effect })})");
+                item.Click += (_, _) =>
+                {
+                    if (d.Settings.Live.Effect == Live.LiveEffect.Off) live.Settings = d.Settings.Live = d.Settings.Live with { Effect = Live.LiveEffect.Music };
+                    live.EffectOn = !live.EffectOn;
+                };
+                menu.Items.Add(item);
+            }
             menu.Items.Add($"Sync {d.Model.ShortName} screen clock", null, async (_, _) => await device.Service.SyncClockAsync());
         }
         menu.Items.Add(new Forms.ToolStripSeparator());

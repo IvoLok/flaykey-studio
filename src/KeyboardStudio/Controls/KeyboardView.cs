@@ -88,6 +88,25 @@ public sealed class KeyboardView : UserControl
         UpdateBorder(v);
     }
 
+    /// <summary>Paints keys with live colors (LED index -> RGB), e.g. a preview of a live effect; null restores the theme colors.</summary>
+    public void SetColors(IReadOnlyDictionary<int, (byte R, byte G, byte B)>? colors)
+    {
+        foreach (var (index, v) in _keys)
+        {
+            if (colors is not null && colors.TryGetValue(index, out var c))
+            {
+                v.Box.Background = new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B));
+                double lum = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
+                v.Name.Foreground = lum > 0.5 ? Brushes.Black : Brushes.White;
+            }
+            else
+            {
+                v.Box.SetResourceReference(Border.BackgroundProperty, v.Detail.Visibility == Visibility.Visible ? "AccentSoft" : "Bg3");
+                v.Name.SetResourceReference(TextBlock.ForegroundProperty, "Fg0");
+            }
+        }
+    }
+
     public void ClearDetails()
     {
         foreach (var index in _keys.Keys) SetDetail(index, null);
