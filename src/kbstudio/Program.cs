@@ -229,6 +229,7 @@ try
             {
                 long start = sw.ElapsedMilliseconds;
                 if (!kb.SendRealtimeFrame(data)) cut++;
+                if (frames == 0) Console.WriteLine($"  burst {kb.LastStreamMs} ms, header reply {Convert.ToHexString(kb.LastStreamReplies.Header.AsSpan(0, Math.Min(12, kb.LastStreamReplies.Header.Length)))}, commit reply {(kb.LastStreamReplies.Commit is { } c ? Convert.ToHexString(c.AsSpan(0, Math.Min(12, c.Length))) : "not sent")}");
                 frames++;
                 long left = period - (sw.ElapsedMilliseconds - start);
                 if (left > 0) Thread.Sleep((int)left);

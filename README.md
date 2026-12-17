@@ -73,7 +73,7 @@ A transaction looks like this: `04 18` (begin), then `04 OP ARG 00 00 00 00 00 C
 | `17` | ARG = 1, COUNT = 1: `00 01 ALTTAB ALTF4 WIN FNSWAP SLEEP 00 RESPONSE … [62]=AA [63]=55` | firmware options | sent with unchanged values |
 | `11` / `27` | COUNT = 9: 576 bytes, one 4-byte entry per key index, `AA 55` at 574; then `04 02` and `04 F0`, both acknowledged | key remap, normal layer / Fn layer | both |
 | `19`, `15` | `04 19` (no begin), then `04 15 … [8]=PAGES`, 30 ms, PAGES × 64 bytes, 30 ms, `04 02` | macros | both |
-| `20` | COUNT = 8 | real-time lighting stream (music/ambilight) | not implemented |
+| `20` | no begin; `04 20` with [8] = 8, read back (status 01); 8 × 64 bytes without read-back, 2 ms apart (the stock transport gives up after 100 ms, so raise the timer resolution like it does); `04 02`, read back (status FF, still works). Data: up to 128 × `[LED R G B]` (per-key LED indexes), channels × factor / 256, zero-filled | real-time lighting: live colors only, nothing stored. Shown only while frames keep coming (the stock music mode repeats it every 30 ms at most); about a second after the last frame the keyboard returns to its own lighting. A single frame shows nothing visible | F108 Pro |
 
 Key entries (stock 0x418030 / 0x4183e0; all zero = firmware default). A layer write replaces the whole layer.
 

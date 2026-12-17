@@ -94,4 +94,11 @@ internal static class Native
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern SafeFileHandle CreateFile(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+    // Timer resolution, raised around real-time frames like the stock app does.
+    [DllImport("winmm.dll")]
+    public static extern uint timeBeginPeriod(uint periodMs);
+
+    [DllImport("winmm.dll")]
+    public static extern uint timeEndPeriod(uint periodMs);
 }

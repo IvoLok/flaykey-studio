@@ -216,39 +216,60 @@ public sealed class SonixKeyboard : IDisposable
         if (data512.Length != RealtimeFrame.DataBytes) throw new ArgumentException($"A frame is {RealtimeFrame.DataBytes} bytes");
         lock (_io)
         {
-            StreamCommand(RealtimeFrame.Header());
-            var report = new byte[65];
-            var sw = Stopwatch.StartNew();
-            bool complete = true;
-            for (int i = 0; i < RealtimeFrame.Packets; i++)
+            // The stock app raises the timer resolution around each frame (timeBeginPeriod(1) at 0x434230); without it
+            // Sleep(2) lasts a whole 15.6 ms tick and the burst runs past the 100 ms limit.
+            Native.timeBeginPeriod(1);
+            try
             {
-                data512.AsSpan(i * 64, 64).CopyTo(report.AsSpan(1));
-                _command.SetFeature(report);
-                Thread.Sleep(2);
-                if (sw.ElapsedMilliseconds > 100 && i < RealtimeFrame.Packets - 1)
+                var header = StreamCommand(RealtimeFrame.Header());
+                var report = new byte[65];
+                var sw = Stopwatch.StartNew();
+                bool complete = true;
+                for (int i = 0; i < RealtimeFrame.Packets; i++)
                 {
-                    complete = false;
-                    break;
+                    data512.AsSpan(i * 64, 64).CopyTo(report.AsSpan(1));
+                    _command.SetFeature(report);
+                    Thread.Sleep(2);
+                    if (sw.ElapsedMilliseconds > 100 && i < RealtimeFrame.Packets - 1)
+                    {
+                        complete = false;
+                        break;
+                    }
                 }
+                LastStreamMs = sw.ElapsedMilliseconds;
+                // The stock caller only sends the commit when the transport reports success.
+                var commit = complete ? StreamCommand(RealtimeFrame.Commit()) : null;
+                LastStreamReplies = (header, commit);
+                return complete;
             }
-            StreamCommand(RealtimeFrame.Commit());
-            return complete;
+            finally
+            {
+                Native.timeEndPeriod(1);
+            }
         }
     }
 
-    /// <summary>The stock streaming transport's short-packet path: 5 ms, SetFeature, 5 ms, GetFeature, once more if report byte 4 is FF.</summary>
-    private void StreamCommand(byte[] packet64)
+    /// <summary>The replies to the last frame's header and commit (commit null if the frame was cut short), for diagnostics.</summary>
+    public (byte[] Header, byte[]? Commit) LastStreamReplies { get; private set; }
+
+    /// <summary>How long the last frame's data burst took.</summary>
+    public long LastStreamMs { get; private set; }
+
+    /// <summary>The stock streaming transport's short-packet path: 5 ms, SetFeature, 5 ms, GetFeature, once more if report byte 4 is FF. Returns the reply.</summary>
+    private byte[] StreamCommand(byte[] packet64)
     {
         var report = new byte[65];
         packet64.CopyTo(report.AsSpan(1));
+        byte[] reply = [];
         for (int attempt = 0; attempt < 2; attempt++)
         {
             Thread.Sleep(5);
             _command.SetFeature(report);
             Thread.Sleep(5);
-            var reply = _command.GetFeature(0);
-            if (reply.Length <= 4 || reply[4] != 0xFF) return;
+            reply = _command.GetFeature(0);
+            if (reply.Length <= 4 || reply[4] != 0xFF) break;
         }
+        return reply;
     }
 
     // ---------------------------------------------------------------- lighting
