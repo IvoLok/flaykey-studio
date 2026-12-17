@@ -477,6 +477,20 @@ public sealed class LiveEngine : IDisposable
 
     private readonly CpuMeter _cpu = new();
 
+    /// <summary>
+    /// CPU load as a meter across the keyboard: keys fill from the left, shading from the idle color to the busy
+    /// color, the rest stays dim. The width follows the square root of the load, so the usual light load (a few to
+    /// twenty percent) is visible and moves: 4% fills a fifth, 25% half, 100% all of it.
+    /// </summary>
+    internal static Rgb CpuMeterKey(Rgb idle, Rgb busy, double load, double x)
+    {
+        double level = Math.Sqrt(Math.Clamp(load, 0, 1));
+        // A soft edge about a key wide, placed so that idle lights nothing and full load lights the last key fully.
+        double edge = Math.Clamp((level * (1 + 1 / 12.0) - x) * 12, 0, 1);
+        var lit = Rgb.Lerp(idle, busy, x);
+        return Rgb.Lerp(idle * 0.08, lit, edge);
+    }
+
     private void RenderEffect(LiveSettings cfg, double t, Dictionary<int, Rgb> colors, Spectrum? spectrum)
     {
         if (cfg.Effect == LiveEffect.CpuLoad && spectrum is not null) _cpu.Update(); // not for snapshots
@@ -492,7 +506,7 @@ public sealed class LiveEngine : IDisposable
                 LiveEffect.RainbowWave => Rgb.FromHue((x * 360 - t * 90 * speed) % 360),
                 LiveEffect.Breathing => c1 * (0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed)),
                 LiveEffect.Ripples => Ripple(c1, c2, x, y, t, speed),
-                LiveEffect.CpuLoad => Rgb.Lerp(c1, c2, _cpu.Load),
+                LiveEffect.CpuLoad => CpuMeterKey(c1, c2, _cpu.Load, x),
                 LiveEffect.Music when spectrum is not null => cfg.Style switch
                 {
                     MusicStyle.Pulse => Pulse(c1, c2, spectrum, x),

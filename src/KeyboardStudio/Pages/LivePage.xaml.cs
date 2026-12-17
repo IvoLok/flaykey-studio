@@ -154,6 +154,7 @@ public partial class LivePage : UserControl
         bool music = s.Effect == LiveEffect.Music;
         MusicOptions.Visibility = music ? Visibility.Visible : Visibility.Collapsed;
         bool cpu = s.Effect == LiveEffect.CpuLoad;
+        CpuHint.Visibility = cpu ? Visibility.Visible : Visibility.Collapsed;
         SpeedSlider.Visibility = music || cpu ? Visibility.Collapsed : Visibility.Visible;
         bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples or LiveEffect.CpuLoad;
         ColorRow.Visibility = s.Effect == LiveEffect.RainbowWave ? Visibility.Collapsed : Visibility.Visible;

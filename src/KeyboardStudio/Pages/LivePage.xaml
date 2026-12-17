@@ -45,6 +45,8 @@
                                 <TextBlock x:Name="Color2Label" Text="Background" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
                                 <c:ColorButton x:Name="Color2" ColorChanged="Setting_Changed"/>
                             </WrapPanel>
+                            <TextBlock x:Name="CpuHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"
+                                       Text="A meter of how busy your PC is: keys light up from the left as the load goes up, shading from the idle color to the busy color. Even light use shows: 10% lights about a third of the keyboard."/>
                             <WrapPanel Margin="0,14,0,0">
                                 <Button x:Name="PlayButton" Style="{StaticResource Primary}" Content="Start" Padding="18,9" Margin="0,0,8,8" Click="Play_Click" AutomationProperties.AutomationId="live-play"/>
                                 <Button x:Name="SaveButton" Content="Save this look as my key colors" Margin="0,0,8,8" Click="Save_Click" AutomationProperties.AutomationId="live-save"/>

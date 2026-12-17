@@ -26,6 +26,7 @@ internal static class AppTests
         ("screen: scrolling banner stays within frame and timing limits", BannerScroll),
         ("screen: still banner fits its text on screen", BannerStill),
         ("screen: slideshow holds each picture and cuts what doesn't fit", Slideshow),
+        ("live: CPU load meter fills with the load", CpuMeterFill),
         ("profiles: app names are normalized", AppNames),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
         ("music: silence, hiss and mute give no bars", SpectrumSilence),
@@ -327,6 +328,22 @@ internal static class AppTests
             Check.True(tooLong.Note is not null && tooLong.Frames.Count <= g.MaxFrames, "and the user is told");
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+
+    private static void CpuMeterFill()
+    {
+        var idle = new Rgb(1, 1, 1);
+        var busy = new Rgb(0.35, 0, 1);
+        int Lit(double load) => Enumerable.Range(0, 21).Count(i => LiveEngine.CpuMeterKey(idle, busy, load, i / 20.0) is var c && Math.Max(c.R, Math.Max(c.G, c.B)) > 0.5);
+        Check.True(Lit(0) <= 1, $"idle: nothing lit ({Lit(0)} of 21)");
+        Check.True(Lit(0.03) is >= 3 and <= 6, $"3% load is visible ({Lit(0.03)} of 21)");
+        Check.True(Lit(0.10) > Lit(0.03) && Lit(0.25) > Lit(0.10) && Lit(1) > Lit(0.25), "more load, more keys");
+        Check.Eq(21, Lit(1), "full load fills the keyboard");
+        var dark = LiveEngine.CpuMeterKey(idle, busy, 0.1, 1.0);
+        Check.True(dark.R is > 0 and < 0.15, "unlit keys stay dimly on");
+        var rightEnd = LiveEngine.CpuMeterKey(idle, busy, 1, 1.0);
+        Check.True(Math.Abs(rightEnd.R - busy.R) < 0.01 && Math.Abs(rightEnd.B - busy.B) < 0.01, "the far end shows the busy color");
     }
 
     // ------------------------------------------------------------ music visualizer
