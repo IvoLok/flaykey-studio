@@ -8,6 +8,9 @@ namespace KeyboardStudio.Services;
 
 public sealed record LightPreset(string Name, LightSettings Light);
 
+/// <summary>A saved set of per-key colors (LED index -> "#RRGGBB") with its brightness, for one-click switching.</summary>
+public sealed record PerKeyPreset(string Name, Dictionary<int, string> Colors, int Brightness);
+
 /// <summary>
 /// Everything stored for one keyboard, persisted to %LOCALAPPDATA%\KeyboardStudio\devices\&lt;model id&gt;.json.
 /// Property names match the old AK980 Studio / F108 Studio settings.json, so those files load as-is.
@@ -41,6 +44,7 @@ public sealed class DeviceSettings
     // Per-key custom colors: LED index -> "#RRGGBB"
     public Dictionary<int, string> PerKeyColors { get; set; } = new();
     public int PerKeyBrightness { get; set; } = LightSettings.MaxLevel;
+    public List<PerKeyPreset> PerKeyPresets { get; set; } = new();
 
     // Firmware options (Keyboard page)
     public KeyboardOptions KeyboardOptions { get; set; } = new();
@@ -123,6 +127,7 @@ public sealed class DeviceSettings
         // Settings from before backups existed: what the keyboard holds is known for keys and macros (via the hashes).
         s.OnKeyboard ??= new();
         s.Profiles ??= new();
+        s.PerKeyPresets ??= new();
         if (!s.OnKeyboard.Has(SetupSection.Keys) && s.KeysAppliedHash is not null && s.KeysAppliedHash == s.KeysHash())
         {
             s.OnKeyboard.CopySection(s.CurrentSetup(), SetupSection.Keys);

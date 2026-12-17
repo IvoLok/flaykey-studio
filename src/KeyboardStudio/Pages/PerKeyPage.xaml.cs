@@ -30,6 +30,7 @@ public partial class PerKeyPage : UserControl
         foreach (var (led, hex) in App.Device.PerKeyColors)
             _colors[led] = ThemeManager.ParseColor(hex, Colors.Black);
         BuildKeys();
+        RefreshLayouts();
     }
 
     private void BuildKeys()
@@ -149,6 +150,105 @@ public partial class PerKeyPage : UserControl
         // Painting means the backlight should show these colors rather than the effect.
         App.Device.ActiveLighting = LightingKind.PerKey;
         App.Device.Save();
+    }
+
+    // ------------------------------------------------------------------ saved layouts
+
+    private static List<PerKeyPreset> Layouts => App.Device.PerKeyPresets;
+
+    private Dictionary<int, string> CurrentHex() =>
+        _colors.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
+
+    private void RefreshLayouts()
+    {
+        LayoutPanel.Children.Clear();
+        for (int i = 0; i < Layouts.Count; i++)
+        {
+            var layout = Layouts[i];
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            // Its most used colors, so layouts are easy to tell apart.
+            foreach (var hex in layout.Colors.Values.GroupBy(h => h, StringComparer.OrdinalIgnoreCase)
+                         .OrderByDescending(g => g.Count()).Take(5).Select(g => g.Key))
+                content.Children.Add(new Border
+                {
+                    Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 0, 3, 0),
+                    Background = new SolidColorBrush(ThemeManager.ParseColor(hex, Colors.Black)),
+                });
+            content.Children.Add(new TextBlock { Text = layout.Name, Margin = new Thickness(5, 0, 0, 0) });
+            var btn = new Button
+            {
+                Content = content, Margin = new Thickness(0, 0, 8, 8),
+                ToolTip = "Click to put these colors on the keyboard. Right-click to update, rename or delete.",
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(btn, $"perkey-layout-{i}");
+            System.Windows.Automation.AutomationProperties.SetName(btn, layout.Name);
+            btn.Click += (_, _) => UseLayout(layout);
+
+            var menu = new ContextMenu();
+            var update = new MenuItem { Header = "Replace with the current colors" };
+            update.Click += (_, _) => ReplaceLayout(layout, layout with { Colors = CurrentHex(), Brightness = (int)BrightnessSlider.Value });
+            var rename = new MenuItem { Header = "Rename…" };
+            rename.Click += (_, _) =>
+            {
+                var name = Prompt.Ask(Window.GetWindow(this), "Layout name", layout.Name)?.Trim();
+                if (!string.IsNullOrEmpty(name)) ReplaceLayout(layout, layout with { Name = name });
+            };
+            var delete = new MenuItem { Header = "Delete" };
+            delete.Click += (_, _) =>
+            {
+                Layouts.Remove(layout);
+                App.Device.Save();
+                RefreshLayouts();
+            };
+            menu.Items.Add(update);
+            menu.Items.Add(rename);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(delete);
+            btn.ContextMenu = menu;
+            LayoutPanel.Children.Add(btn);
+        }
+        NoLayouts.Visibility = Layouts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ReplaceLayout(PerKeyPreset old, PerKeyPreset updated)
+    {
+        int i = Layouts.IndexOf(old);
+        if (i < 0) return;
+        Layouts[i] = updated;
+        App.Device.Save();
+        RefreshLayouts();
+        Status.Text = $"Saved \"{updated.Name}\".";
+    }
+
+    private void SaveLayout_Click(object sender, RoutedEventArgs e)
+    {
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for these colors", $"Layout {Layouts.Count + 1}")?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        var layout = new PerKeyPreset(name, CurrentHex(), (int)BrightnessSlider.Value);
+        var same = Layouts.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (same is not null)
+        {
+            if (MessageBox.Show(Window.GetWindow(this), $"There's already a layout called \"{same.Name}\". Replace it with the current colors?",
+                    "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            ReplaceLayout(same, layout);
+            return;
+        }
+        Layouts.Add(layout);
+        App.Device.Save();
+        RefreshLayouts();
+        Status.Text = $"Saved \"{name}\". Click it any time to switch back to these colors.";
+    }
+
+    private async void UseLayout(PerKeyPreset layout)
+    {
+        foreach (var (def, _, _) in _keys)
+            _colors[def.Led] = layout.Colors.TryGetValue(def.Led, out var hex) ? ThemeManager.ParseColor(hex, Colors.Black) : Colors.Black;
+        BrightnessSlider.Value = layout.Brightness;
+        Redraw();
+        Persist();
+        Status.Text = $"Applying \"{layout.Name}\"...";
+        bool ok = await App.Keyboard.SetPerKeyColorsAsync(App.Device.PerKeyColors, App.Device.PerKeyBrightness);
+        Status.Text = ok ? $"\"{layout.Name}\" is on the keyboard." : App.Keyboard.Status;
     }
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
