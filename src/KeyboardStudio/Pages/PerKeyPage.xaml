@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <TextBlock Text="Per-key colors" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Paint keys by clicking or dragging. Applying switches the keyboard to its static per-key mode; pick one on the Effects page to go back."/>
+            <TextBlock Style="{StaticResource PageHint}" Text="Paint keys by clicking or dragging. Applying switches the keyboard to its static per-key mode; pick one on the Effects page to go back."/>
 
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
@@ -23,7 +23,10 @@
 
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
-                            <TextBlock Text="Quick fills" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <DockPanel Margin="0,0,0,12">
+                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.PaintBucket}"/>
+                                <TextBlock Text="Quick fills" Style="{StaticResource CardTitle}"/>
+                            </DockPanel>
                             <WrapPanel>
                                 <Button Content="Fill all" Margin="0,0,8,8" Click="FillAll_Click"/>
                                 <Button Content="All off" Margin="0,0,8,8" Click="Clear_Click"/>
@@ -44,7 +47,8 @@
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Save current colors…" Click="SaveLayout_Click"
                                         AutomationProperties.AutomationId="perkey-save-layout"/>
-                                <TextBlock Text="Saved layouts" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Bookmark}"/>
+                                <TextBlock Text="Saved layouts" Style="{StaticResource CardTitle}"/>
                             </DockPanel>
                             <TextBlock x:Name="NoLayouts" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
                                        Text="None yet. Save the colors above under a name, then switch between your layouts with one click."/>
@@ -56,9 +60,12 @@
                 <StackPanel Grid.Column="1" Margin="16,0,0,0">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="Brush" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <DockPanel Margin="0,0,0,12">
+                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.PaintBrush}"/>
+                                <TextBlock Text="Brush" Style="{StaticResource CardTitle}"/>
+                            </DockPanel>
                             <c:ColorPicker x:Name="Brush"/>
-                            <CheckBox x:Name="Eyedropper" Content="Eyedropper" ToolTip="Click a key to pick up its color" Margin="0,10,0,0"/>
+                            <CheckBox x:Name="Eyedropper" Content="Eyedropper" ToolTip="Click a key to pick up its color" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">

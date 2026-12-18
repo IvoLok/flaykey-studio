@@ -89,9 +89,22 @@ public partial class ProfilesPage : UserControl
                 _ => "Fg2",
             });
             AutomationProperties.SetName(text, $"{KeyboardSetup.Name(s)}: {text.Text}");
-            Grid.SetRow(text, row);
-            Grid.SetColumn(text, 1);
-            SectionGrid.Children.Add(text);
+            // A label in the state's color: a faint fill of the same color behind the text.
+            text.Margin = new Thickness(10, 2, 10, 3);
+            var fill = new Border { CornerRadius = new CornerRadius(10), Opacity = 0.14 };
+            fill.SetResourceReference(Border.BackgroundProperty, state switch
+            {
+                SectionState.Sent => "Good",
+                SectionState.NotSent => "Warn",
+                _ => "Fg2",
+            });
+            var chip = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 3) };
+            chip.Children.Add(fill);
+            chip.Children.Add(text);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(chip, row);
+            Grid.SetColumn(chip, 1);
+            SectionGrid.Children.Add(chip);
             row++;
         }
         SendButton.IsEnabled = Settings.NotSent().Count > 0;

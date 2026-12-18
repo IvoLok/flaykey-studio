@@ -5,60 +5,123 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" HorizontalAlignment="Left">
             <TextBlock Text="Settings" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource PageHint}" Text="How the app looks and behaves on this PC. Nothing here is sent to the keyboard."/>
 
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Appearance" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                    <WrapPanel>
+            <TextBlock Text="Appearance" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                         <RadioButton x:Name="ThemeDark" Style="{StaticResource Segment}" Content="Dark" GroupName="theme" Checked="Theme_Checked"/>
                         <RadioButton x:Name="ThemeLight" Style="{StaticResource Segment}" Content="Light" GroupName="theme" Checked="Theme_Checked"/>
                     </WrapPanel>
-                    <TextBlock Text="Accent" Foreground="{DynamicResource Fg1}" Margin="0,10,0,6"/>
-                    <WrapPanel x:Name="AccentPanel" VerticalAlignment="Center">
-                        <c:ColorButton x:Name="AccentCustom" ColorChanged="AccentCustom_Changed" Margin="4,0,0,8" VerticalAlignment="Center"/>
-                    </WrapPanel>
-                    <c:LabeledSlider x:Name="ScaleSlider" Label="UI size" Minimum="0.8" Maximum="1.6" Format="{}{0:P0}" ValueChanged="Scale_Changed" Margin="0,6,0,0"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.DarkTheme}" Foreground="{DynamicResource Fg1}" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Theme"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Dark or light colors for the app"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Color}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Accent color"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Used for buttons, switches and the selected page"/>
+                        <WrapPanel x:Name="AccentPanel" VerticalAlignment="Center" Margin="0,10,0,0">
+                            <c:ColorButton x:Name="AccentCustom" ColorChanged="AccentCustom_Changed" Margin="4,0,0,8" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.TextFontSize}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="UI size"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Makes text and controls bigger or smaller"/>
+                        <c:LabeledSlider x:Name="ScaleSlider" Label="Size" Minimum="0.8" Maximum="1.6" Format="{}{0:P0}" ValueChanged="Scale_Changed" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Text="Startup and tray" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="Autostart" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Click="Behaviour_Click" AutomationProperties.Name="Start with Windows"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Power}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Start with Windows"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Never touches the screen. It only syncs the clock or restores lighting if you turned that on."/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="StartMin" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Click="Behaviour_Click" AutomationProperties.Name="Start hidden in the tray"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Desktop}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Start hidden in the tray"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="The window stays closed until you open it from the tray icon"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="CloseTray" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Click="Behaviour_Click" AutomationProperties.Name="Closing the window keeps the app in the tray"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.DismissCircle}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Closing the window keeps the app in the tray"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Live lighting, alerts and battery checks keep running"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Text="Battery" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <StackPanel>
+                    <DockPanel>
+                        <CheckBox x:Name="BatteryWarnBox" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Click="Battery_Click" AutomationProperties.Name="Notify me when the battery runs low"/>
+                        <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.BatteryWarning}" Foreground="{DynamicResource Fg1}"/>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource RowTitle}" Text="Notify me when the battery runs low"/>
+                            <TextBlock Style="{StaticResource RowHint}" Text="The keyboard only reports its charge in 2.4G mode (read through the dongle, like the stock app every 15 s). In wired mode the last reading is shown."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=BatteryWarnBox, Converter={StaticResource BoolToVis}}">
+                        <c:LabeledSlider x:Name="BatteryWarnSlider" Label="Low at" Minimum="5" Maximum="50" Integer="True" Format="{}{0:0}%" ValueChanged="Battery_Click"/>
+                        <c:LabeledSlider x:Name="BatteryPollSlider" Label="Check every" Minimum="10" Maximum="120" Integer="True" Format="{}{0:0} s" ValueChanged="Battery_Click"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Startup and tray" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <CheckBox x:Name="Autostart" Content="Start with Windows" Click="Behaviour_Click"/>
-                    <CheckBox x:Name="StartMin" Content="Start hidden in the tray" Click="Behaviour_Click"/>
-                    <CheckBox x:Name="CloseTray" Content="Closing the window keeps the app in the tray" Click="Behaviour_Click"/>
-                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
-                               Text="Starting with Windows never touches the screen. It only syncs the clock or restores lighting if you turned that on."/>
-                </StackPanel>
+            <TextBlock Text="Advanced" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Wrench}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Command gap"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Pause between USB commands. The stock app uses 35 ms; raise it if commands get lost."/>
+                        <c:LabeledSlider x:Name="DelaySlider" Label="Gap" Minimum="5" Maximum="100" Integer="True" Format="{}{0:0} ms" ValueChanged="Delay_Changed" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Open data folder" Click="OpenData_Click" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.FolderOpen}" Foreground="{DynamicResource Fg1}" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Data folder"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Settings, profiles, backups and the screen library"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Battery" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <CheckBox x:Name="BatteryWarnBox" Content="Notify me when the battery runs low" Click="Battery_Click"/>
-                    <c:LabeledSlider x:Name="BatteryWarnSlider" Label="Low at" Minimum="5" Maximum="50" Integer="True" Format="{}{0:0}%" ValueChanged="Battery_Click"/>
-                    <c:LabeledSlider x:Name="BatteryPollSlider" Label="Check every" Minimum="10" Maximum="120" Integer="True" Format="{}{0:0} s" ValueChanged="Battery_Click"/>
-                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
-                               Text="The keyboard only reports its charge in 2.4G mode (read through the dongle, like the stock app every 15 s). In wired mode the last reading is shown."/>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Advanced" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <c:LabeledSlider x:Name="DelaySlider" Label="Command gap" Minimum="5" Maximum="100" Integer="True" Format="{}{0:0} ms" ValueChanged="Delay_Changed"/>
-                    <TextBlock Style="{StaticResource Hint}" Text="Pause between USB commands. The stock app uses 35 ms; raise it if commands get lost."/>
-                    <WrapPanel Margin="0,12,0,0">
-                        <Button Content="Open data folder" Click="OpenData_Click" Margin="0,0,8,0"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="About" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="AboutText" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
-                </StackPanel>
+            <TextBlock Text="About" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Info}" Foreground="{DynamicResource Fg1}"/>
+                    <TextBlock x:Name="AboutText" Style="{StaticResource RowHint}" Margin="0,1,0,0"/>
+                </DockPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>

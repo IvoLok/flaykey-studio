@@ -21,7 +21,7 @@ public partial class LightingPage : UserControl
 
         foreach (var mode in _modes)
         {
-            var rb = new RadioButton { Content = mode.Name, Tag = mode, GroupName = "mode", Style = (Style)FindResource("Segment") };
+            var rb = new RadioButton { Content = mode.Name, Tag = mode, GroupName = "mode", Style = (Style)FindResource("Tile") };
             rb.Checked += Mode_Checked;
             ModePanel.Children.Add(rb);
         }

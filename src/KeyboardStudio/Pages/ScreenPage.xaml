@@ -16,14 +16,17 @@
 
         <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
             <TextBlock Text="Screen" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Drop a GIF, picture or folder of frames anywhere on this page. Nothing is sent to the keyboard until you press Upload."/>
+            <TextBlock Style="{StaticResource PageHint}" Text="Drop a GIF, picture or folder of frames anywhere on this page. Nothing is sent to the keyboard until you press Upload."/>
         </StackPanel>
 
         <!-- Library -->
         <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,16,0" Padding="12">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="Library" FontWeight="SemiBold" Margin="2,0,0,8"/>
+                    <DockPanel Margin="2,0,0,10">
+                        <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.ImageMultiple}"/>
+                        <TextBlock Text="Library" Style="{StaticResource CardTitle}"/>
+                    </DockPanel>
                     <UniformGrid Columns="2" Margin="0,0,0,6">
                         <Button Content="Add file..." Click="AddFile_Click" Margin="0,0,4,0"/>
                         <Button Content="Add folder..." Click="AddFolder_Click" Margin="4,0,0,0"/>
@@ -36,6 +39,7 @@
                             ToolTip="Copies the animations you made in the official AJAZZ or AULA driver, with their frame timings"/>
                 </StackPanel>
                 <Button DockPanel.Dock="Bottom" Content="Delete selected" Style="{StaticResource Ghost}" Click="Delete_Click" HorizontalAlignment="Left" Foreground="{DynamicResource Bad}"/>
+                <Grid>
                 <ListBox x:Name="LibraryList" SelectionChanged="Library_SelectionChanged">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
@@ -51,6 +55,11 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <StackPanel Style="{StaticResource EmptyOver}" Tag="{Binding HasItems, ElementName=LibraryList}">
+                    <c:FluentIcon Width="32" Height="32" Regular="{StaticResource Ic.ImageMultiple}" Foreground="{DynamicResource Fg2}" HorizontalAlignment="Center"/>
+                    <TextBlock Style="{StaticResource EmptyText}" Text="Nothing here yet. Add a GIF or picture, or drop one anywhere on this page."/>
+                </StackPanel>
+                </Grid>
             </DockPanel>
         </Border>
 
@@ -88,7 +97,10 @@
                         <DockPanel>
                             <Button x:Name="UploadButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Upload to keyboard" Padding="22,10" Click="Upload_Click"/>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Upload" FontWeight="SemiBold"/>
+                                <DockPanel>
+                                    <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.ArrowUpload}"/>
+                                    <TextBlock Text="Upload" Style="{StaticResource CardTitle}"/>
+                                </DockPanel>
                                 <TextBlock x:Name="UploadHint" Style="{StaticResource Hint}" Text="Requires the USB cable. The keyboard writes ~7 pages per second."/>
                             </StackPanel>
                         </DockPanel>
@@ -102,7 +114,10 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Sync clock now" Click="SyncClock_Click"/>
                             <StackPanel>
-                                <TextBlock Text="Screen clock" FontWeight="SemiBold"/>
+                                <DockPanel>
+                                    <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Clock}"/>
+                                    <TextBlock Text="Screen clock" Style="{StaticResource CardTitle}"/>
+                                </DockPanel>
                                 <TextBlock Style="{StaticResource Hint}" Text="The stock app forced a clock sync (and slot switch) every launch, which is what reset your screen. Here it's opt-in."/>
                             </StackPanel>
                         </DockPanel>
@@ -123,11 +138,13 @@
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="16,14,12,4">
                     <Button DockPanel.Dock="Right" Content="Reset" Style="{StaticResource Ghost}" Click="ResetOptions_Click"/>
-                    <TextBlock Text="Adjust" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Options}"/>
+                    <TextBlock Text="Adjust" Style="{StaticResource CardTitle}"/>
                 </DockPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,0,16,16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,0,12,12">
                     <StackPanel x:Name="Editor" IsEnabled="False">
-                        <TextBlock Text="FRAMING" Style="{StaticResource H2}"/>
+                        <Expander Style="{StaticResource Fold}" Header="Framing" IsExpanded="True">
+                        <StackPanel>
                         <WrapPanel>
                             <RadioButton x:Name="FitFit" Style="{StaticResource Segment}" Content="Fit" GroupName="fit" Checked="Option_Changed" ToolTip="Whole image visible, bars on the sides"/>
                             <RadioButton x:Name="FitFill" Style="{StaticResource Segment}" Content="Fill" GroupName="fit" Checked="Option_Changed" ToolTip="Cover the screen, crop the overflow"/>
@@ -145,13 +162,19 @@
                             <c:ColorButton x:Name="BgColor" HorizontalAlignment="Right" ColorChanged="Option_Changed"/>
                         </DockPanel>
 
-                        <TextBlock Text="COLOR" Style="{StaticResource H2}"/>
+                        </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource Fold}" Header="Color">
+                        <StackPanel>
                         <c:LabeledSlider x:Name="Brightness" Label="Brightness" Minimum="-1" Maximum="1" Value="0" Format="{}{0:+0.00;-0.00;0}" ValueChanged="Option_Changed"/>
                         <c:LabeledSlider x:Name="Contrast" Label="Contrast" Minimum="-1" Maximum="1" Value="0" Format="{}{0:+0.00;-0.00;0}" ValueChanged="Option_Changed"/>
                         <c:LabeledSlider x:Name="Saturation" Label="Saturation" Minimum="-1" Maximum="1" Value="0" Format="{}{0:+0.00;-0.00;0}" ValueChanged="Option_Changed"/>
                         <CheckBox x:Name="Dither" Content="Dither (smoother gradients)" IsChecked="True" Click="Option_Changed"/>
 
-                        <TextBlock Text="TIMING" Style="{StaticResource H2}"/>
+                        </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource Fold}" Header="Timing">
+                        <StackPanel>
                         <c:LabeledSlider x:Name="Speed" Label="Speed" Minimum="0.25" Maximum="4" Value="1" Format="{}{0:0.00}×" ValueChanged="Option_Changed"/>
                         <CheckBox x:Name="FixedDelayOn" Content="Same delay for every frame" Click="Option_Changed"/>
                         <c:LabeledSlider x:Name="FixedDelay" Label="Frame delay" Minimum="2" Maximum="510" Value="100" Format="{}{0:0} ms" ValueChanged="Option_Changed"/>
@@ -160,7 +183,10 @@
                         <c:LabeledSlider x:Name="FrameStep" Label="Frame step" Minimum="1" Maximum="8" Value="1" Format="every {0:0}" Integer="True" ValueChanged="Option_Changed"
                                          ToolTip="Keep 1 frame out of N; dropped frames' time is added to the kept ones, so the loop length stays the same"/>
 
-                        <TextBlock Text="TEXT OVERLAY" Style="{StaticResource H2}"/>
+                        </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource Fold}" Header="Text overlay">
+                        <StackPanel>
                         <TextBox x:Name="OverlayText" TextChanged="Option_Changed" ToolTip="Optional text drawn on every frame"/>
                         <c:LabeledSlider x:Name="OverlaySize" Label="Size" Minimum="8" Maximum="72" Value="18" Format="{}{0:0} px" Integer="True" ValueChanged="Option_Changed"/>
                         <ComboBox x:Name="OverlayPos" Margin="0,4,0,0" SelectionChanged="Option_Changed"/>
@@ -168,6 +194,8 @@
                             <CheckBox x:Name="OverlayShadow" Content="Shadow" IsChecked="True" Click="Option_Changed"/>
                             <c:ColorButton x:Name="OverlayColor" HorizontalAlignment="Right" ColorChanged="Option_Changed"/>
                         </DockPanel>
+                        </StackPanel>
+                        </Expander>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>

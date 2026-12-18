@@ -1,15 +1,19 @@
 <UserControl x:Class="KeyboardStudio.Pages.ProfilesPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:KeyboardStudio.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="900" HorizontalAlignment="Left">
             <TextBlock Text="Profiles &amp; backup" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+            <TextBlock Style="{StaticResource PageHint}" TextWrapping="Wrap"
                        Text="The keyboard can't report its remaps or macros back, so the app keeps track of what it sent. Every change that replaces something on the keyboard is backed up first, so you can always go back."/>
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>
-                    <TextBlock Text="On the keyboard" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <DockPanel Margin="0,0,0,12">
+                        <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Keyboard}"/>
+                        <TextBlock Text="On the keyboard" Style="{StaticResource CardTitle}"/>
+                    </DockPanel>
                     <Grid x:Name="SectionGrid">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="170"/>
@@ -26,7 +30,10 @@
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>
-                    <TextBlock Text="Profiles" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Layer}"/>
+                        <TextBlock Text="Profiles" Style="{StaticResource CardTitle}"/>
+                    </DockPanel>
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="A profile holds lighting, per-key colors, key remaps, macros and keyboard options. Edits on the other pages always go into the active profile. Switching writes only the parts that differ. The screen animation isn't part of a profile."/>
                     <TextBlock x:Name="NoProfiles" Style="{StaticResource Hint}" Text="No profiles yet. Save your current setup as the first one."/>
@@ -44,7 +51,10 @@
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>
-                    <TextBlock Text="Backups" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.History}"/>
+                        <TextBlock Text="Backups" Style="{StaticResource CardTitle}"/>
+                    </DockPanel>
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="Made automatically before each change to the keyboard (the last 50 are kept). Restoring puts the keyboard back the way it was at that moment."/>
                     <WrapPanel>

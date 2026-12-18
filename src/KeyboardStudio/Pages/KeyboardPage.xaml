@@ -1,41 +1,82 @@
 <UserControl x:Class="KeyboardStudio.Pages.KeyboardPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:KeyboardStudio.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" HorizontalAlignment="Left">
             <TextBlock Text="Keyboard options" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Stored in the keyboard's memory, so they apply on any computer. Sent only when you press Save."/>
-
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Gaming locks" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <CheckBox x:Name="NoWin" Content="Disable the Windows key"/>
-                    <CheckBox x:Name="NoAltTab" Content="Disable Alt + Tab"/>
-                    <CheckBox x:Name="NoAltF4" Content="Disable Alt + F4"/>
-                    <CheckBox x:Name="FnSwitch" Content="Fn swap (the stock app's fn_switch option)" Margin="0,10,0,0"/>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Sleep after" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                    <WrapPanel x:Name="SleepPanel"/>
-                    <TextBlock Style="{StaticResource Hint}" Text="Wireless battery saver. Press any key to wake the keyboard."/>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <StackPanel>
-                    <TextBlock Text="Key response (debounce)" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                    <WrapPanel x:Name="ResponsePanel"/>
-                    <TextBlock x:Name="ResponseInfo" Style="{StaticResource Hint}"/>
-                </StackPanel>
-            </Border>
-
-            <DockPanel Margin="0,16,0,0">
+            <TextBlock Style="{StaticResource PageHint}" Text="Stored in the keyboard's memory, so they apply on any computer. Sent only when you press Save."/>
+            <DockPanel Margin="0,14,0,0">
                 <Button DockPanel.Dock="Left" Style="{StaticResource Primary}" Content="Save to keyboard" Padding="20,9" Click="Save_Click"/>
                 <TextBlock x:Name="Status" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="14,0,0,0"/>
             </DockPanel>
+
+            <TextBlock Text="Gaming locks" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="NoWin" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Disable the Windows key"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Window}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Disable the Windows key"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="So a stray press doesn't throw you out of a game"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="NoAltTab" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Disable Alt + Tab"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.AppsList}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Disable Alt + Tab"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="No accidental switching to another window"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="NoAltF4" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Disable Alt + F4"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.DismissCircle}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Disable Alt + F4"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="No accidental closing of the game"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Text="Keys" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox x:Name="FnSwitch" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Fn swap"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.ArrowSwap}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Fn swap"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="The stock app's fn_switch option"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Gauge}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Key response (debounce)"/>
+                        <TextBlock x:Name="ResponseInfo" Style="{StaticResource RowHint}"/>
+                        <WrapPanel x:Name="ResponsePanel" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Text="Power" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.WeatherMoon}" Foreground="{DynamicResource Fg1}"/>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Sleep after"/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Wireless battery saver. Press any key to wake the keyboard."/>
+                        <WrapPanel x:Name="SleepPanel" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
         </StackPanel>
     </ScrollViewer>
 </UserControl>

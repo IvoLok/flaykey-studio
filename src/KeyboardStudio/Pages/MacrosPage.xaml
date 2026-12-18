@@ -3,10 +3,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:KeyboardStudio.Controls"
              Focusable="True" PreviewKeyDown="Page_PreviewKeyDown" PreviewKeyUp="Page_PreviewKeyUp">
+    <UserControl.Resources>
+        <!-- Small icons inside buttons -->
+        <Style x:Key="BtnIcon" TargetType="{x:Type FrameworkElement}">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <TextBlock Text="Macros" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+            <TextBlock Style="{StaticResource PageHint}" TextWrapping="Wrap"
                        Text="Recorded key and mouse sequences, stored in the keyboard. Give one to a key on the Remap keys page. Nothing is sent until you press Upload."/>
 
             <Grid Margin="0,16,0,0">
@@ -18,17 +27,60 @@
 
                 <Border Style="{StaticResource Card}" VerticalAlignment="Top">
                     <StackPanel>
-                        <TextBlock Text="Your macros" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                        <ListBox x:Name="MacroList" MinHeight="220" MaxHeight="460" SelectionChanged="Macro_Selected"/>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="New_Click" Padding="10,5" AutomationProperties.Name="New">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.Add}"/>
+                                    <TextBlock Text="New"/>
+                                </StackPanel>
+                            </Button>
+                            <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Flash}"/>
+                            <TextBlock Text="Your macros" Style="{StaticResource CardTitle}"/>
+                        </DockPanel>
+                        <Grid>
+                            <ListBox x:Name="MacroList" MinHeight="220" MaxHeight="460" SelectionChanged="Macro_Selected"/>
+                            <StackPanel Style="{StaticResource EmptyOver}" Tag="{Binding HasItems, ElementName=MacroList}">
+                                <c:FluentIcon Width="32" Height="32" Regular="{StaticResource Ic.Flash}" Foreground="{DynamicResource Fg2}" HorizontalAlignment="Center"/>
+                                <TextBlock Style="{StaticResource EmptyText}" Text="No macros yet. Press New, or Import a file."/>
+                            </StackPanel>
+                        </Grid>
                         <WrapPanel Margin="0,10,0,0">
-                            <Button Content="New" Margin="0,0,6,6" Click="New_Click"/>
-                            <Button Content="Rename" Margin="0,0,6,6" Click="Rename_Click"/>
-                            <Button Content="Copy" Margin="0,0,6,6" Click="Duplicate_Click"/>
-                            <Button Content="Delete" Margin="0,0,6,6" Click="Delete_Click"/>
-                            <Button Content="▲" Margin="0,0,6,6" Click="MacroUp_Click" ToolTip="Move up (changes its slot number)"/>
-                            <Button Content="▼" Margin="0,0,6,6" Click="MacroDown_Click" ToolTip="Move down (changes its slot number)"/>
-                            <Button Content="Export…" Margin="0,0,6,6" Click="Export_Click" ToolTip="Save all macros to a file (a library, or to share)" AutomationProperties.AutomationId="macros-export"/>
-                            <Button Content="Import…" Margin="0,0,6,6" Click="Import_Click" ToolTip="Add the macros from a file after yours (your macros keep their slots)" AutomationProperties.AutomationId="macros-import"/>
+                            <Button Margin="0,0,6,6" Click="Rename_Click" AutomationProperties.Name="Rename">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.Rename}"/>
+                                    <TextBlock Text="Rename"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="Duplicate_Click" AutomationProperties.Name="Copy">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.Copy}"/>
+                                    <TextBlock Text="Copy"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="Delete_Click" AutomationProperties.Name="Delete">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.Delete}"/>
+                                    <TextBlock Text="Delete"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="MacroUp_Click" ToolTip="Move up (changes its slot number)" AutomationProperties.Name="Move macro up">
+                                <c:FluentIcon Width="16" Height="16" Regular="{StaticResource Ic.ArrowUp}"/>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="MacroDown_Click" ToolTip="Move down (changes its slot number)" AutomationProperties.Name="Move macro down">
+                                <c:FluentIcon Width="16" Height="16" Regular="{StaticResource Ic.ArrowDown}"/>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="Export_Click" ToolTip="Save all macros to a file (a library, or to share)" AutomationProperties.AutomationId="macros-export" AutomationProperties.Name="Export…">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.ArrowExport}"/>
+                                    <TextBlock Text="Export…"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="Import_Click" ToolTip="Add the macros from a file after yours (your macros keep their slots)" AutomationProperties.AutomationId="macros-import" AutomationProperties.Name="Import…">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.ArrowImport}"/>
+                                    <TextBlock Text="Import…"/>
+                                </StackPanel>
+                            </Button>
                         </WrapPanel>
                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0"
                                    Text="The number is the macro's slot on the keyboard. Keys follow their macro when you reorder."/>
@@ -54,8 +106,15 @@
                             </DockPanel>
                         </Border>
 
-                        <ListBox x:Name="StepList" MinHeight="240" MaxHeight="420" Margin="0,12,0,0" SelectionMode="Extended"
-                                 SelectionChanged="Step_Selected" FontFamily="Consolas"/>
+                        <Grid Margin="0,12,0,0">
+                            <ListBox x:Name="StepList" MinHeight="240" MaxHeight="420" SelectionMode="Extended"
+                                     SelectionChanged="Step_Selected" FontFamily="Consolas"
+                                     Background="{DynamicResource Bg0}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="6,6,6,0"/>
+                            <StackPanel Style="{StaticResource EmptyOver}" Tag="{Binding HasItems, ElementName=StepList}">
+                                <c:FluentIcon Width="32" Height="32" Regular="{StaticResource Ic.Record}" Foreground="{DynamicResource Fg2}" HorizontalAlignment="Center"/>
+                                <TextBlock Style="{StaticResource EmptyText}" Text="No steps yet. Record some typing, or add steps with the buttons below."/>
+                            </StackPanel>
+                        </Grid>
 
                         <WrapPanel Margin="0,10,0,0">
                             <Button Content="Type text…" Margin="0,0,6,6" Click="AddText_Click" ToolTip="Adds the key presses that type this text (US layout)"/>
@@ -63,9 +122,18 @@
                             <Button Content="Left click" Margin="0,0,6,6" Click="AddClick_Click" Tag="1"/>
                             <Button Content="Right click" Margin="0,0,6,6" Click="AddClick_Click" Tag="2"/>
                             <Button Content="Middle click" Margin="0,0,6,6" Click="AddClick_Click" Tag="4"/>
-                            <Button Content="Delete step" Margin="0,0,6,6" Click="DeleteStep_Click"/>
-                            <Button Content="▲" Margin="0,0,6,6" Click="StepUp_Click"/>
-                            <Button Content="▼" Margin="0,0,6,6" Click="StepDown_Click"/>
+                            <Button Margin="0,0,6,6" Click="DeleteStep_Click" AutomationProperties.Name="Delete step">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.Delete}"/>
+                                    <TextBlock Text="Delete step"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="StepUp_Click" ToolTip="Move the step up" AutomationProperties.Name="Move step up">
+                                <c:FluentIcon Width="16" Height="16" Regular="{StaticResource Ic.ArrowUp}"/>
+                            </Button>
+                            <Button Margin="0,0,6,6" Click="StepDown_Click" ToolTip="Move the step down" AutomationProperties.Name="Move step down">
+                                <c:FluentIcon Width="16" Height="16" Regular="{StaticResource Ic.ArrowDown}"/>
+                            </Button>
                             <Button Content="Clear" Margin="0,0,6,6" Click="ClearSteps_Click"/>
                         </WrapPanel>
 
@@ -81,18 +149,26 @@
                 <StackPanel Grid.Column="2" Margin="16,0,0,0">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="Keyboard memory" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                            <ProgressBar x:Name="MemoryBar" Height="6" Maximum="2700"/>
-                            <TextBlock x:Name="MemoryText" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            <c:LabeledSlider x:Name="DefaultDelay" Label="Default delay" Minimum="10" Maximum="500" Integer="True" Format="{}{0:0} ms" Margin="0,12,0,0"/>
+                            <Button Style="{StaticResource Primary}" Padding="14,9" Click="Upload_Click" AutomationProperties.Name="Upload macros to keyboard">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.ArrowUpload}"/>
+                                    <TextBlock Text="Upload macros to keyboard"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="Status" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Text="Upload replaces every macro on the keyboard with this list. Assign macros to keys on the Remap keys page and press Apply there."/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
-                            <Button Style="{StaticResource Primary}" Content="Upload macros to keyboard" Padding="14,9" Click="Upload_Click"/>
-                            <TextBlock x:Name="Status" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                       Text="Upload replaces every macro on the keyboard with this list. Assign macros to keys on the Remap keys page and press Apply there."/>
+                            <DockPanel Margin="0,0,0,10">
+                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Storage}"/>
+                                <TextBlock Text="Keyboard memory" Style="{StaticResource CardTitle}"/>
+                            </DockPanel>
+                            <ProgressBar x:Name="MemoryBar" Height="6" Maximum="2700"/>
+                            <TextBlock x:Name="MemoryText" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            <c:LabeledSlider x:Name="DefaultDelay" Label="Default delay" Minimum="10" Maximum="500" Integer="True" Format="{}{0:0} ms" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
