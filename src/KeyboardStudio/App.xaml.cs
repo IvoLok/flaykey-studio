@@ -107,6 +107,7 @@ public partial class App : Application
         AutoSwitcher.Start();
         Services.Live.AttentionWatcher.Start();
         Services.Live.DiscordPings.Start();
+        Services.Live.TypingWatcher.Start();
         UpdateTrayText();
     }
 

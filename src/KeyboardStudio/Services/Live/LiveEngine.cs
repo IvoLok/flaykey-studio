@@ -14,6 +14,18 @@ public enum LiveEffect
     Ripples,
     /// <summary>The whole keyboard goes from the idle color to the busy color with the CPU load.</summary>
     CpuLoad,
+    /// <summary>The keyboard shows a blurred copy of the screen.</summary>
+    Ambient,
+    /// <summary>Pressed keys light up and fade.</summary>
+    TypingGlow,
+    /// <summary>A ring spreads across the keyboard from each pressed key.</summary>
+    TypingRipple,
+    /// <summary>Each press splashes a spot of a new color.</summary>
+    TypingSplash,
+    /// <summary>The keyboard goes from the slow to the fast color with the typing speed; F1–F12 show it as a bar.</summary>
+    TypingSpeed,
+    /// <summary>Keys warm up with use and cool down slowly: a live heatmap.</summary>
+    TypingHeat,
 }
 
 public enum MusicStyle
@@ -121,7 +133,7 @@ public sealed record LiveSettings
 /// Nothing is stored on the keyboard: when no effect and no alert is showing, nothing is sent and the keyboard goes
 /// back to its own lighting by itself about a second later.
 /// </summary>
-public sealed class LiveEngine : IDisposable
+public sealed partial class LiveEngine : IDisposable
 {
     private const int FrameMs = 40; // 25 fps; the stock app's fastest is 30 ms
     /// <summary>How long the visualizer keeps going after the sound stops (gaps between songs, quiet passages).</summary>
@@ -661,6 +673,12 @@ public sealed class LiveEngine : IDisposable
         LiveEffect.Starlight => "starlight",
         LiveEffect.Ripples => "ripples",
         LiveEffect.CpuLoad => "CPU load",
+        LiveEffect.Ambient => "screen glow",
+        LiveEffect.TypingGlow => "typing glow",
+        LiveEffect.TypingRipple => "typing ripples",
+        LiveEffect.TypingSplash => "color splash",
+        LiveEffect.TypingSpeed => "typing speed",
+        LiveEffect.TypingHeat => "typing heat",
         _ => "nothing",
     };
 
@@ -854,6 +872,7 @@ public sealed class LiveEngine : IDisposable
     private void RenderEffect(LiveSettings cfg, double t, Dictionary<int, Rgb> colors, Spectrum? spectrum)
     {
         if (cfg.Effect == LiveEffect.CpuLoad && spectrum is not null) _cpu.Update(); // not for snapshots
+        if (RenderInteractive(cfg, colors)) return;
         var c1 = Rgb.Parse(cfg.Color1);
         var c2 = Rgb.Parse(cfg.Color2);
         double speed = Math.Clamp(cfg.Speed, 1, 10) / 5.0;

@@ -19,6 +19,12 @@ public partial class LivePage : UserControl
         (LiveEffect.Starlight, "Starlight"),
         (LiveEffect.Ripples, "Ripples"),
         (LiveEffect.CpuLoad, "CPU load"),
+        (LiveEffect.Ambient, "Screen glow"),
+        (LiveEffect.TypingGlow, "Typing: glow"),
+        (LiveEffect.TypingRipple, "Typing: ripples"),
+        (LiveEffect.TypingSplash, "Typing: color splash"),
+        (LiveEffect.TypingSpeed, "Typing speed"),
+        (LiveEffect.TypingHeat, "Typing heat"),
     ];
 
     private readonly DeviceContext _device = App.ActiveDevice;
@@ -200,14 +206,30 @@ public partial class LivePage : UserControl
         bool music = s.Effect == LiveEffect.Music;
         MusicOptions.Visibility = music ? Visibility.Visible : Visibility.Collapsed;
         bool cpu = s.Effect == LiveEffect.CpuLoad;
-        CpuHint.Visibility = cpu ? Visibility.Visible : Visibility.Collapsed;
-        SpeedSlider.Visibility = music || cpu ? Visibility.Collapsed : Visibility.Visible;
-        bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples or LiveEffect.CpuLoad;
-        ColorRow.Visibility = s.Effect == LiveEffect.RainbowWave ? Visibility.Collapsed : Visibility.Visible;
+        bool typingSpeed = s.Effect == LiveEffect.TypingSpeed;
+        string? hint = s.Effect switch
+        {
+            LiveEffect.CpuLoad => "A meter of how busy your PC is: keys light up from the left as the load goes up, from the idle color to the busy color. 10% lights about a third of the keyboard.",
+            LiveEffect.Ambient => "The keyboard shows a blurred copy of your main screen: top rows the top of the screen, left keys its left side. Speed sets how quickly it follows. Nothing is saved. Games in exclusive fullscreen show black; use borderless or windowed fullscreen.",
+            LiveEffect.TypingGlow => "Each key lights up when you press it and fades. Speed sets how fast it fades.",
+            LiveEffect.TypingRipple => "A ring spreads across the keyboard from every key you press. Speed sets how fast the rings travel.",
+            LiveEffect.TypingSplash => "Each press splashes a spot of a new color that bleeds into the keys around it. Speed sets how fast it fades.",
+            LiveEffect.TypingSpeed => "The keyboard shifts from the slow color to the fast color with your typing speed, and F1–F12 fill up to 100 words per minute.",
+            LiveEffect.TypingHeat => "Keys warm up the more you use them and cool down slowly: a live heatmap from blue through red to white. Speed sets how fast they cool.",
+            _ => null,
+        };
+        if (LiveEngine.IsTyping(s.Effect)) hint += " Only which key went down is used: never what you type, and nothing is kept.";
+        CpuHint.Text = hint ?? "";
+        CpuHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
+        SpeedSlider.Visibility = music || cpu || typingSpeed ? Visibility.Collapsed : Visibility.Visible;
+        bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples or LiveEffect.CpuLoad
+            or LiveEffect.TypingGlow or LiveEffect.TypingRipple or LiveEffect.TypingSpeed;
+        ColorRow.Visibility = s.Effect is LiveEffect.RainbowWave or LiveEffect.Ambient or LiveEffect.TypingSplash or LiveEffect.TypingHeat
+            ? Visibility.Collapsed : Visibility.Visible;
         Color2.Visibility = Color2Label.Visibility = twoColors ? Visibility.Visible : Visibility.Collapsed;
         bool byVolume = music && s.Style is MusicStyle.Color or MusicStyle.BarsColor;
-        Color1Label.Text = cpu ? "Idle" : byVolume ? "Quiet" : music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
-        Color2Label.Text = cpu ? "Busy" : byVolume ? "Loud" : music && s.Style == MusicStyle.Bars ? "Top" : "Background";
+        Color1Label.Text = cpu ? "Idle" : typingSpeed ? "Slow" : byVolume ? "Quiet" : music && s.Style == MusicStyle.Bars ? "Bottom" : "Color";
+        Color2Label.Text = cpu ? "Busy" : typingSpeed ? "Fast" : byVolume ? "Loud" : music && s.Style == MusicStyle.Bars ? "Top" : "Background";
         SaveButton.Visibility = LiveEngine.CanSnapshot(s.Effect) ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -216,6 +238,7 @@ public partial class LivePage : UserControl
         if (_engine is null) return;
         _engine.Settings = _device.Settings.Live = Read();
         _engine.EffectOn = !_engine.EffectOn;
+        TypingWatcher.Check();
         ActionStatus.Text = _engine.EffectOn
             ? _device.Service.IsConnected ? "" : "It starts as soon as the keyboard is connected by USB."
             : "Stopped. The keyboard returns to its own lighting in about a second.";

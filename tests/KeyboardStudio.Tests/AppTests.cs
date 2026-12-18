@@ -28,6 +28,7 @@ internal static class AppTests
         ("screen: slideshow holds each picture and cuts what doesn't fit", Slideshow),
         ("live: CPU load meter fills with the load", CpuMeterFill),
         ("live: number-pad meters and GPU use", StatsPadMeters),
+        ("live: typing effects and screen colors", TypingEffects),
         ("alerts: the copy flash blinks twice on a dimmed keyboard, then fades back", CopyFlash),
         ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
@@ -355,6 +356,28 @@ internal static class AppTests
         ]);
         Check.True(Math.Abs(gpu - 0.55) < 1e-9, $"3D engine 30% + 25% = 55% ({gpu})");
         Check.Eq(0.0, GpuCounter.Busiest([]), "no counters, no use");
+    }
+
+    private static void TypingEffects()
+    {
+        Check.Eq(60.0, LiveEngine.Wpm(30, 6), "30 keys in 6 s = 60 words per minute");
+        Check.Eq(1.0, LiveEngine.GlowLevel(0, 0.6), "a pressed key glows fully");
+        Check.True(LiveEngine.GlowLevel(0.6, 0.6) < 0.15, "and has mostly faded after the fade time");
+        // Ripple: the ring is at the pressed key first, then moves out.
+        Check.True(LiveEngine.RippleLevel(0, 0, 1) > 0.9 && LiveEngine.RippleLevel(5, 0, 1) < 0.01, "starts at the key");
+        double at = 5 / 14.0;
+        Check.True(LiveEngine.RippleLevel(5, at, 1) > 0.6 && LiveEngine.RippleLevel(0, at, 1) < 0.01, "5 keys away after 0.36 s");
+        Check.Eq(0.0, LiveEngine.RippleLevel(5, 2, 1), "gone after 1.5 s");
+        Check.True(LiveEngine.SplashLevel(1.5, 0.35, 1) > 0.5 && LiveEngine.SplashLevel(4, 0.35, 1) == 0, "a splash covers its neighbors only");
+        var cold = LiveEngine.HeatColor(0);
+        var hot = LiveEngine.HeatColor(1);
+        Check.True(Math.Max(cold.R, Math.Max(cold.G, cold.B)) < 0.1 && hot.R > 0.99 && hot.G > 0.99 && hot.B > 0.99, "dark when cold, white when hot");
+        Check.True(LiveEngine.HeatColor(0.2).B > LiveEngine.HeatColor(0.2).R, "warming keys start blue");
+        Check.True(LiveEngine.IsTyping(LiveEffect.TypingHeat) && !LiveEngine.IsTyping(LiveEffect.Ambient), "only typing effects watch keys");
+        // Screen colors: dim and grayish come out brighter and stronger, black stays black.
+        var v = ScreenSampler.Vivid(new Rgb(0.2, 0.1, 0.1));
+        Check.True(v.R > 0.2 && v.R - v.G > 0.1, $"more vivid ({v})");
+        Check.Eq(new Rgb(0, 0, 0), ScreenSampler.Vivid(new Rgb(0, 0, 0)), "black stays black");
     }
 
     private static void FRowBar()
