@@ -29,6 +29,7 @@ internal static class AppTests
         ("live: CPU load meter fills with the load", CpuMeterFill),
         ("live: number-pad meters and GPU use", StatsPadMeters),
         ("live: typing effects and screen colors", TypingEffects),
+        ("hwinfo: setup, sensor choice and warnings", HwInfoSensors),
         ("alerts: the copy flash blinks twice on a dimmed keyboard, then fades back", CopyFlash),
         ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
@@ -378,6 +379,38 @@ internal static class AppTests
         var v = ScreenSampler.Vivid(new Rgb(0.2, 0.1, 0.1));
         Check.True(v.R > 0.2 && v.R - v.G > 0.1, $"more vivid ({v})");
         Check.Eq(new Rgb(0, 0, 0), ScreenSampler.Vivid(new Rgb(0, 0, 0)), "black stays black");
+    }
+
+    private static void HwInfoSensors()
+    {
+        // The user's HWiNFO64.INI as found: other settings stay, sharing is added to [Settings].
+        const string ini = "[Settings]\r\nTheme=1\r\nAutoUpdateBetaDisable=1\r\n";
+        var changed = HwInfo.WithSharing(ini);
+        Check.Eq("[Settings]\r\nTheme=1\r\nAutoUpdateBetaDisable=1\r\nSensorsSM=1\r\nSensorsOnly=1\r\n", changed, "keys added");
+        Check.Eq(changed, HwInfo.WithSharing(changed), "running it twice changes nothing");
+        Check.Eq("[Settings]\r\nSensorsSM=1\r\nSensorsOnly=1\r\n[Other]\r\nX=1\r\n", HwInfo.WithSharing("[Settings]\r\nSensorsSM=0\r\n[Other]\r\nX=1"), "an existing 0 becomes 1, other sections untouched");
+        Check.Eq("[Settings]\r\nSensorsSM=1\r\nSensorsOnly=1\r\n", HwInfo.WithSharing(""), "an empty file");
+
+        // Measured voltage wins over the requested one (VID); package temperature over the hottest core.
+        var s = HwInfo.Pick([
+            (2, "CPU [#0]", "Core VIDs (avg)", 1.31), (2, "ASUS Z790", "Vcore", 1.26),
+            (1, "CPU [#0]", "Core Max", 71), (1, "CPU [#0]", "CPU Package", 68), (1, "GPU", "GPU Temperature", 60),
+        ]);
+        Check.Eq(new HwReading("CPU Package", 68), s.Temperature!.Value, "package temperature");
+        Check.Eq(new HwReading("Vcore", 1.26), s.Voltage!.Value, "board Vcore");
+        Check.Eq(new HwReading("Core VIDs (avg)", 1.31), HwInfo.Pick([(2, "CPU", "Core VIDs (avg)", 1.31)]).Voltage!.Value, "VID if nothing measures");
+
+        // Warnings: two readings over the limit in a row, then every 30 s.
+        var w = new LimitWatch();
+        var t0 = new DateTime(2026, 12, 18, 22, 0, 0);
+        Check.True(!w.Feed(1.52, 1.50, t0), "one spike: no warning");
+        Check.True(!w.Feed(1.30, 1.50, t0.AddSeconds(1)), "back down");
+        Check.True(!w.Feed(1.52, 1.50, t0.AddSeconds(2)) && w.Feed(1.51, 1.50, t0.AddSeconds(3)), "two in a row: warning");
+        Check.True(!w.Feed(1.52, 1.50, t0.AddSeconds(10)), "not again right away");
+        Check.True(w.Feed(1.52, 1.50, t0.AddSeconds(34)), "again after 30 s");
+        Check.True(!w.Feed(null, 1.50, t0.AddSeconds(70)), "no reading, no warning");
+        // Temperature column: 3 keys.
+        Check.True(Math.Max(LiveEngine.PadMeterKey(new Rgb(0, 1, 0), new Rgb(1, 0, 0), 2 / 3.0, 1, 3).G, 0) > 0.3, "two of three keys at two thirds");
     }
 
     private static void FRowBar()

@@ -96,6 +96,12 @@ public sealed record LiveSettings
     public bool StatsPad { get; init; }
     public string StatsLowColor { get; init; } = "#33FF4D";
     public string StatsHighColor { get; init; } = "#FF3B30";
+    /// <summary>CPU temperature and voltage from HWiNFO: the keyboard pulses red when either reaches its limit.</summary>
+    public bool CpuSensorAlert { get; init; }
+    /// <summary>Volts; Intel's fixed microcode keeps 13th/14th gen requests at or below 1.55 V.</summary>
+    public double VoltLimit { get; init; } = 1.50;
+    /// <summary>°C; these CPUs throttle at 100 °C.</summary>
+    public int TempLimit { get; init; } = 95;
     /// <summary>While Windows is locked, the keyboard shows its own colors dimmed to <see cref="LockedLevel"/>.</summary>
     public bool LockedGlow { get; init; }
     /// <summary>5..60 (%).</summary>
@@ -113,7 +119,7 @@ public sealed record LiveSettings
     /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
-                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert || StatsPad;
+                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert || StatsPad || CpuSensorAlert;
 
     public static Dictionary<string, string> DefaultAttentionColors() => new(StringComparer.OrdinalIgnoreCase)
     {
@@ -195,6 +201,9 @@ public sealed partial class LiveEngine : IDisposable
     }
 
     public void CancelTimer() => _timerEnd = null;
+
+    /// <summary>Shows the CPU warning pulse once (if that alert is on), to see what it looks like.</summary>
+    public void TestSensorWarning() => _sensorWarnUntil = DateTime.Now.AddSeconds(2.4);
 
     /// <summary>Flashes the whole keyboard in <paramref name="colorHex"/> (white if null): the timer alert, also used by the test button.</summary>
     public void Flash(string? colorHex = null)
@@ -560,6 +569,32 @@ public sealed partial class LiveEngine : IDisposable
                     }
                     else Interlocked.CompareExchange(ref _copiedTicks, 0, copiedTicks); // unless a new copy came in
                 }
+                if (cfg.CpuSensorAlert)
+                {
+                    HwInfoMonitor.Want();
+                    if (DateTime.Now >= _sensorNext)
+                    {
+                        _sensorNext = DateTime.Now.AddSeconds(1);
+                        var s = HwInfoMonitor.Latest;
+                        bool hot = _tempWatch.Feed(s?.Temperature?.Value, cfg.TempLimit, DateTime.Now);
+                        bool high = _voltWatch.Feed(s?.Voltage?.Value, cfg.VoltLimit, DateTime.Now);
+                        if (hot || high)
+                        {
+                            _sensorWarnUntil = DateTime.Now.AddSeconds(2.4);
+                            LiveLog.Write(hot ? $"warning: CPU at {s!.Value.Temperature!.Value.Value:0} °C ({s.Value.Temperature.Value.Label}), limit {cfg.TempLimit} °C"
+                                              : $"warning: CPU at {s!.Value.Voltage!.Value.Value:0.000} V ({s.Value.Voltage.Value.Label}), limit {cfg.VoltLimit:0.00} V");
+                        }
+                    }
+                    if (DateTime.Now < _sensorWarnUntil)
+                    {
+                        EnsureBase(colors);
+                        // Three hard red pulses over 2.4 s: meant to be noticed.
+                        double remaining = (_sensorWarnUntil - DateTime.Now).TotalSeconds;
+                        double pulse = Math.Pow(Math.Sin(remaining / 2.4 * Math.PI * 3), 2);
+                        foreach (var k in _keys) colors[k.Led] = Rgb.Lerp(colors[k.Led], new Rgb(1, 0, 0), pulse);
+                        alert = true;
+                    }
+                }
                 if (_attentionUntil is { } att)
                 {
                     if ((cfg.AttentionAlert || cfg.DiscordSoundAlert) && DateTime.Now < att)
@@ -779,6 +814,8 @@ public sealed partial class LiveEngine : IDisposable
     }
 
     private SystemMeters? _meters;
+    private readonly LimitWatch _tempWatch = new(), _voltWatch = new();
+    private DateTime _sensorNext = DateTime.MinValue, _sensorWarnUntil = DateTime.MinValue;
 
     /// <summary>Number-pad columns, bottom to top: CPU (1 4 7 Num), GPU (2 5 8 /), RAM (3 6 9 *).</summary>
     internal static readonly byte[][] PadColumns = [[0x59, 0x5C, 0x5F, 0x53], [0x5A, 0x5D, 0x60, 0x54], [0x5B, 0x5E, 0x61, 0x55]];
@@ -787,10 +824,10 @@ public sealed partial class LiveEngine : IDisposable
     /// One key of a number-pad meter: key <paramref name="index"/> (0 at the bottom) of 4 lights as the load passes
     /// its quarter, the top lit key partly, in a color from <paramref name="low"/> to <paramref name="high"/> with the load.
     /// </summary>
-    internal static Rgb PadMeterKey(Rgb low, Rgb high, double load, int index)
+    internal static Rgb PadMeterKey(Rgb low, Rgb high, double load, int index, int count = 4)
     {
         double level = Math.Clamp(load, 0, 1);
-        double fill = Math.Clamp(level * 4 - index, 0, 1);
+        double fill = Math.Clamp(level * count - index, 0, 1);
         return Rgb.Lerp(low * 0.06, Rgb.Lerp(low, high, level), fill);
     }
 
@@ -808,7 +845,15 @@ public sealed partial class LiveEngine : IDisposable
             for (int i = 0; i < 4; i++)
                 if (byCode.TryGetValue(PadColumns[c][i], out var key)) colors[key.Led] = PadMeterKey(low, high, loads[c], i);
         if (byCode.TryGetValue(0x47, out var scrollLock)) colors[scrollLock.Led] = low;
-    }
+        // With HWiNFO sharing: CPU temperature on the last column (Enter, +, -), 30 °C empty to the warning limit full.
+        HwInfoMonitor.Want();
+        if (HwInfoMonitor.Latest?.Temperature is { } temp)
+        {
+            double level = (temp.Value - 30) / Math.Max(1, cfg.TempLimit - 30);
+            byte[] column = [0x58, 0x57, 0x56];
+            for (int i = 0; i < column.Length; i++)
+                if (byCode.TryGetValue(column[i], out var key)) colors[key.Led] = PadMeterKey(low, high, level, i, column.Length);
+        }    }
 
     /// <summary>F1..F12, left to right.</summary>
     private List<LayoutKey> FRow() => _fRow ??= _keys.Where(k => k.Code is >= 0x3A and <= 0x45).OrderBy(k => k.X).ToList();

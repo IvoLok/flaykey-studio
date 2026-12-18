@@ -55,6 +55,14 @@ public partial class App : Application
         // every scroll area that cuts off content (page edges, the menu, text boxes). Measured on this app's kind of
         // screens: no more CPU than GPU rendering, also with the live keyboard preview running at 25 fps.
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        // Started as administrator by "Set up HWiNFO": change HWiNFO's settings, start it, and quit (no window, no keyboard).
+        if (e.Args.Contains("--hwinfo-setup"))
+        {
+            if (Services.Live.HwInfo.SetUpElevated() is { } error)
+                MessageBox.Show("Couldn't set up HWiNFO: " + error, "KeyGlow Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown();
+            return;
+        }
         _mutex = new Mutex(true, InstanceName, out bool first);
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Show");
         if (!first)

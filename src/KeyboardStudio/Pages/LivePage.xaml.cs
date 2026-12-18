@@ -83,6 +83,9 @@ public partial class LivePage : UserControl
         ClipboardBox.IsChecked = s.ClipboardAlert;
         NumLockBox.IsChecked = s.NumLockAlert;
         StatsPadBox.IsChecked = s.StatsPad;
+        CpuSensorBox.IsChecked = s.CpuSensorAlert;
+        VoltLimitSlider.Value = s.VoltLimit;
+        TempLimitSlider.Value = s.TempLimit;
         StatsLowColorButton.Color = ThemeManager.ParseColor(s.StatsLowColor, Colors.LimeGreen);
         StatsHighColorButton.Color = ThemeManager.ParseColor(s.StatsHighColor, Colors.Red);
         LockedBox.IsChecked = s.LockedGlow;
@@ -145,8 +148,64 @@ public partial class LivePage : UserControl
             TimerButton.Content = "Start timer";
         }
         SteamText.Text = _engine.SteamNow is { } dl ? $"Downloading {dl.Name}: {dl.Progress:P0}" : "No Steam download running right now.";
+        if (CpuSensorBox.IsChecked == true && DateTime.Now >= _sensorNext)
+        {
+            _sensorNext = DateTime.Now.AddSeconds(1);
+            ShowSensorStatus();
+        }
     }
 
+    private DateTime _sensorNext = DateTime.MinValue;
+    private string? _hwInfoExe;
+    private bool _hwInfoLooked;
+
+    /// <summary>What HWiNFO is doing and the latest readings, with the button that helps next.</summary>
+    private void ShowSensorStatus()
+    {
+        HwInfoMonitor.Want();
+        if (!_hwInfoLooked)
+        {
+            _hwInfoExe = HwInfo.Exe();
+            _hwInfoLooked = true;
+        }
+        bool running = HwInfo.Running();
+        bool configured = _hwInfoExe is not null && HwInfo.SharingConfigured(_hwInfoExe);
+        var latest = HwInfoMonitor.Latest;
+        SensorSetupButton.Visibility = _hwInfoExe is not null && !configured ? Visibility.Visible : Visibility.Collapsed;
+        SensorStartButton.Visibility = _hwInfoExe is not null && configured && !running ? Visibility.Visible : Visibility.Collapsed;
+        if (_hwInfoExe is null)
+        {
+            SensorStatus.Text = "HWiNFO64 isn't installed. It's free from hwinfo.com; install it, then come back here.";
+            return;
+        }
+        if (latest is { } s && (s.Temperature is not null || s.Voltage is not null))
+        {
+            string temp = s.Temperature is { } t ? $"{t.Value:0} °C ({t.Label})" : "no temperature";
+            string volt = s.Voltage is { } v ? $"{v.Value:0.000} V ({v.Label}{(v.Label.Contains("VID") ? ", what the CPU asks for" : "")})" : "no voltage";
+            SensorStatus.Text = $"Now: {temp}, {volt}.";
+            return;
+        }
+        SensorStatus.Text = !configured
+            ? "HWiNFO needs its sharing switched on. Set up HWiNFO does that (Windows asks for permission once), then starts it."
+            : !running ? "HWiNFO isn't running. Start it (Windows asks for permission), or turn on Auto Start in HWiNFO's settings."
+            : "HWiNFO is running but not sharing. Its free version stops sharing after 12 hours: close and start HWiNFO again.";
+    }
+
+    private void SensorSetup_Click(object sender, RoutedEventArgs e)
+    {
+        SensorStatus.Text = HwInfo.StartSetup()
+            ? "Setting up HWiNFO… it opens in a moment. The readings show here once it's sharing."
+            : "Setup was cancelled (Windows asked for permission and it wasn't given).";
+        _sensorNext = DateTime.Now.AddSeconds(4);
+    }
+
+    private void SensorStart_Click(object sender, RoutedEventArgs e)
+    {
+        SensorStatus.Text = HwInfo.Start() ? "Starting HWiNFO… the readings show here in a few seconds." : "HWiNFO didn't start.";
+        _sensorNext = DateTime.Now.AddSeconds(4);
+    }
+
+    private void SensorTest_Click(object sender, RoutedEventArgs e) => _engine?.TestSensorWarning();
     private LiveSettings Read() => _device.Settings.Live with
     {
         Effect = EffectPanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as LiveEffect? ?? LiveEffect.Music,
@@ -170,6 +229,9 @@ public partial class LivePage : UserControl
         ClipboardAlert = ClipboardBox.IsChecked == true,
         NumLockAlert = NumLockBox.IsChecked == true,
         StatsPad = StatsPadBox.IsChecked == true,
+        CpuSensorAlert = CpuSensorBox.IsChecked == true,
+        VoltLimit = Math.Round(VoltLimitSlider.Value, 2),
+        TempLimit = (int)TempLimitSlider.Value,
         StatsLowColor = Hex(StatsLowColorButton.Color),
         StatsHighColor = Hex(StatsHighColorButton.Color),
         LockedGlow = LockedBox.IsChecked == true,
