@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KeyboardStudio-Setup.exe: installs the published KeyboardStudio.exe (embedded) for the current user.
+       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published KeyboardStudio.exe>. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>KeyboardStudio-Setup</AssemblyName>
+    <Product>Keyboard Studio Setup</Product>
+    <Version>2.0.0</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(AppExe)' != ''">
+    <EmbeddedResource Include="$(AppExe)" LogicalName="KeyboardStudio.exe" />
+  </ItemGroup>
+
+  <Target Name="NeedAppExe" BeforeTargets="Build" Condition="'$(AppExe)' == ''">
+    <Error Text="Build the setup with scripts\make-setup.cmd (it passes -p:AppExe=path to the published KeyboardStudio.exe)." />
+  </Target>
+
+</Project>

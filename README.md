@@ -16,6 +16,7 @@ The stock apps re-send the LCD clock **and a screen page number** every time the
 ## Run it
 
 - Install: double-click `scripts\install.cmd` (needs the .NET 8 SDK; no admin rights). It runs the tests, builds, and installs to `%LOCALAPPDATA%\Programs\KeyboardStudio` with a Start menu shortcut; if "start with Windows" is on, that now starts the installed copy. Run it again after pulling changes to update; `scripts\uninstall.cmd` removes it and keeps your settings.
+- Setup file: `scripts\make-setup.cmd` makes `publish\KeyboardStudio-Setup.exe`, one file (about 1 MB) that installs the same way on any PC with the .NET 8 Desktop Runtime, adds Keyboard Studio to Settings > Apps, and uninstalls from there (your settings are kept).
 - App: `publish\KeyboardStudio\KeyboardStudio.exe` (needs the .NET 8 Desktop Runtime)
 - CLI: `publish\cli\kbstudio.exe` (`models`, `list`, `read`, `lcd`, `preview`, `time`, `light`, `custom`, `options`, `side`, `battery`, `keys`, `remap`, `macros`, `raw`; `--model ak980|f108pro` when both keyboards are plugged in; `remap` and `macros` take `--dry` to print the bytes without sending)
 - Build: `dotnet build`, then
