@@ -80,6 +80,10 @@ public sealed record LiveSettings
     /// <summary>While Num Lock is off, the number pad glows.</summary>
     public bool NumLockAlert { get; init; }
     public string NumLockColor { get; init; } = "#FF9E00";
+    /// <summary>While Scroll Lock is on, the number pad shows CPU, GPU and RAM use as three columns, see <see cref="LiveEngine.PadMeterKey"/>.</summary>
+    public bool StatsPad { get; init; }
+    public string StatsLowColor { get; init; } = "#33FF4D";
+    public string StatsHighColor { get; init; } = "#FF3B30";
     /// <summary>While Windows is locked, the keyboard shows its own colors dimmed to <see cref="LockedLevel"/>.</summary>
     public bool LockedGlow { get; init; }
     /// <summary>5..60 (%).</summary>
@@ -97,7 +101,7 @@ public sealed record LiveSettings
     /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
-                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert;
+                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert || StatsPad;
 
     public static Dictionary<string, string> DefaultAttentionColors() => new(StringComparer.OrdinalIgnoreCase)
     {
@@ -447,6 +451,12 @@ public sealed class LiveEngine : IDisposable
                         colors[k.Led] = ColorOr(cfg.NumLockColor, Amber);
                     alert = true;
                 }
+                if (cfg.StatsPad && SystemSignals.ScrollLockOn())
+                {
+                    EnsureBase(colors);
+                    DrawStatsPad(cfg, colors);
+                    alert = true;
+                }
                 if (cfg.LanguageAlert)
                 {
                     if (DateTime.Now >= langNext)
@@ -748,6 +758,38 @@ public sealed class LiveEngine : IDisposable
             colors[k.Led] = perKey is not null && perKey.TryGetValue(k.Led, out var hex) && KeyboardSetup.TryParseColor(hex, out var c)
                 ? new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0)
                 : new Rgb(0.08, 0.08, 0.1);
+    }
+
+    private SystemMeters? _meters;
+
+    /// <summary>Number-pad columns, bottom to top: CPU (1 4 7 Num), GPU (2 5 8 /), RAM (3 6 9 *).</summary>
+    internal static readonly byte[][] PadColumns = [[0x59, 0x5C, 0x5F, 0x53], [0x5A, 0x5D, 0x60, 0x54], [0x5B, 0x5E, 0x61, 0x55]];
+
+    /// <summary>
+    /// One key of a number-pad meter: key <paramref name="index"/> (0 at the bottom) of 4 lights as the load passes
+    /// its quarter, the top lit key partly, in a color from <paramref name="low"/> to <paramref name="high"/> with the load.
+    /// </summary>
+    internal static Rgb PadMeterKey(Rgb low, Rgb high, double load, int index)
+    {
+        double level = Math.Clamp(load, 0, 1);
+        double fill = Math.Clamp(level * 4 - index, 0, 1);
+        return Rgb.Lerp(low * 0.06, Rgb.Lerp(low, high, level), fill);
+    }
+
+    /// <summary>The number pad as CPU, GPU and RAM meters; its other keys go dark and Scroll Lock shows it's on.</summary>
+    private void DrawStatsPad(LiveSettings cfg, Dictionary<int, Rgb> colors)
+    {
+        _meters ??= new SystemMeters();
+        _meters.Update();
+        var low = ColorOr(cfg.StatsLowColor, new Rgb(0.2, 1, 0.3));
+        var high = ColorOr(cfg.StatsHighColor, new Rgb(1, 0.23, 0.19));
+        var byCode = _keys.GroupBy(k => k.Code).ToDictionary(g => g.Key, g => g.First());
+        foreach (var k in _keys.Where(k => k.Code is >= 0x53 and <= 0x63)) colors[k.Led] = new Rgb(0, 0, 0);
+        double[] loads = [_meters.Cpu, _meters.Gpu, _meters.Ram];
+        for (int c = 0; c < PadColumns.Length; c++)
+            for (int i = 0; i < 4; i++)
+                if (byCode.TryGetValue(PadColumns[c][i], out var key)) colors[key.Led] = PadMeterKey(low, high, loads[c], i);
+        if (byCode.TryGetValue(0x47, out var scrollLock)) colors[scrollLock.Led] = low;
     }
 
     /// <summary>F1..F12, left to right.</summary>

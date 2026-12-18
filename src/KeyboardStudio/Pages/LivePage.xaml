@@ -104,6 +104,26 @@
                                 <Border Style="{StaticResource Row}">
                                     <StackPanel>
                                         <DockPanel>
+                                            <CheckBox x:Name="StatsPadBox" DockPanel.Dock="Right" Click="Setting_Changed" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="PC stats on the number pad"/>
+                                            <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Gauge}" Foreground="{DynamicResource Fg1}"/>
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource RowTitle}" Text="PC stats on the number pad"/>
+                                                <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="Press Scroll Lock (ScrLk) to turn the number pad into meters, again to turn it back. Columns fill from the bottom: CPU (1 4 7 Num), GPU (2 5 8 /), RAM (3 6 9 *). Scroll Lock lights up while it's on."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=StatsPadBox, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Low use" VerticalAlignment="Center" Width="90" Foreground="{DynamicResource Fg1}"/>
+                                                <c:ColorButton x:Name="StatsLowColorButton" ColorChanged="Setting_Changed" Margin="0,0,20,0"/>
+                                                <TextBlock Text="High use" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
+                                                <c:ColorButton x:Name="StatsHighColorButton" ColorChanged="Setting_Changed"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Row}">
+                                    <StackPanel>
+                                        <DockPanel>
                                             <CheckBox x:Name="LanguageBox" DockPanel.Dock="Right" Click="Setting_Changed" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Language alert"/>
                                             <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.LocalLanguage}" Foreground="{DynamicResource Fg1}"/>
                                             <StackPanel>

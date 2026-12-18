@@ -27,6 +27,7 @@ internal static class AppTests
         ("screen: still banner fits its text on screen", BannerStill),
         ("screen: slideshow holds each picture and cuts what doesn't fit", Slideshow),
         ("live: CPU load meter fills with the load", CpuMeterFill),
+        ("live: number-pad meters and GPU use", StatsPadMeters),
         ("alerts: the copy flash blinks twice on a dimmed keyboard, then fades back", CopyFlash),
         ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
@@ -328,6 +329,32 @@ internal static class AppTests
         var installed = state with { Flags = 4 };
         Check.Eq("PEAK", w.Update([installed]), "done once Steam says installed");
         Check.True(w.Update([installed]) is null, "only once");
+    }
+
+    private static void StatsPadMeters()
+    {
+        var low = new Rgb(0, 1, 0);
+        var high = new Rgb(1, 0, 0);
+        double Lum(Rgb c) => Math.Max(c.R, Math.Max(c.G, c.B));
+        int Lit(double load) => Enumerable.Range(0, 4).Count(i => Lum(LiveEngine.PadMeterKey(low, high, load, i)) > 0.5);
+        Check.Eq(0, Lit(0), "idle: nothing lit");
+        Check.Eq(1, Lit(0.25), "25%: the bottom key");
+        Check.Eq(2, Lit(0.6), "60%: two keys full, the third partly");
+        Check.Eq(4, Lit(1), "100%: the whole column");
+        var full = LiveEngine.PadMeterKey(low, high, 1, 3);
+        Check.True(full.R > 0.99 && full.G < 0.01, "full load is the high color");
+        var calm = LiveEngine.PadMeterKey(low, high, 0.25, 0);
+        Check.True(calm.G > calm.R, "light load leans to the low color");
+        Check.Eq(3, LiveEngine.PadColumns.Length, "CPU, GPU, RAM");
+
+        // GPU: processes add up per engine; the busiest engine counts.
+        double gpu = GpuCounter.Busiest([
+            ("pid_100_luid_0x0_0xD1F2_phys_0_eng_0_engtype_3D", 30),
+            ("pid_200_luid_0x0_0xD1F2_phys_0_eng_0_engtype_3D", 25),
+            ("pid_200_luid_0x0_0xD1F2_phys_0_eng_3_engtype_VideoDecode", 40),
+        ]);
+        Check.True(Math.Abs(gpu - 0.55) < 1e-9, $"3D engine 30% + 25% = 55% ({gpu})");
+        Check.Eq(0.0, GpuCounter.Busiest([]), "no counters, no use");
     }
 
     private static void FRowBar()

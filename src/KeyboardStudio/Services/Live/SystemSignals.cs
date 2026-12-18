@@ -16,6 +16,7 @@ internal static class SystemSignals
         Shortcuts.Group(ctrl: Down(0x11), shift: Down(0x10), alt: Down(0x12), win: Down(0x5B) || Down(0x5C));
 
     public static bool NumLockOn() => (GetKeyState(0x90) & 1) != 0;
+    public static bool ScrollLockOn() => (GetKeyState(0x91) & 1) != 0;
 
     // ------------------------------------------------------------------ input language
 

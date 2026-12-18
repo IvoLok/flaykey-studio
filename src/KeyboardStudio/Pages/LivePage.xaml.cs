@@ -76,6 +76,9 @@ public partial class LivePage : UserControl
         LanguageBox.IsChecked = s.LanguageAlert;
         ClipboardBox.IsChecked = s.ClipboardAlert;
         NumLockBox.IsChecked = s.NumLockAlert;
+        StatsPadBox.IsChecked = s.StatsPad;
+        StatsLowColorButton.Color = ThemeManager.ParseColor(s.StatsLowColor, Colors.LimeGreen);
+        StatsHighColorButton.Color = ThemeManager.ParseColor(s.StatsHighColor, Colors.Red);
         LockedBox.IsChecked = s.LockedGlow;
         FillLanguages(s.MainLanguage);
         ShortcutColorButton.Color = ThemeManager.ParseColor(s.ShortcutColor, Colors.LightGreen);
@@ -160,6 +163,9 @@ public partial class LivePage : UserControl
         MainLanguage = (LanguageCombo.SelectedItem as LanguageChoice)?.Culture,
         ClipboardAlert = ClipboardBox.IsChecked == true,
         NumLockAlert = NumLockBox.IsChecked == true,
+        StatsPad = StatsPadBox.IsChecked == true,
+        StatsLowColor = Hex(StatsLowColorButton.Color),
+        StatsHighColor = Hex(StatsHighColorButton.Color),
         LockedGlow = LockedBox.IsChecked == true,
         ShortcutColor = Hex(ShortcutColorButton.Color),
         HeldKeyColor = Hex(HeldColorButton.Color),
