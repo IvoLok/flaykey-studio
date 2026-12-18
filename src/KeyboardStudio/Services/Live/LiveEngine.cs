@@ -178,8 +178,8 @@ public sealed class LiveEngine : IDisposable
         _attentionUntil = DateTime.Now.AddSeconds(1.6);
     }
 
-    /// <summary>Something was copied to the clipboard: the C key flashes (if that alert is on).</summary>
-    public void ClipboardCopied() => _clipboardUntil = DateTime.Now.AddSeconds(ClipboardFlash);
+    /// <summary>Something was copied to the clipboard: the C key blinks (if that alert is on).</summary>
+    public void ClipboardCopied() => Interlocked.Exchange(ref _copiedTicks, DateTime.Now.Ticks);
 
     /// <summary>Whether Windows is locked (set from the session notifications on the UI thread).</summary>
     public bool Locked
@@ -190,8 +190,9 @@ public sealed class LiveEngine : IDisposable
 
     private volatile bool _locked;
     private volatile string? _attentionHex;
-    private DateTime? _clipboardUntil;
-    private const double ClipboardFlash = 0.8;
+    private long _copiedTicks; // DateTime ticks of the last copy, 0 = none (set on the UI thread, read by the loop)
+    /// <summary>How long the copy flash lasts, in seconds: two blinks, then a fade back.</summary>
+    internal const double CopyFlashLength = 1.0;
     private static readonly Rgb ShortcutGreen = new(0.3, 1, 0.45);
     private static readonly Rgb LanguagePink = new(1, 0.2, 0.7);
     private static readonly Rgb ClipboardGreen = new(0.2, 1, 0.3);
@@ -429,16 +430,22 @@ public sealed class LiveEngine : IDisposable
                         alert = true;
                     }
                 }
-                if (_clipboardUntil is { } copied)
+                long copiedTicks = Interlocked.Read(ref _copiedTicks);
+                if (copiedTicks != 0)
                 {
-                    if (cfg.ClipboardAlert && DateTime.Now < copied)
+                    double since = (DateTime.Now - new DateTime(copiedTicks)).TotalSeconds;
+                    if (cfg.ClipboardAlert && since < CopyFlashLength)
                     {
+                        // C blinks in the copy color on a dimmed keyboard, so it shows whatever color C already has
+                        // (and also while the shortcut helper paints C in its own color).
                         EnsureBase(colors);
-                        double fade = (copied - DateTime.Now).TotalSeconds / ClipboardFlash;
-                        foreach (var k in _keys.Where(k => k.Code == 0x06)) colors[k.Led] = Rgb.Lerp(colors[k.Led], ColorOr(cfg.ClipboardColor, ClipboardGreen), fade); // C
+                        var (key, others) = CopyFlash(since);
+                        foreach (var k in _keys) colors[k.Led] = colors[k.Led] * others;
+                        var copyColor = ColorOr(cfg.ClipboardColor, ClipboardGreen);
+                        foreach (var k in _keys.Where(k => k.Code == 0x06)) colors[k.Led] = Rgb.Lerp(colors[k.Led], copyColor, key); // C
                         alert = true;
                     }
-                    else _clipboardUntil = null;
+                    else Interlocked.CompareExchange(ref _copiedTicks, 0, copiedTicks); // unless a new copy came in
                 }
                 if (_attentionUntil is { } att)
                 {
@@ -523,6 +530,20 @@ public sealed class LiveEngine : IDisposable
             if (left > 0) Thread.Sleep((int)left);
         }
         audio?.Dispose();
+    }
+
+    /// <summary>
+    /// The copy flash <paramref name="since"/> seconds after a copy: how much of the copy color C gets (0..1) and the
+    /// brightness of the rest of the keyboard. Two blinks (on 180 ms, off 120 ms; frames are 40 ms), then C fades back
+    /// and the keyboard brightens again over 0.4 s.
+    /// </summary>
+    internal static (double Key, double Others) CopyFlash(double since)
+    {
+        const double Dim = 0.35, Blinks = 0.6, Period = 0.3, On = 0.18;
+        if (since < 0 || since >= CopyFlashLength) return (0, 1);
+        if (since < Blinks) return (since % Period < On ? 1 : 0, Dim);
+        double f = 1 - (since - Blinks) / (CopyFlashLength - Blinks);
+        return (f, Dim + (1 - Dim) * (1 - f));
     }
 
     public static string Describe(LiveSettings s) => s.Effect switch

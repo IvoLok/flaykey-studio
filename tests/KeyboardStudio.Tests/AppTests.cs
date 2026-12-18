@@ -27,6 +27,7 @@ internal static class AppTests
         ("screen: still banner fits its text on screen", BannerStill),
         ("screen: slideshow holds each picture and cuts what doesn't fit", Slideshow),
         ("live: CPU load meter fills with the load", CpuMeterFill),
+        ("alerts: the copy flash blinks twice on a dimmed keyboard, then fades back", CopyFlash),
         ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
         ("alerts: app colors and old settings files", AlertSettings),
@@ -333,6 +334,20 @@ internal static class AppTests
         finally { Directory.Delete(dir, true); }
     }
 
+
+    private static void CopyFlash()
+    {
+        // Sampled every 40 ms, like the live loop: C must go on and off twice, so it shows on any key color.
+        var frames = Enumerable.Range(0, 30).Select(i => LiveEngine.CopyFlash(i * 0.04)).ToList();
+        var blinking = frames.Take(15).ToList(); // the first 0.6 s
+        int rises = blinking.Zip(blinking.Skip(1)).Count(p => p.First.Key < 0.5 && p.Second.Key >= 0.5);
+        Check.Eq(1.0, frames[0].Key, "C lights up at once");
+        Check.Eq(1, rises, "one more blink after the first one, while blinking");
+        Check.True(frames.Take(15).All(f => f.Others < 0.5), "the rest of the keyboard is dimmed while C blinks");
+        Check.True(LiveEngine.CopyFlash(0.95).Key < 0.2 && LiveEngine.CopyFlash(0.95).Others > 0.9, "almost back at the end");
+        Check.Eq((0.0, 1.0), LiveEngine.CopyFlash(LiveEngine.CopyFlashLength), "over after the flash");
+        Check.Eq((0.0, 1.0), LiveEngine.CopyFlash(-0.1), "nothing before the copy");
+    }
 
     private static void CpuMeterFill()
     {
