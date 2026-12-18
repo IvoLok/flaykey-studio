@@ -219,6 +219,7 @@ public partial class MainWindow : Window
                 "keys" => new KeysPage(),
                 "macros" => new MacrosPage(),
                 "tester" => new TesterPage(),
+                "stats" => new StatsPage(),
                 "keyboard" => new KeyboardPage(),
                 "live" => new LivePage(),
                 "profiles" => new ProfilesPage(),

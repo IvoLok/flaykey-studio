@@ -180,6 +180,59 @@ public sealed partial class LiveEngine
         return edge * fade;
     }
 
+    // ------------------------------------------------------------------ Windows accent color
+
+    private Rgb _accent = new(0, 0.47, 0.84);
+    private DateTime _accentNext = DateTime.MinValue;
+
+    /// <summary>Windows' accent color, looked up every 2 s so a change shows almost at once.</summary>
+    private Rgb Accent()
+    {
+        if (DateTime.Now >= _accentNext)
+        {
+            _accentNext = DateTime.Now.AddSeconds(2);
+            if (SystemSignals.AccentColor() is var (r, g, b)) _accent = new Rgb(r / 255.0, g / 255.0, b / 255.0);
+        }
+        return _accent;
+    }
+
+    // ------------------------------------------------------------------ World of Warcraft keybinds
+
+    private bool _wasAway;
+    private static readonly object WowLock = new();
+
+    /// <summary>The game's spell keys while it's in front (one lookup at a time: both keyboards' engines may ask).</summary>
+    private static Dictionary<WowMods, Dictionary<int, int>>? WowInFront()
+    {
+        lock (WowLock) return WowBindings.InFront();
+    }
+
+    /// <summary>
+    /// The spell keys for the held modifiers in their bar's color on a dimmed keyboard, the held modifier keys white.
+    /// </summary>
+    private void DrawWowKeys(LiveSettings cfg, Dictionary<int, Rgb> colors, Dictionary<WowMods, Dictionary<int, int>> binds, WowMods held)
+    {
+        double dim = Math.Clamp(cfg.WowDim, 0, 60) / 100.0;
+        var bound = binds.GetValueOrDefault(held);
+        var heldKeys = WowModifierKeys(held);
+        foreach (var k in _keys)
+        {
+            if (bound is not null && bound.TryGetValue(k.Code, out int bar)) colors[k.Led] = ColorOr(cfg.WowColor(bar), Rgb.White);
+            else if (heldKeys.Contains(k.Code)) colors[k.Led] = Rgb.White;
+            else colors[k.Led] = colors[k.Led] * dim;
+        }
+    }
+
+    /// <summary>The keys of the held modifiers, both sides.</summary>
+    internal static HashSet<int> WowModifierKeys(WowMods held)
+    {
+        var keys = new HashSet<int>();
+        if (held.HasFlag(WowMods.Shift)) keys.UnionWith([Shortcuts.LeftShift, Shortcuts.RightShift]);
+        if (held.HasFlag(WowMods.Ctrl)) keys.UnionWith([Shortcuts.LeftCtrl, Shortcuts.RightCtrl]);
+        if (held.HasFlag(WowMods.Alt)) keys.UnionWith([Shortcuts.LeftAlt, Shortcuts.RightAlt]);
+        return keys;
+    }
+
     /// <summary>Heat 0..1 as a thermal color: dark, blue, purple, red, orange, yellow, white.</summary>
     internal static Rgb HeatColor(double heat)
     {

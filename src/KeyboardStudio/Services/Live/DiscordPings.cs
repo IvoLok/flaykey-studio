@@ -32,9 +32,29 @@ public sealed class PingDetector
 }
 
 /// <summary>
+/// Voice-chat loudness as a glow level: rises at once when someone talks, fades over about half a second after they
+/// stop, and ignores hiss below <see cref="Floor"/>. Feed it a peak reading every 25 ms. Pure logic, for the tests.
+/// </summary>
+public sealed class VoiceMeter
+{
+    public const float Floor = 0.008f, Full = 0.12f;
+    private double _level;
+
+    public double Feed(float peak)
+    {
+        double target = Math.Clamp((peak - Floor) / (Full - Floor), 0, 1);
+        // Speech has gaps between syllables: rise fast, fall slowly so the glow doesn't flicker.
+        _level = target > _level ? _level + (target - _level) * 0.6 : _level * 0.88;
+        if (_level < 0.02) _level = 0;
+        return _level;
+    }
+}
+
+/// <summary>
 /// Discord doesn't blink its taskbar button while you're in a game, but it still plays its message sound. Discord plays
 /// UI sounds (message pings) through its audio helper process (Chromium's audio service) and voice chat through the
-/// main window's process, so only the helper's stream is watched: voice never triggers a pulse. Only levels are read.
+/// main window's process, so pings come only from the helper's stream (voice never triggers a pulse) and the voice-chat
+/// indicator only from the other Discord streams. Only levels are read, never the sound itself.
 /// </summary>
 public static class DiscordPings
 {
@@ -48,68 +68,106 @@ public static class DiscordPings
         _thread.Start();
     }
 
-    private static bool Wanted() => App.Devices.Any(d => d.Live is not null && d.Settings.Live.DiscordSoundAlert);
+    private static bool PingsWanted() => App.Devices.Any(d => d.Live is not null && d.Settings.Live.DiscordSoundAlert);
+    private static bool VoiceWanted() => App.Devices.Any(d => d.Live is not null && d.Settings.Live.DiscordVoice);
+
+    /// <summary>How loud voice chat is right now, 0..1 (0 when nobody talks or the indicator is off). Read by the engines.</summary>
+    public static double VoiceLevel => Volatile.Read(ref _voiceLevel);
+
+    private static double _voiceLevel;
+
+    /// <summary>What a Discord process's audio is: its message sounds (the audio helper) or voice chat (the rest).</summary>
+    private enum Kind { None, Pings, Voice }
 
     private static void Run()
     {
-        var helpers = new Dictionary<uint, bool>(); // pid -> is Discord's audio helper
-        var streams = new List<(uint Pid, IAudioMeterInformation Meter, PingDetector Detector)>();
+        var kinds = new Dictionary<uint, Kind>();
+        var streams = new List<(uint Pid, Kind Kind, IAudioMeterInformation Meter, PingDetector Detector)>();
+        var voice = new VoiceMeter();
         var clock = Stopwatch.StartNew();
         long nextScan = 0;
         while (true)
         {
             try
             {
-                if (!Wanted())
+                bool pings = PingsWanted(), talk = VoiceWanted();
+                if (!pings && !talk)
                 {
                     streams.Clear();
+                    Volatile.Write(ref _voiceLevel, 0);
                     Thread.Sleep(1000);
                     continue;
                 }
                 long now = clock.ElapsedMilliseconds;
                 if (now >= nextScan)
                 {
-                    Scan(streams, helpers);
+                    Scan(streams, kinds);
                     nextScan = now + 3000;
                 }
                 bool ping = false;
-                foreach (var (_, meter, detector) in streams)
-                    if (meter.GetPeakValue(out float peak) == 0 && detector.Feed(peak, now)) ping = true;
-                if (ping) Pulse();
+                float loudest = 0;
+                foreach (var (_, kind, meter, detector) in streams)
+                {
+                    if (meter.GetPeakValue(out float peak) != 0) continue;
+                    if (kind == Kind.Pings && detector.Feed(peak, now)) ping = true;
+                    else if (kind == Kind.Voice) loudest = Math.Max(loudest, peak);
+                }
+                if (ping && pings) Pulse();
+                Volatile.Write(ref _voiceLevel, talk ? voice.Feed(loudest) : 0);
                 Thread.Sleep(streams.Count == 0 ? 500 : 25);
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidComObjectException)
             {
                 // The speakers changed or a stream went away: look again.
                 streams.Clear();
+                Volatile.Write(ref _voiceLevel, 0);
                 nextScan = 0;
                 Thread.Sleep(1000);
             }
         }
     }
 
-    /// <summary>Finds the audio streams on the default speakers that belong to Discord's audio helper.</summary>
-    private static void Scan(List<(uint Pid, IAudioMeterInformation Meter, PingDetector Detector)> streams, Dictionary<uint, bool> helpers)
+    /// <summary>Finds the audio streams on the default speakers that belong to Discord.</summary>
+    private static void Scan(List<(uint Pid, Kind Kind, IAudioMeterInformation Meter, PingDetector Detector)> streams, Dictionary<uint, Kind> kinds)
     {
         var device = CoreAudio.DefaultEndpoint(CoreAudio.Render);
         var manager = device is null ? null : CoreAudio.Activate<IAudioSessionManager2>(device);
-        var found = new List<(uint, IAudioMeterInformation, PingDetector)>();
+        var found = new List<(uint, Kind, IAudioMeterInformation, PingDetector)>();
         if (manager is not null && manager.GetSessionEnumerator(out var sessions) == 0 && sessions.GetCount(out int count) == 0)
         {
             for (int i = 0; i < count; i++)
             {
                 if (sessions.GetSession(i, out var session) != 0 || session is not IAudioSessionControl2 control) continue;
                 if (control.GetProcessId(out uint pid) != 0 || pid == 0) continue;
-                if (!helpers.TryGetValue(pid, out bool helper)) helpers[pid] = helper = IsDiscordAudioHelper(pid);
-                if (!helper || session is not IAudioMeterInformation meter) continue;
+                if (!kinds.TryGetValue(pid, out var kind)) kinds[pid] = kind = KindOf(pid);
+                if (kind == Kind.None || session is not IAudioMeterInformation meter) continue;
                 // Keep the detector of a stream already watched, so a ping isn't cut in half by the rescan.
                 var old = streams.FirstOrDefault(s => s.Pid == pid);
-                found.Add((pid, meter, old.Detector ?? new PingDetector()));
+                found.Add((pid, kind, meter, old.Detector ?? new PingDetector()));
             }
         }
         streams.Clear();
         streams.AddRange(found);
     }
+
+    private static Kind KindOf(uint pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById((int)pid);
+            if (!IsDiscordName(p.ProcessName)) return Kind.None;
+            return CommandLine(p) is { } cl && IsAudioHelperCommandLine(cl) ? Kind.Pings : Kind.Voice;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return Kind.None;
+        }
+    }
+
+    private static bool IsDiscordName(string name) =>
+        name.Equals("Discord", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("DiscordPTB", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("DiscordCanary", StringComparison.OrdinalIgnoreCase);
 
     private static void Pulse()
     {
@@ -118,21 +176,7 @@ public static class DiscordPings
                 live.Attention(AttentionWatcher.ColorFor(d.Settings.Live, "discord"));
     }
 
-    internal static bool IsDiscordAudioHelper(uint pid)
-    {
-        try
-        {
-            using var p = Process.GetProcessById((int)pid);
-            if (!p.ProcessName.Equals("Discord", StringComparison.OrdinalIgnoreCase)
-                && !p.ProcessName.StartsWith("DiscordPTB", StringComparison.OrdinalIgnoreCase)
-                && !p.ProcessName.StartsWith("DiscordCanary", StringComparison.OrdinalIgnoreCase)) return false;
-            return CommandLine(p) is { } cl && IsAudioHelperCommandLine(cl);
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return false;
-        }
-    }
+    internal static bool IsDiscordAudioHelper(uint pid) => KindOf(pid) == Kind.Pings;
 
     internal static bool IsAudioHelperCommandLine(string commandLine) =>
         commandLine.Contains("--utility-sub-type=audio.mojom.AudioService", StringComparison.OrdinalIgnoreCase);

@@ -31,6 +31,9 @@ public sealed class AppSettings
     /// <summary>The project folder updates are built from, if picked by hand (install.cmd also leaves source.txt next to the exe).</summary>
     public string? SourceFolder { get; set; }
 
+    /// <summary>Count key presses per key and day for the Typing stats page (<see cref="KeyStats"/>). Off until turned on there.</summary>
+    public bool CountKeys { get; set; }
+
     /// <summary><see cref="KeyboardModel.Id"/> of the keyboard shown last.</summary>
     public string? LastDevice { get; set; }
 

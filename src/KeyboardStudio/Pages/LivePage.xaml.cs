@@ -11,21 +11,26 @@ namespace KeyboardStudio.Pages;
 
 public partial class LivePage : UserControl
 {
-    private static readonly (LiveEffect Effect, string Name)[] Effects =
+    /// <summary>The effects in their groups on the page: 0 animated, 1 follows your PC, 2 reacts to typing.</summary>
+    internal static readonly (LiveEffect Effect, string Name, int Group)[] Effects =
     [
-        (LiveEffect.Music, "Music visualizer"),
-        (LiveEffect.RainbowWave, "Rainbow wave"),
-        (LiveEffect.Breathing, "Breathing"),
-        (LiveEffect.Starlight, "Starlight"),
-        (LiveEffect.Ripples, "Ripples"),
-        (LiveEffect.CpuLoad, "CPU load"),
-        (LiveEffect.Ambient, "Screen glow"),
-        (LiveEffect.TypingGlow, "Typing: glow"),
-        (LiveEffect.TypingRipple, "Typing: ripples"),
-        (LiveEffect.TypingSplash, "Typing: color splash"),
-        (LiveEffect.TypingSpeed, "Typing speed"),
-        (LiveEffect.TypingHeat, "Typing heat"),
+        (LiveEffect.RainbowWave, "Rainbow wave", 0),
+        (LiveEffect.Breathing, "Breathing", 0),
+        (LiveEffect.Starlight, "Starlight", 0),
+        (LiveEffect.Ripples, "Ripples", 0),
+        (LiveEffect.Music, "Music", 1),
+        (LiveEffect.Ambient, "Screen glow", 1),
+        (LiveEffect.CpuLoad, "CPU load", 1),
+        (LiveEffect.WindowsAccent, "Windows accent", 1),
+        (LiveEffect.TypingGlow, "Key glow", 2),
+        (LiveEffect.TypingRipple, "Key ripples", 2),
+        (LiveEffect.TypingSplash, "Color splash", 2),
+        (LiveEffect.TypingSpeed, "Typing speed", 2),
+        (LiveEffect.TypingHeat, "Typing heat", 2),
     ];
+
+    private readonly List<RadioButton> _effectButtons = [];
+    private readonly List<ColorButton> _wowColors = [];
 
     private readonly DeviceContext _device = App.ActiveDevice;
     private readonly LiveEngine? _engine;
@@ -52,13 +57,43 @@ public partial class LivePage : UserControl
 
         var s = _device.Settings.Live;
         var effect = s.Effect == LiveEffect.Off ? LiveEffect.Music : s.Effect;
-        foreach (var (e, name) in Effects)
+        WrapPanel[] groups = [AnimatedPanel, PcPanel, TypingPanel];
+        foreach (var (e, name, group) in Effects)
         {
             var rb = new RadioButton { Content = name, Tag = e, GroupName = "live-effect", Style = (Style)FindResource("Segment"), IsChecked = e == effect };
             System.Windows.Automation.AutomationProperties.SetAutomationId(rb, $"live-{e}");
             rb.Checked += Setting_Changed;
-            EffectPanel.Children.Add(rb);
+            groups[group].Children.Add(rb);
+            _effectButtons.Add(rb);
         }
+        string[] barNames = ["Bar 1", "Bar 2", "Bar 3", "Bar 4", "Bar 5", "Bar 6", "Bar 7", "Bar 8", "Other"];
+        for (int i = 0; i < WowBindings.Bars; i++)
+        {
+            var cell = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 6) };
+            var label = new TextBlock { Text = barNames[i], Width = 46, VerticalAlignment = VerticalAlignment.Center };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "Fg1");
+            var button = new ColorButton { Color = ThemeManager.ParseColor(s.WowColor(i + 1), Colors.White) };
+            button.ColorChanged += Setting_Changed;
+            cell.Children.Add(label);
+            cell.Children.Add(button);
+            WowColorPanel.Children.Add(cell);
+            _wowColors.Add(button);
+        }
+        AwayIdleCombo.ItemsSource = new[] { 0, 2, 5, 10, 15, 30, 60 }.Select(m => new Choice(m, m == 0 ? "Never" : $"{m} minutes")).ToList();
+        AwayIdleCombo.SelectedItem = ((List<Choice>)AwayIdleCombo.ItemsSource).FirstOrDefault(c => c.Value == s.AwayIdleMinutes)
+                                     ?? ((List<Choice>)AwayIdleCombo.ItemsSource)[3];
+        var hours = Enumerable.Range(0, 24).Select(h => new Choice(h, $"{h:00}:00")).ToList();
+        NightFromCombo.ItemsSource = hours;
+        NightToCombo.ItemsSource = hours;
+        NightFromCombo.SelectedItem = hours[Math.Clamp(s.NightStart, 0, 23)];
+        NightToCombo.SelectedItem = hours[Math.Clamp(s.NightEnd, 0, 23)];
+        NightBox.IsChecked = s.NightDim;
+        NightSlider.Value = s.NightLevel;
+        WowBox.IsChecked = s.WowKeybinds;
+        WowDimSlider.Value = s.WowDim;
+        DiscordVoiceBox.IsChecked = s.DiscordVoice;
+        DiscordVoiceColorButton.Color = ThemeManager.ParseColor(s.DiscordVoiceColor, Colors.SlateBlue);
+        HotkeyBox.IsChecked = s.EffectHotkeys;
         foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color") })
         {
             var rb = new RadioButton { Content = name, Tag = style, GroupName = "live-style", Style = (Style)FindResource("Segment"), IsChecked = style == s.Style };
@@ -136,6 +171,20 @@ public partial class LivePage : UserControl
         Status.Text = status;
         StatusDot.SetResourceReference(Shape.FillProperty, frame is null ? "Fg2" : status.StartsWith("Playing") || status.StartsWith("Showing") ? "Good" : "Warn");
         PlayButton.Content = _engine!.EffectOn ? "Stop" : "Start";
+        // The effect hotkeys change the effect while the page is open: show it.
+        var playing = _engine.Settings.Effect;
+        if (_effectButtons.FirstOrDefault(b => b.IsChecked == true)?.Tag is LiveEffect shown && shown != playing
+            && _effectButtons.FirstOrDefault(b => (LiveEffect)b.Tag == playing) is { } button)
+        {
+            _loading = true;
+            button.IsChecked = true;
+            _loading = false;
+            UpdateControls();
+        }
+        if (WowBox.IsChecked == true)
+            WowStatus.Text = WowBindings.LastFile is null
+                ? "Start WoW to read your keybinds. Addon bars show in the Other color."
+                : "Keybinds read from WoW. Changes show a few seconds after the game saves them. Addon bars show in the Other color.";
         if (_engine.TimerEnd is { } end)
         {
             var left = end - DateTime.Now;
@@ -208,7 +257,7 @@ public partial class LivePage : UserControl
     private void SensorTest_Click(object sender, RoutedEventArgs e) => _engine?.TestSensorWarning();
     private LiveSettings Read() => _device.Settings.Live with
     {
-        Effect = EffectPanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as LiveEffect? ?? LiveEffect.Music,
+        Effect = _effectButtons.FirstOrDefault(r => r.IsChecked == true)?.Tag as LiveEffect? ?? LiveEffect.Music,
         Style = StylePanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as MusicStyle? ?? MusicStyle.Bars,
         Speed = (int)SpeedSlider.Value,
         Brightness = (int)BrightnessSlider.Value,
@@ -247,7 +296,49 @@ public partial class LivePage : UserControl
         SteamDownloadBar = SteamBox.IsChecked == true,
         SteamColor = Hex(SteamColorButton.Color),
         SteamDoneColor = Hex(SteamDoneColorButton.Color),
+        AwayIdleMinutes = (AwayIdleCombo.SelectedItem as Choice)?.Value ?? 10,
+        NightDim = NightBox.IsChecked == true,
+        NightStart = (NightFromCombo.SelectedItem as Choice)?.Value ?? 23,
+        NightEnd = (NightToCombo.SelectedItem as Choice)?.Value ?? 7,
+        NightLevel = (int)NightSlider.Value,
+        WowKeybinds = WowBox.IsChecked == true,
+        WowBarColors = _wowColors.Select(b => Hex(b.Color)).ToList(),
+        WowDim = (int)WowDimSlider.Value,
+        DiscordVoice = DiscordVoiceBox.IsChecked == true,
+        DiscordVoiceColor = Hex(DiscordVoiceColorButton.Color),
+        EffectHotkeys = HotkeyBox.IsChecked == true,
     };
+
+    /// <summary>A combo box item: a number shown as text.</summary>
+    public sealed record Choice(int Value, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private void Combo_Changed(object sender, SelectionChangedEventArgs e) => Setting_Changed(sender, e);
+
+    private void HotkeyEffects_Click(object sender, RoutedEventArgs e)
+    {
+        var chosen = _device.Settings.Live.HotkeyEffects ?? [];
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock { Text = "Effects to switch between", FontWeight = FontWeights.SemiBold, FontSize = 15 });
+        panel.Children.Add(DialogWindow.Hint("Ctrl+Alt+→ goes to the next one, Ctrl+Alt+← back; after the last one the effect turns off. None ticked means all of them.", new Thickness(0, 6, 0, 12), 360));
+        var boxes = new List<CheckBox>();
+        foreach (var (effect, name, _) in Effects)
+        {
+            var box = new CheckBox { Content = name, Tag = effect, IsChecked = chosen.Contains(effect), Margin = new Thickness(0, 0, 0, 6) };
+            boxes.Add(box);
+            panel.Children.Add(box);
+        }
+        var ok = new Button { Content = "Save", Style = (Style)FindResource("Primary"), MinWidth = 90, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), IsDefault = true };
+        panel.Children.Add(ok);
+        var window = DialogWindow.Create(Window.GetWindow(this), panel);
+        ok.Click += (_, _) => window.DialogResult = true;
+        if (window.ShowDialog() != true) return;
+        var picked = boxes.Where(b => b.IsChecked == true).Select(b => (LiveEffect)b.Tag).ToList();
+        SaveLive(Read() with { HotkeyEffects = picked });
+        UpdateControls();
+    }
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
@@ -258,6 +349,7 @@ public partial class LivePage : UserControl
         _device.Settings.Live = s;
         _device.Settings.Save();
         _engine.Settings = s;
+        EffectHotkeys.Update();
         UpdateControls();
     }
 
@@ -271,22 +363,29 @@ public partial class LivePage : UserControl
         bool typingSpeed = s.Effect == LiveEffect.TypingSpeed;
         string? hint = s.Effect switch
         {
-            LiveEffect.CpuLoad => "A meter of how busy your PC is: keys light up from the left as the load goes up, from the idle color to the busy color. 10% lights about a third of the keyboard.",
-            LiveEffect.Ambient => "The keyboard shows a blurred copy of your main screen: top rows the top of the screen, left keys its left side. Speed sets how quickly it follows. Nothing is saved. Games in exclusive fullscreen show black; use borderless or windowed fullscreen.",
-            LiveEffect.TypingGlow => "Each key lights up when you press it and fades. Speed sets how fast it fades.",
-            LiveEffect.TypingRipple => "A ring spreads across the keyboard from every key you press. Speed sets how fast the rings travel.",
-            LiveEffect.TypingSplash => "Each press splashes a spot of a new color that bleeds into the keys around it. Speed sets how fast it fades.",
-            LiveEffect.TypingSpeed => "The keyboard shifts from the slow color to the fast color with your typing speed, and F1–F12 fill up to 100 words per minute.",
-            LiveEffect.TypingHeat => "Keys warm up the more you use them and cool down slowly: a live heatmap from blue through red to white. Speed sets how fast they cool.",
+            LiveEffect.Music => "Follows whatever your PC plays. Nothing is recorded and the mic isn't used.",
+            LiveEffect.CpuLoad => "Keys fill from the left as your CPU gets busier.",
+            LiveEffect.Ambient => "A blurred copy of your screen. Games need borderless or windowed mode. Speed: how fast it follows.",
+            LiveEffect.WindowsAccent => "Your Windows accent color; changes with it.",
+            LiveEffect.TypingGlow => "Keys light up as you press them, then fade. Speed: how fast they fade.",
+            LiveEffect.TypingRipple => "A ring spreads from every key you press. Speed: how fast it travels.",
+            LiveEffect.TypingSplash => "Each press splashes a new color onto the keys around it.",
+            LiveEffect.TypingSpeed => "Shifts from slow to fast color with your typing speed; F1–F12 fill up to 100 WPM.",
+            LiveEffect.TypingHeat => "Keys heat up the more you use them and cool down slowly.",
             _ => null,
         };
-        if (LiveEngine.IsTyping(s.Effect)) hint += " Only which key went down is used: never what you type, and nothing is kept.";
+        if (LiveEngine.IsTyping(s.Effect)) hint += " Only which key was pressed is used, never what you type.";
         CpuHint.Text = hint ?? "";
         CpuHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
-        SpeedSlider.Visibility = music || cpu || typingSpeed ? Visibility.Collapsed : Visibility.Visible;
+        SpeedSlider.Visibility = music || cpu || typingSpeed || s.Effect == LiveEffect.WindowsAccent ? Visibility.Collapsed : Visibility.Visible;
+        HotkeyChooseButton.Visibility = s.EffectHotkeys ? Visibility.Visible : Visibility.Collapsed;
+        HotkeyHint.Text = !s.EffectHotkeys ? "Fn combos can't be used: the keyboard never tells Windows about Fn."
+            : !EffectHotkeys.Working ? "Another app already uses Ctrl+Alt+→ / ←, so they can't switch effects."
+            : s.HotkeyEffects is { Count: > 0 } picked ? $"Switches between {picked.Count} effect{(picked.Count == 1 ? "" : "s")}, then off."
+            : "Switches between all effects, then off.";
         bool twoColors = s.Effect is LiveEffect.Music or LiveEffect.Starlight or LiveEffect.Ripples or LiveEffect.CpuLoad
             or LiveEffect.TypingGlow or LiveEffect.TypingRipple or LiveEffect.TypingSpeed;
-        ColorRow.Visibility = s.Effect is LiveEffect.RainbowWave or LiveEffect.Ambient or LiveEffect.TypingSplash or LiveEffect.TypingHeat
+        ColorRow.Visibility = s.Effect is LiveEffect.RainbowWave or LiveEffect.Ambient or LiveEffect.TypingSplash or LiveEffect.TypingHeat or LiveEffect.WindowsAccent
             ? Visibility.Collapsed : Visibility.Visible;
         Color2.Visibility = Color2Label.Visibility = twoColors ? Visibility.Visible : Visibility.Collapsed;
         bool byVolume = music && s.Style is MusicStyle.Color or MusicStyle.BarsColor;
@@ -408,8 +507,9 @@ public partial class LivePage : UserControl
     private void Tab_Changed(object sender, RoutedEventArgs e)
     {
         if (EffectsPane is null || AlertsPane is null) return; // while the page is being built
-        bool alerts = AlertsTab.IsChecked == true;
-        EffectsPane.Visibility = alerts ? Visibility.Collapsed : Visibility.Visible;
-        AlertsPane.Visibility = alerts ? Visibility.Visible : Visibility.Collapsed;
+        if (GamingPane is null) return;
+        EffectsPane.Visibility = EffectsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        AlertsPane.Visibility = AlertsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        GamingPane.Visibility = GamingTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 }

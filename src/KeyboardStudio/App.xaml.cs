@@ -116,6 +116,7 @@ public partial class App : Application
         Services.Live.AttentionWatcher.Start();
         Services.Live.DiscordPings.Start();
         Services.Live.TypingWatcher.Start();
+        Services.Live.EffectHotkeys.Update();
         UpdateTrayText();
     }
 
@@ -154,6 +155,7 @@ public partial class App : Application
     public void ExitApp()
     {
         Settings.Save();
+        Services.KeyStats.Save();
         Services.Live.AttentionWatcher.Stop();
         foreach (var d in Devices)
         {

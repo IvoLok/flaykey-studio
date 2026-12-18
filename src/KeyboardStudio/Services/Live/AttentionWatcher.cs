@@ -25,6 +25,13 @@ public static class AttentionWatcher
     private static HwndSource? _window;
     private static int _shellMessage;
     private static bool _shellHook, _clipboard, _sessions;
+    private const int WM_POWERBROADCAST = 0x0218, PBT_POWERSETTINGCHANGE = 0x8013, WM_HOTKEY = 0x0312;
+    /// <summary>GUID_CONSOLE_DISPLAY_STATE: the screen went off (0), on (1) or dimmed (2).</summary>
+    private static readonly Guid DisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
+    private static IntPtr _displayNotify;
+
+    /// <summary>The hidden window, for hotkeys (zero before <see cref="Start"/>).</summary>
+    internal static IntPtr Handle => _window?.Handle ?? IntPtr.Zero;
 
     public static void Start()
     {
@@ -35,6 +42,8 @@ public static class AttentionWatcher
         _shellHook = _shellMessage != 0 && RegisterShellHookWindow(_window.Handle);
         _clipboard = AddClipboardFormatListener(_window.Handle);
         _sessions = WTSRegisterSessionNotification(_window.Handle, 0 /* NOTIFY_FOR_THIS_SESSION */);
+        var guid = DisplayState;
+        _displayNotify = RegisterPowerSettingNotification(_window.Handle, ref guid, 0 /* DEVICE_NOTIFY_WINDOW_HANDLE */);
         _window.AddHook(Hook);
     }
 
@@ -44,6 +53,8 @@ public static class AttentionWatcher
         if (_shellHook) DeregisterShellHookWindow(_window.Handle);
         if (_clipboard) RemoveClipboardFormatListener(_window.Handle);
         if (_sessions) WTSUnRegisterSessionNotification(_window.Handle);
+        if (_displayNotify != IntPtr.Zero) UnregisterPowerSettingNotification(_displayNotify);
+        EffectHotkeys.Unregister();
         _window.Dispose();
         _window = null;
     }
@@ -60,6 +71,21 @@ public static class AttentionWatcher
             bool locked = wParam.ToInt64() == WTS_SESSION_LOCK;
             foreach (var d in App.Devices)
                 if (d.Live is { } live) live.Locked = locked;
+        }
+        else if (msg == WM_POWERBROADCAST && wParam.ToInt64() == PBT_POWERSETTINGCHANGE && lParam != IntPtr.Zero)
+        {
+            // POWERBROADCAST_SETTING: the setting's GUID, the data length, then the data (a DWORD here).
+            var setting = Marshal.PtrToStructure<Guid>(lParam);
+            if (setting == DisplayState)
+            {
+                bool off = Marshal.ReadInt32(lParam, 20) == 0;
+                foreach (var d in App.Devices)
+                    if (d.Live is { } live) live.DisplayOff = off;
+            }
+        }
+        else if (msg == WM_HOTKEY)
+        {
+            EffectHotkeys.Pressed(wParam.ToInt32());
         }
         else if (msg == _shellMessage && (wParam.ToInt64() & 0xFFFF) == (HSHELL_FLASH & 0xFFFF))
         {
@@ -126,4 +152,10 @@ public static class AttentionWatcher
 
     [DllImport("wtsapi32.dll")]
     private static extern bool WTSUnRegisterSessionNotification(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr RegisterPowerSettingNotification(IntPtr recipient, ref Guid setting, int flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterPowerSettingNotification(IntPtr handle);
 }

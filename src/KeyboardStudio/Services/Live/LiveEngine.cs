@@ -26,6 +26,8 @@ public enum LiveEffect
     TypingSpeed,
     /// <summary>Keys warm up with use and cool down slowly: a live heatmap.</summary>
     TypingHeat,
+    /// <summary>The whole keyboard in the accent color chosen in Windows, following it when it changes.</summary>
+    WindowsAccent,
 }
 
 public enum MusicStyle
@@ -102,10 +104,40 @@ public sealed record LiveSettings
     public double VoltLimit { get; init; } = 1.50;
     /// <summary>°C; these CPUs throttle at 100 °C.</summary>
     public int TempLimit { get; init; } = 95;
-    /// <summary>While Windows is locked, the keyboard shows its own colors dimmed to <see cref="LockedLevel"/>.</summary>
+    /// <summary>
+    /// While you're away (Windows locked, the screen off, or no input for <see cref="AwayIdleMinutes"/>), the keyboard
+    /// dims to <see cref="LockedLevel"/>. The name is from when it only followed the lock.
+    /// </summary>
     public bool LockedGlow { get; init; }
-    /// <summary>5..60 (%).</summary>
+    /// <summary>0..60 (%); 0 turns the lights off.</summary>
     public int LockedLevel { get; init; } = 15;
+    /// <summary>Minutes without a key press or mouse move that count as away; 0 means only the lock and the screen count.</summary>
+    public int AwayIdleMinutes { get; init; } = 10;
+    /// <summary>Between <see cref="NightStart"/> and <see cref="NightEnd"/> (hours, may pass midnight) everything is dimmed to <see cref="NightLevel"/>.</summary>
+    public bool NightDim { get; init; }
+    public int NightStart { get; init; } = 23;
+    public int NightEnd { get; init; } = 7;
+    /// <summary>5..80 (%).</summary>
+    public int NightLevel { get; init; } = 30;
+    /// <summary>The number row glows while someone talks in Discord voice chat.</summary>
+    public bool DiscordVoice { get; init; }
+    public string DiscordVoiceColor { get; init; } = "#5865F2";
+    /// <summary>While World of Warcraft is in front, the keys bound to action bars light up in each bar's color.</summary>
+    public bool WowKeybinds { get; init; }
+    /// <summary>Colors of action bars 1..8 and of other spells (stance, pet, macros), see <see cref="WowBindings.Bars"/>.</summary>
+    public List<string> WowBarColors { get; init; } = DefaultWowColors();
+    /// <summary>Brightness of the unbound keys while WoW is in front, 0..60 (%).</summary>
+    public int WowDim { get; init; } = 10;
+    /// <summary>Ctrl+Alt+→ and Ctrl+Alt+← switch between <see cref="HotkeyEffects"/> (all effects when empty) and off.</summary>
+    public bool EffectHotkeys { get; init; }
+    public List<LiveEffect> HotkeyEffects { get; init; } = [];
+
+    public static List<string> DefaultWowColors() =>
+        ["#FF3B30", "#FF9E00", "#FFE600", "#33FF4D", "#00E5FF", "#2659FF", "#B48CFF", "#FF33B3", "#FFFFFF"];
+
+    /// <summary>The color of WoW action bar <paramref name="bar"/> (1..9).</summary>
+    internal string WowColor(int bar) =>
+        WowBarColors is { } list && bar >= 1 && bar <= list.Count ? list[bar - 1] : DefaultWowColors()[Math.Clamp(bar, 1, 9) - 1];
     /// <summary>While a timer runs, F1–F12 show the time left as a bar that drains from the right.</summary>
     public bool TimerBar { get; init; } = true;
     public string TimerColor { get; init; } = "#FFB000";
@@ -119,7 +151,8 @@ public sealed record LiveSettings
     /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
-                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert || StatsPad || CpuSensorAlert;
+                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert || StatsPad || CpuSensorAlert
+                            || NightDim || DiscordVoice || WowKeybinds;
 
     public static Dictionary<string, string> DefaultAttentionColors() => new(StringComparer.OrdinalIgnoreCase)
     {
@@ -251,6 +284,23 @@ public sealed partial class LiveEngine : IDisposable
     }
 
     private volatile bool _locked;
+
+    /// <summary>Whether the screen is off (set from Windows' display notifications on the UI thread).</summary>
+    public bool DisplayOff
+    {
+        get => _displayOff;
+        set => _displayOff = value;
+    }
+
+    private volatile bool _displayOff;
+
+    /// <summary>
+    /// Whether you count as away: Windows locked or the screen off (and no input for a few seconds, so a key press on
+    /// the lock screen brings the lights back where Windows reports it), or no input for the chosen minutes.
+    /// </summary>
+    internal static bool IsAway(LiveSettings cfg, bool locked, bool displayOff, double idleSeconds) =>
+        cfg.LockedGlow && ((locked || displayOff) && idleSeconds >= 3 || cfg.AwayIdleMinutes > 0 && idleSeconds >= cfg.AwayIdleMinutes * 60);
+
     private volatile string? _attentionHex;
     private long _copiedTicks; // DateTime ticks of the last copy, 0 = none (set on the UI thread, read by the loop)
     /// <summary>How long the copy flash lasts, in seconds: two blinks, then a fade back.</summary>
@@ -361,12 +411,38 @@ public sealed partial class LiveEngine : IDisposable
                     lastSound = DateTime.MinValue;
                 }
 
-                // While Windows is locked with the glow on, the effect rests (the glow replaces everything).
-                bool effect = _effectOn && cfg.Effect != LiveEffect.Off && !waitingForMusic && !(cfg.LockedGlow && _locked);
+                // While you're away the effect rests (the dimmed keyboard replaces everything).
+                bool away = IsAway(cfg, _locked, _displayOff, cfg.LockedGlow ? SystemSignals.IdleSeconds() : 0);
+                if (away != _wasAway)
+                {
+                    LiveLog.Write(away ? "away: dimming" : "back: lights up");
+                    _wasAway = away;
+                }
+                bool effect = _effectOn && cfg.Effect != LiveEffect.Off && !waitingForMusic && !away;
                 if (effect) RenderEffect(cfg, t, colors, spectrum);
 
                 // ---- alerts on top
                 bool alert = false;
+                bool wow = false;
+                if (cfg.WowKeybinds && !away && WowInFront() is { } binds)
+                {
+                    wow = true;
+                    // Holding Win shows the Windows shortcuts instead (the game has no Win bindings).
+                    if (!SystemSignals.WinHeld())
+                    {
+                        EnsureBase(colors);
+                        DrawWowKeys(cfg, colors, binds, SystemSignals.HeldWowMods());
+                        alert = true;
+                    }
+                }
+                if (cfg.DiscordVoice && DiscordPings.VoiceLevel is var voice and > 0)
+                {
+                    // Someone talks: the number row glows with their voice (volume changes draw over it).
+                    EnsureBase(colors);
+                    var voiceColor = ColorOr(cfg.DiscordVoiceColor, AttentionBlue);
+                    foreach (var k in NumberRow()) colors[k.Led] = Rgb.Lerp(colors[k.Led] * 0.3, voiceColor, 0.25 + 0.75 * voice);
+                    alert = true;
+                }
                 if (_timerEnd is { } end && DateTime.Now >= end)
                 {
                     _timerEnd = null;
@@ -526,7 +602,8 @@ public sealed partial class LiveEngine : IDisposable
                         colors[k.Led] = Amber;
                     alert = true;
                 }
-                if (cfg.ShortcutHelper)
+                // In WoW, Ctrl, Shift and Alt show the game's bindings instead.
+                if (cfg.ShortcutHelper && !(wow && !SystemSignals.WinHeld()))
                 {
                     var group = SystemSignals.HeldModifiers();
                     // Going from one held group to another (Ctrl, then Ctrl+Shift) keeps showing: no new wait.
@@ -610,14 +687,31 @@ public sealed partial class LiveEngine : IDisposable
                     }
                     else _attentionUntil = null;
                 }
-                if (cfg.LockedGlow && _locked)
+                string? dimmed = null;
+                if (away)
                 {
-                    // Windows is locked: only the keyboard's own colors, dimmed.
+                    // Away: only the keyboard's own colors, dimmed (or all dark at 0%).
                     colors.Clear();
-                    EnsureBase(colors);
-                    double glow = Math.Clamp(cfg.LockedLevel, 5, 60) / 100.0;
-                    foreach (var k in _keys) colors[k.Led] = colors[k.Led] * glow;
+                    double glow = Math.Clamp(cfg.LockedLevel, 0, 60) / 100.0;
+                    if (glow > 0) EnsureBase(colors);
+                    foreach (var k in _keys) colors[k.Led] = glow > 0 ? colors[k.Led] * glow : new Rgb(0, 0, 0);
                     alert = true;
+                    dimmed = glow > 0 ? "Dimmed while you're away" : "Lights off while you're away";
+                }
+                else if (cfg.NightDim && SystemSignals.InHours(DateTime.Now, cfg.NightStart, cfg.NightEnd))
+                {
+                    double night = Math.Clamp(cfg.NightLevel, 5, 80) / 100.0;
+                    // Without an effect or alert the keyboard's own colors are dimmed, once they're known: otherwise
+                    // nothing is sent for a moment so they can be read (right after a profile switch).
+                    if (!effect && !alert && BaseKnown)
+                    {
+                        EnsureBase(colors);
+                        alert = true;
+                        dimmed = "Dimmed for the night";
+                    }
+                    if (effect || alert)
+                        foreach (var k in _keys)
+                            if (colors.TryGetValue(k.Led, out var c)) colors[k.Led] = c * night;
                 }
 
                 // Just after an alert or effect: the keyboard's own colors, see Handover. Without a reading or saved
@@ -648,7 +742,7 @@ public sealed partial class LiveEngine : IDisposable
                         bool sent = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor), out timing, out var error);
                         sendMs = clock.ElapsedMilliseconds - s0;
                         _lastStreamed = DateTime.Now;
-                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : alert ? "Showing an alert" : "Back to your own colors"
+                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : dimmed ?? (wow ? "Showing your WoW keybinds" : alert ? "Showing an alert" : "Back to your own colors")
                             : "The keyboard didn't take the last frame; retrying.";
                         if (effect || alert) handoverUntil = DateTime.Now + Handover;
                         if (error is not null) LiveLog.Write($"send failed: {error}");
@@ -714,6 +808,7 @@ public sealed partial class LiveEngine : IDisposable
         LiveEffect.TypingSplash => "color splash",
         LiveEffect.TypingSpeed => "typing speed",
         LiveEffect.TypingHeat => "typing heat",
+        LiveEffect.WindowsAccent => "Windows accent color",
         _ => "nothing",
     };
 
@@ -756,6 +851,9 @@ public sealed partial class LiveEngine : IDisposable
 
     /// <summary>A reading holds until the lighting settings change or anything is written to the keyboard (a profile switch).</summary>
     private bool OwnColorsValid => _ownColors is not null && _ownColorsWrites == _device.Service.Writes && _ownColorsFor == Lighting();
+
+    /// <summary>Whether the keyboard's own colors are known (read back, or saved per-key colors), not just guessed.</summary>
+    private bool BaseKnown => OwnColorsValid || _device.Settings.ActiveLighting == LightingKind.PerKey;
 
     /// <summary>
     /// Reads the keyboard's own colors while nothing is being shown: never right before an alert, because frames sent
@@ -931,6 +1029,7 @@ public sealed partial class LiveEngine : IDisposable
                 LiveEffect.Breathing => c1 * (0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed)),
                 LiveEffect.Ripples => Ripple(c1, c2, x, y, t, speed),
                 LiveEffect.CpuLoad => CpuMeterKey(c1, c2, _cpu.Load, x),
+                LiveEffect.WindowsAccent => Accent(),
                 LiveEffect.Music when spectrum is not null => cfg.Style switch
                 {
                     MusicStyle.Pulse => Pulse(c1, c2, spectrum, x),

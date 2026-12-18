@@ -30,6 +30,10 @@ internal static class AppTests
         ("live: number-pad meters and GPU use", StatsPadMeters),
         ("live: typing effects and screen colors", TypingEffects),
         ("hwinfo: setup, sensor choice and warnings", HwInfoSensors),
+        ("wow: keybinds from the bindings file", WowKeybinds),
+        ("live: away and night dimming", AwayAndNight),
+        ("live: effect hotkeys", EffectHotkeyCycle),
+        ("live: discord voice meter, typing stats", DiscordVoiceAndStats),
         ("alerts: the copy flash blinks twice on a dimmed keyboard, then fades back", CopyFlash),
         ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
@@ -411,6 +415,95 @@ internal static class AppTests
         Check.True(!w.Feed(null, 1.50, t0.AddSeconds(70)), "no reading, no warning");
         // Temperature column: 3 keys.
         Check.True(Math.Max(LiveEngine.PadMeterKey(new Rgb(0, 1, 0), new Rgb(1, 0, 0), 2 / 3.0, 1, 3).G, 0) > 0.3, "two of three keys at two thirds");
+    }
+
+    private static void WowKeybinds()
+    {
+        // The file lists only changes from the defaults; 1..= are the main bar unless changed. A made-up account's file.
+        const string file = "bind Q MULTIACTIONBAR1BUTTON1\nbind 5 NONE\nbind SHIFT-1 MULTIACTIONBAR2BUTTON1\nbind CTRL-- MULTIACTIONBAR7BUTTON2\n" +
+                            "bind ALT-CTRL-F SPELL Fireball\nbind NUMPAD0 MULTIACTIONBAR7BUTTON1\nbind V INTERACTTARGET\nbind MOUSEWHEELUP ACTIONBUTTON5\n" +
+                            "bind BUTTON4 NONE\nbind CTRL-SHIFT-PAD1 NONE\nbind = NONE\nmodifiedclick CTRL MOUSEOVERCAST\n";
+        var b = WowBindings.Parse(file);
+        var plain = b[WowMods.None];
+        Check.Eq(1, plain[0x1E], "1 keeps the main bar");
+        Check.True(!plain.ContainsKey(0x22), "5 unbound");
+        Check.True(!plain.ContainsKey(0x2E), "= unbound");
+        Check.Eq(1, plain[0x2D], "- keeps the main bar without Ctrl");
+        Check.Eq(2, plain[0x14], "Q on bar 2 (MULTIACTIONBAR1)");
+        Check.Eq(8, plain[0x62], "Num 0 on bar 8 (MULTIACTIONBAR7)");
+        Check.True(!plain.ContainsKey(0x19), "V is no spell");
+        Check.Eq(3, b[WowMods.Shift][0x1E], "Shift+1 on bar 3");
+        Check.Eq(8, b[WowMods.Ctrl][0x2D], "Ctrl+- (the key is a minus)");
+        Check.Eq(9, b[WowMods.Ctrl | WowMods.Alt][0x09], "a spell bound straight to Alt+Ctrl+F is 'other'");
+        Check.Eq(12, WowBindings.Parse("")[WowMods.None].Count, "no file: just the main bar");
+        Check.Eq(0x3A + 11, WowBindings.CodeOf("F12"), "F12");
+        Check.Eq(0x59, WowBindings.CodeOf("NUMPAD1"), "Num 1");
+        Check.Eq(0, WowBindings.CodeOf("BUTTON3"), "mouse buttons have no key");
+        Check.True(WowBindings.IsGameExe(Path.Combine(Path.GetTempPath(), "Wow.exe")) == Directory.Exists(Path.Combine(Path.GetTempPath(), "WTF")), "a game needs its WTF folder");
+        Check.True(LiveEngine.WowModifierKeys(WowMods.Shift | WowMods.Alt).SetEquals([Shortcuts.LeftShift, Shortcuts.RightShift, Shortcuts.LeftAlt, Shortcuts.RightAlt]), "held modifier keys");
+        var s = new LiveSettings();
+        Check.Eq("#FF3B30", s.WowColor(1), "bar 1 color");
+        Check.Eq("#FFFFFF", s.WowColor(9), "other spells color");
+        Check.Eq("#FFFFFF", (s with { WowBarColors = ["#000000"] }).WowColor(9), "a short saved list falls back");
+    }
+
+    private static void AwayAndNight()
+    {
+        var on = new LiveSettings { LockedGlow = true, AwayIdleMinutes = 10 };
+        Check.True(!LiveEngine.IsAway(on with { LockedGlow = false }, true, true, 9999), "off: never away");
+        Check.True(LiveEngine.IsAway(on, locked: true, displayOff: false, idleSeconds: 5), "locked");
+        Check.True(!LiveEngine.IsAway(on, locked: true, displayOff: false, idleSeconds: 1), "locked but a key was just pressed");
+        Check.True(LiveEngine.IsAway(on, locked: false, displayOff: true, idleSeconds: 30), "screen off");
+        Check.True(!LiveEngine.IsAway(on, false, false, 599), "9:59 idle");
+        Check.True(LiveEngine.IsAway(on, false, false, 600), "10 minutes idle");
+        Check.True(!LiveEngine.IsAway(on with { AwayIdleMinutes = 0 }, false, false, 99999), "idle time off");
+        var d = new DateTime(2026, 12, 19, 0, 0, 0);
+        Check.True(SystemSignals.InHours(d.AddHours(23), 23, 7) && SystemSignals.InHours(d.AddHours(3), 23, 7), "23:00 and 03:00 in 23–7");
+        Check.True(!SystemSignals.InHours(d.AddHours(7), 23, 7) && !SystemSignals.InHours(d.AddHours(12), 23, 7), "07:00 and noon not");
+        Check.True(SystemSignals.InHours(d.AddHours(13), 13, 15) && !SystemSignals.InHours(d.AddHours(15), 13, 15), "a span in the day");
+        Check.True(!SystemSignals.InHours(d.AddHours(5), 5, 5), "same start and end: never");
+    }
+
+    private static void EffectHotkeyCycle()
+    {
+        LiveEffect[] two = [LiveEffect.Breathing, LiveEffect.TypingHeat];
+        Check.Eq((LiveEffect.TypingHeat, true), EffectHotkeys.Step(two, LiveEffect.Breathing, true, 1), "next");
+        Check.Eq((LiveEffect.TypingHeat, false), EffectHotkeys.Step(two, LiveEffect.TypingHeat, true, 1), "after the last: off");
+        Check.Eq((LiveEffect.Breathing, true), EffectHotkeys.Step(two, LiveEffect.TypingHeat, false, 1), "from off: the first");
+        Check.Eq((LiveEffect.TypingHeat, true), EffectHotkeys.Step(two, LiveEffect.Breathing, false, -1), "back from off: the last");
+        Check.Eq((LiveEffect.Breathing, false), EffectHotkeys.Step(two, LiveEffect.Breathing, true, -1), "back from the first: off");
+        Check.Eq((LiveEffect.Breathing, true), EffectHotkeys.Step(two, LiveEffect.Music, true, 1), "playing one not in the list: the first");
+        Check.Eq((EffectHotkeys.All[1], true), EffectHotkeys.Step([], EffectHotkeys.All[0], true, 1), "none picked: all effects");
+        Check.Eq(LivePageEffects(), EffectHotkeys.All.Length, "every effect on the page can be switched to");
+    }
+
+    private static int LivePageEffects() => KeyboardStudio.Pages.LivePage.Effects.Count(e => EffectHotkeys.All.Contains(e.Effect));
+
+    private static void DiscordVoiceAndStats()
+    {
+        var v = new VoiceMeter();
+        Check.Eq(0.0, v.Feed(0.004f), "hiss stays dark");
+        double talking = v.Feed(0.1f);
+        Check.True(talking > 0.4, "talking lights up at once");
+        double after = talking;
+        for (int i = 0; i < 4; i++) after = v.Feed(0);
+        Check.True(after > 0.2 && after < talking, "a gap between words: still glowing");
+        for (int i = 0; i < 40; i++) after = v.Feed(0);
+        Check.Eq(0.0, after, "dark a second after they stop");
+
+        KeyStats.ResetForTests();
+        var today = new DateTime(2026, 12, 19, 15, 0, 0);
+        KeyStats.Add(0x04, today);
+        KeyStats.Add(0x04, today);
+        KeyStats.Add(0x05, today.AddDays(-3));
+        KeyStats.Add(0x06, today.AddDays(-40));
+        Check.Eq(2, KeyStats.Totals(1, today)[0x04], "today");
+        Check.True(!KeyStats.Totals(1, today).ContainsKey(0x05), "3 days ago isn't today");
+        Check.Eq(2, KeyStats.Totals(7, today).Count, "last 7 days");
+        Check.Eq(3, KeyStats.Totals(null, today).Count, "all time");
+        Check.Eq(4, KeyStats.PerDay(null, today).Sum(d => d.Presses), "per day adds up");
+        Check.Eq("2026-11-09", KeyStats.PerDay(null, today)[0].Day, "oldest day first");
+        KeyStats.ResetForTests();
     }
 
     private static void FRowBar()
