@@ -119,7 +119,7 @@ public sealed record LiveSettings
     public int NightEnd { get; init; } = 7;
     /// <summary>5..80 (%).</summary>
     public int NightLevel { get; init; } = 30;
-    /// <summary>The number row glows while someone talks in Discord voice chat.</summary>
+    /// <summary>The number pad shows a moving level meter while someone talks in Discord voice chat.</summary>
     public bool DiscordVoice { get; init; }
     public string DiscordVoiceColor { get; init; } = "#5865F2";
     /// <summary>While World of Warcraft is in front, the keys bound to action bars light up in each bar's color.</summary>
@@ -435,12 +435,11 @@ public sealed partial class LiveEngine : IDisposable
                         alert = true;
                     }
                 }
-                if (cfg.DiscordVoice && DiscordPings.VoiceLevel is var voice and > 0)
+                if (cfg.DiscordVoice && VoiceHistory(DiscordPings.VoiceLevel))
                 {
-                    // Someone talks: the number row glows with their voice (volume changes draw over it).
+                    // Someone talks: the number pad becomes a scrolling level meter (alerts after this draw over it).
                     EnsureBase(colors);
-                    var voiceColor = ColorOr(cfg.DiscordVoiceColor, AttentionBlue);
-                    foreach (var k in NumberRow()) colors[k.Led] = Rgb.Lerp(colors[k.Led] * 0.3, voiceColor, 0.25 + 0.75 * voice);
+                    DrawVoicePad(colors, ColorOr(cfg.DiscordVoiceColor, AttentionBlue));
                     alert = true;
                 }
                 if (_timerEnd is { } end && DateTime.Now >= end)

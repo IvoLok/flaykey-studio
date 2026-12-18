@@ -421,7 +421,7 @@
                                         <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Speaker2}" Foreground="{DynamicResource Fg1}"/>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowTitle}" Text="Someone's talking"/>
-                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="1–0 glow with the voice while someone talks in voice chat"/>
+                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="The number pad turns into a moving sound meter while someone talks in voice chat"/>
                                         </StackPanel>
                                     </DockPanel>
                                     <StackPanel Style="{StaticResource RowOptions}" Orientation="Horizontal" Visibility="{Binding IsChecked, ElementName=DiscordVoiceBox, Converter={StaticResource BoolToVis}}">

@@ -490,6 +490,11 @@ internal static class AppTests
         Check.True(after > 0.2 && after < talking, "a gap between words: still glowing");
         for (int i = 0; i < 40; i++) after = v.Feed(0);
         Check.Eq(0.0, after, "dark a second after they stop");
+        Check.Eq(0.0, LiveEngine.VoiceKeyFill(0, 0), "silence: pad dark");
+        Check.Eq(1.0, LiveEngine.VoiceKeyFill(0.3, 0), "quiet talk fills the bottom row");
+        Check.Eq(0.0, LiveEngine.VoiceKeyFill(0.3, 1), "but not the top row");
+        Check.Eq(1.0, LiveEngine.VoiceKeyFill(1, 1), "loud fills the top row");
+        Check.True(LiveEngine.VoiceKeyFill(0.5, 0.5) is > 0 and < 1, "the edge row is partly lit");
 
         KeyStats.ResetForTests();
         var today = new DateTime(2026, 12, 19, 15, 0, 0);

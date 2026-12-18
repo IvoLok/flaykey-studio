@@ -196,6 +196,55 @@ public sealed partial class LiveEngine
         return _accent;
     }
 
+    // ------------------------------------------------------------------ Discord voice on the number pad
+
+    /// <summary>Voice levels of the last frames, newest last: the pad's columns show it at different ages, so it scrolls.</summary>
+    private readonly Queue<double> _voice = new();
+
+    /// <summary>Frames between neighboring columns (40 ms each), so a word travels across the pad in about a third of a second.</summary>
+    private const int VoiceColumnLag = 3;
+
+    private const int VoiceColumns = 4;
+
+    /// <summary>Adds this frame's level; true while any of the shown levels is above zero (someone talks, or just stopped).</summary>
+    private bool VoiceHistory(double level)
+    {
+        _voice.Enqueue(level);
+        while (_voice.Count > VoiceColumnLag * (VoiceColumns - 1) + 1) _voice.Dequeue();
+        return _voice.Any(v => v > 0);
+    }
+
+    /// <summary>
+    /// The number pad as a level meter: each column fills from the bottom with the voice level, the right column now and
+    /// each column to its left a little older; unlit pad keys go dark.
+    /// </summary>
+    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb color)
+    {
+        var pad = _pad ??= _keys.Where(k => k.Code is >= 0x53 and <= 0x63).ToList();
+        if (pad.Count == 0) return;
+        double minX = pad.Min(k => k.X), maxX = pad.Max(k => k.X + k.W);
+        double minY = pad.Min(k => k.Y), maxY = pad.Max(k => k.Y + k.H);
+        var history = _voice.ToArray();
+        foreach (var k in pad)
+        {
+            // Column from the key's center (the wide 0 counts as its left column), height 0 at the bottom row.
+            int column = Math.Clamp((int)((k.X + k.W / 4.0 - minX) / (maxX - minX) * VoiceColumns), 0, VoiceColumns - 1);
+            double height = 1 - (k.Y + k.H / 2.0 - minY) / (maxY - minY);
+            int age = (VoiceColumns - 1 - column) * VoiceColumnLag;
+            double level = history.Length > age ? history[history.Length - 1 - age] : 0;
+            colors[k.Led] = Rgb.Lerp(color * 0.06, color, VoiceKeyFill(level, height));
+        }
+    }
+
+    private List<Sonix.Keyboard.Layout.LayoutKey>? _pad;
+
+    /// <summary>
+    /// How lit a pad key at <paramref name="height"/> (0 bottom row .. 1 top row) is at a voice <paramref name="level"/>:
+    /// the bottom row lights first, the top row only for the loudest; the edge row is partly lit.
+    /// </summary>
+    internal static double VoiceKeyFill(double level, double height) =>
+        level <= 0 ? 0 : Math.Clamp(5 * Math.Clamp(level, 0, 1) - 4 * height, 0, 1);
+
     // ------------------------------------------------------------------ World of Warcraft keybinds
 
     private bool _wasAway;
