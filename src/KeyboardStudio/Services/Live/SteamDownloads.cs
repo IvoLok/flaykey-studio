@@ -1,4 +1,6 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace KeyboardStudio.Services.Live;
 
@@ -9,7 +11,7 @@ public sealed record SteamDownload(string AppId, string Name, double Progress);
 internal readonly record struct SteamAppState(string AppId, string Name, long Flags, long ToDownload, long Downloaded, long ToStage, long Staged)
 {
     // Steam's EAppState flags.
-    private const long UpdateRequired = 2, FullyInstalled = 4, UpdateRunning = 256, UpdatePaused = 512, Uninstalling = 2048,
+    private const long UpdateRequired = 2, FullyInstalled = 4, UpdateRunning = 256, UpdatePaused = 512, UpdateStarted = 1024, Uninstalling = 2048,
                        Downloading = 1048576, Staging = 2097152, Committing = 4194304;
 
     /// <summary>Downloaded and unpacked so far, 0..1 (download and staging count by their size).</summary>
@@ -25,7 +27,7 @@ internal readonly record struct SteamAppState(string AppId, string Name, long Fl
     public bool Paused => (Flags & UpdatePaused) != 0;
 
     /// <summary>Steam says it's working on this game's update right now.</summary>
-    public bool Running => !Paused && (Flags & Uninstalling) == 0 && (Flags & (UpdateRunning | Downloading | Staging | Committing)) != 0;
+    public bool Running => !Paused && (Flags & Uninstalling) == 0 && (Flags & (UpdateRunning | UpdateStarted | Downloading | Staging | Committing)) != 0;
 
     /// <summary>Nothing left to do: installed and up to date (a cancelled or stopped update still needs one).</summary>
     public bool Done => !Running && !Paused && (Flags & FullyInstalled) != 0 && (Flags & UpdateRequired) == 0;
@@ -41,8 +43,10 @@ internal readonly record struct SteamAppState(string AppId, string Name, long Fl
 }
 
 /// <summary>
-/// Watches Steam's appmanifest files for a download in progress. Steam rewrites a game's manifest as its update
-/// moves along, so only changed files are read again. Called from the live-lighting thread; <see cref="Poll"/> does
+/// Watches Steam's appmanifest files for a download in progress. Steam writes a game's manifest when an update starts
+/// and ends but not in between, so the progress comes from the update's files in steamapps\downloading\<appid>: Steam
+/// creates them at full size as sparse files and fills them as data arrives, so the disk space they really use grows
+/// with the download. Steam's content_log.txt says how much was really allocated at the start. Called from the live-lighting thread; <see cref="Poll"/> does
 /// the work at most every two seconds.
 /// </summary>
 public sealed class SteamDownloads
@@ -53,6 +57,10 @@ public sealed class SteamDownloads
 
     private readonly Dictionary<string, (DateTime Written, SteamAppState State)> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _movedAt = new();
+    private readonly Dictionary<string, (long Allocated, double Fill)> _disk = new();
+    private readonly Dictionary<string, (long TotalMb, long SparseMb)> _prealloc = new();
+    private readonly Dictionary<string, (string Name, DateTime Since)> _ending = new();
+    private static readonly TimeSpan EndingWatch = TimeSpan.FromMinutes(15);
     private List<string> _folders = [];
     private DateTime _foldersNext = DateTime.MinValue, _next = DateTime.MinValue;
 
@@ -88,6 +96,24 @@ public sealed class SteamDownloads
                     _files[path] = (written, state);
                 }
             }
+            // While an update runs, follow its files on disk.
+            foreach (var (path, (_, state)) in _files)
+            {
+                if (!state.Running) { _disk.Remove(state.AppId); continue; }
+                var dir = Path.Combine(Path.GetDirectoryName(path)!, "downloading", state.AppId);
+                if (!Directory.Exists(dir)) continue;
+                long allocated = 0, logical = 0;
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    allocated += AllocatedSize(file);
+                    try { logical += new FileInfo(file).Length; } catch (IOException) { }
+                }
+                if (!_prealloc.ContainsKey(state.AppId) && Preallocated(path, state.AppId) is { } pre) _prealloc[state.AppId] = pre;
+                var p = _prealloc.TryGetValue(state.AppId, out var pp) ? pp : ((long, long)?)null;
+                double fill = DiskFill(allocated, logical, p?.Item1, p?.Item2);
+                if (!_disk.TryGetValue(state.AppId, out var last) || last.Allocated != allocated) _movedAt[state.AppId] = DateTime.Now;
+                _disk[state.AppId] = (allocated, fill);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -96,24 +122,91 @@ public sealed class SteamDownloads
         return Update(_files.Values.Select(f => f.State).ToList());
     }
 
+    /// <summary>
+    /// How full a download folder is: the space used beyond what was allocated at the start, out of the sparse part.
+    /// Without Steam's numbers, used space out of the files' full size.
+    /// </summary>
+    internal static double DiskFill(long allocated, long logical, long? preallocMb, long? sparseMb)
+    {
+        if (preallocMb is > 0 && sparseMb is > 0)
+        {
+            double start = (preallocMb.Value - sparseMb.Value) * 1048576.0;
+            return Math.Clamp((allocated - start) / (sparseMb.Value * 1048576.0), 0, 1);
+        }
+        return logical <= 0 ? 0 : Math.Clamp((double)allocated / logical, 0, 1);
+    }
+
+    private static readonly Regex PreallocLine = new(@"AppID (\d+) preallocated \d+ files \((\d+) MB, (\d+) MB as sparse files\)");
+
+    /// <summary>The last "preallocated" line for <paramref name="appId"/> in a piece of content_log.txt.</summary>
+    internal static (long TotalMb, long SparseMb)? ParsePreallocated(string log, string appId)
+    {
+        (long, long)? found = null;
+        foreach (Match m in PreallocLine.Matches(log))
+            if (m.Groups[1].Value == appId) found = (long.Parse(m.Groups[2].Value), long.Parse(m.Groups[3].Value));
+        return found;
+    }
+
+    /// <summary>Reads the end of Steam's content_log.txt (next to steamapps of the main Steam folder).</summary>
+    private (long, long)? Preallocated(string manifestPath, string appId)
+    {
+        foreach (var folder in _folders)
+        {
+            var log = Path.Combine(Path.GetDirectoryName(folder)!, "logs", "content_log.txt");
+            if (!File.Exists(log)) continue;
+            try
+            {
+                using var s = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                s.Seek(Math.Max(0, s.Length - 512 * 1024), SeekOrigin.Begin);
+                using var r = new StreamReader(s);
+                if (ParsePreallocated(r.ReadToEnd(), appId) is { } p) return p;
+            }
+            catch (IOException) { }
+        }
+        return null;
+    }
+
+    private static long AllocatedSize(string file)
+    {
+        uint low = GetCompressedFileSizeW(file, out uint high);
+        if (low == 0xFFFFFFFF && Marshal.GetLastWin32Error() != 0) return 0;
+        return ((long)high << 32) | low;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetCompressedFileSizeW(string path, out uint high);
+
     /// <summary>Picks the download to show from the manifests' states and reports one that finished. Pure apart from its own state (tests use it).</summary>
     internal string? Update(IReadOnlyList<SteamAppState> states)
     {
         bool Moving(SteamAppState s) => _movedAt.TryGetValue(s.AppId, out var at) && DateTime.Now - at < MovingHold;
-        var active = states.Where(s => !s.Paused && s.ToDownload + s.ToStage > 0 && s.Progress < 1 && (s.Running || Moving(s)))
+        double Fill(SteamAppState s) => Math.Max(s.Progress, _disk.TryGetValue(s.AppId, out var d) ? d.Fill : 0);
+        // A download followed on disk counts only while its files grow (Steam doesn't write the manifest when paused).
+        bool Going(SteamAppState s) => _disk.ContainsKey(s.AppId) ? Moving(s) : s.Running || Moving(s);
+        var active = states.Where(s => !s.Paused && s.ToDownload + s.ToStage > 0 && Fill(s) < 1 && Going(s))
             .OrderByDescending(s => s.Running).ThenByDescending(s => _movedAt.GetValueOrDefault(s.AppId))
             .FirstOrDefault();
 
+        // A download that stopped showing is watched for a while: Steam may mark it installed only after unpacking.
+        if (Current is { } shown && active.AppId != shown.AppId) _ending[shown.AppId] = (shown.Name, DateTime.Now);
         string? finished = null;
-        if (Current is { } shown && (active.AppId != shown.AppId))
+        foreach (var (id, (name, since)) in _ending.ToList())
         {
-            var now = states.FirstOrDefault(s => s.AppId == shown.AppId);
-            if (now.AppId is not null && now.Done) finished = shown.Name; // not when it was paused or removed
+            var now = states.FirstOrDefault(s => s.AppId == id);
+            if (now.AppId is not null && now.Done)
+            {
+                finished = name; // not when it was paused or removed
+                _ending.Remove(id);
+            }
+            else if (now.AppId is null || now.Paused || id == active.AppId || DateTime.Now - since > EndingWatch) _ending.Remove(id);
         }
-        Current = active.AppId is null ? null : new SteamDownload(active.AppId, active.Name, active.Progress);
+        Current = active.AppId is null ? null : new SteamDownload(active.AppId, active.Name, Fill(active));
         return finished;
     }
 
     /// <summary>For tests: mark a game's byte count as just moved.</summary>
     internal void NoteMoved(string appId) => _movedAt[appId] = DateTime.Now;
+
+    /// <summary>For tests: what the download folder of a game shows.</summary>
+    internal void NoteDisk(string appId, double fill) { _disk[appId] = (1, fill); _movedAt[appId] = DateTime.Now; }
 }

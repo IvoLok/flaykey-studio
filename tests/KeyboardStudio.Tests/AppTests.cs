@@ -35,6 +35,7 @@ internal static class AppTests
         ("profiles: Steam and Epic manifests are read", GameManifests),
         ("profiles: a game's programs skip installers and crash tools", GameExes),
         ("alerts: Steam downloads, pauses and finishes", SteamDownloadStates),
+        ("alerts: Steam progress from the download folder", SteamDiskProgress),
         ("alerts: F-row bars fill from the left", FRowBar),
         ("tester: counts, held keys and chatter", TesterChatter),
         ("tester: number pad and Enter keys are told apart", TesterCodes),
@@ -296,6 +297,37 @@ internal static class AppTests
         Check.Eq(1, FeedPings(new PingDetector(), (0, 300, 0.22f), (300, 400, 0.015f), (400, 1000, 0)), "the fading tail stays part of the ping");
         Check.True(DiscordPings.IsAudioHelperCommandLine("\"C:\\Discord.exe\" --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US"), "audio helper");
         Check.True(!DiscordPings.IsAudioHelperCommandLine("\"C:\\Discord.exe\" --type=renderer"), "the window's process (voice) isn't");
+    }
+
+    private static void SteamDiskProgress()
+    {
+        // From the user's PEAK download: content_log line, then the folder's real disk use.
+        const string log = "[2026-12-18 21:08:18] AppID 3527290 preallocated 65 files (15683 MB, 13856 MB as sparse files) \n" +
+                           "[2026-12-18 21:08:18] AppID 3527290 App update changed : Running Update,\n";
+        var pre = SteamDownloads.ParsePreallocated(log, "3527290");
+        Check.Eq((15683L, 13856L), pre!.Value, "preallocated line");
+        Check.True(SteamDownloads.ParsePreallocated(log, "578080") is null, "other games aren't matched");
+        Check.Eq(0.0, SteamDownloads.DiskFill((15683L - 13856L) * 1048576, 15694L * 1048576, 15683, 13856), "starts at 0");
+        double mid = SteamDownloads.DiskFill(7107L * 1048576, 15694L * 1048576, 15683, 13856);
+        Check.True(mid is > 0.38 and < 0.39, $"7.1 GB used is about 38% ({mid:0.000})");
+        Check.Eq(0.5, SteamDownloads.DiskFill(50, 100, null, null), "without the log line: used / full size");
+
+        // Flags 1030 (update started) with a manifest that still says 0 bytes: the disk decides.
+        var acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"3527290\"\n\t\"name\"\t\t\"PEAK\"\n\t\"StateFlags\"\t\t\"1030\"\n" +
+                  "\t\"BytesToDownload\"\t\t\"11572647920\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"BytesToStage\"\t\t\"16456686917\"\n\t\"BytesStaged\"\t\t\"0\"\n}";
+        var state = SteamAppState.Parse(acf)!.Value;
+        Check.True(state.Running, "1030 counts as running");
+        var w = new SteamDownloads();
+        w.NoteDisk("3527290", 0.37);
+        w.Update([state]);
+        Check.Eq(0.37, w.Current?.Progress, "progress from the disk");
+        // Downloaded, then Steam unpacks for a while before writing "installed": the flash still comes, once.
+        var unpacking = state with { Flags = 1030 };
+        w.NoteDisk("3527290", 1.0);
+        Check.True(w.Update([unpacking]) is null && w.Current is null, "full: no bar, not done yet");
+        var installed = state with { Flags = 4 };
+        Check.Eq("PEAK", w.Update([installed]), "done once Steam says installed");
+        Check.True(w.Update([installed]) is null, "only once");
     }
 
     private static void FRowBar()
