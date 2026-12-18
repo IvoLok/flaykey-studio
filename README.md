@@ -1,5 +1,7 @@
 # KeyGlow Studio
 
+KeyGlow Studio by IvoLok, based on Sonix Keyboard Studio by donglover69 (MIT).
+
 One open replacement app for the stock driver software of SONiX-based AJAZZ and AULA keyboards, built from their reverse-engineered USB protocol. Dark mode by default, nothing is sent to a keyboard when the app starts unless you turn that on, and each keyboard keeps its own settings.
 
 ## Supported keyboards

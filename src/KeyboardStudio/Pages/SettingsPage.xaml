@@ -134,8 +134,12 @@
             <TextBlock Text="About" Style="{StaticResource Section}"/>
             <Border Style="{StaticResource Row}">
                 <DockPanel>
-                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Info}" Foreground="{DynamicResource Fg1}"/>
-                    <TextBlock x:Name="AboutText" Style="{StaticResource RowHint}" Margin="0,1,0,0"/>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Info}" Foreground="{DynamicResource Fg1}" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="AboutTitle" Style="{StaticResource RowTitle}"/>
+                        <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="By IvoLok, based on Sonix Keyboard Studio by donglover69 (MIT License)"/>
+                        <TextBlock x:Name="AboutText" Style="{StaticResource RowHint}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
                 </DockPanel>
             </Border>
         </StackPanel>

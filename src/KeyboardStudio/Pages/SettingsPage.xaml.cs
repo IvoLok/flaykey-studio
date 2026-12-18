@@ -38,7 +38,8 @@ public partial class SettingsPage : UserControl
         BatteryWarnBox.IsChecked = s.BatteryWarn;
         BatteryWarnSlider.Value = s.BatteryWarnPercent;
         BatteryPollSlider.Value = s.BatteryPollSeconds;
-        AboutText.Text = $"KeyGlow Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)} · open replacement for the {string.Join(" and ", Sonix.Keyboard.KeyboardModel.All.Select(m => m.Name))} drivers, " +
+        AboutTitle.Text = $"KeyGlow Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
+        AboutText.Text = $"Open replacement for the {string.Join(" and ", Sonix.Keyboard.KeyboardModel.All.Select(m => m.Name))} drivers, " +
                          "built from a reverse-engineered protocol. Settings live in " + AppSettings.Folder;
         _loading = false;
         ShowUpdateState();

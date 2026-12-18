@@ -13,3 +13,15 @@ publish/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Personal app data (copies of %LOCALAPPDATA%\KeyboardStudio)
+settings.json
+source.txt
+*.log
+*-backups/
+*.keyglow-backup
+
+# Secrets
+.env
+*.pfx
+*.snk
