@@ -11,7 +11,7 @@ internal static class DialogWindow
     {
         var w = new Window
         {
-            Title = "Keyboard Studio", Content = content, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight,
+            Title = "KeyGlow Studio", Content = content, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight,
             ResizeMode = resizable ? ResizeMode.CanResize : ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
         };
         w.SetResourceReference(Window.BackgroundProperty, "Bg1");

@@ -1,9 +1,9 @@
 @echo off
 setlocal
-rem Builds Keyboard Studio from this folder and installs it for the current user (no admin rights needed):
+rem Builds KeyGlow Studio from this folder and installs it for the current user (no admin rights needed):
 rem   - %LOCALAPPDATA%\Programs\KeyboardStudio\KeyboardStudio.exe
-rem   - a "Keyboard Studio" Start menu shortcut
-rem   - if Keyboard Studio already starts with Windows, that now starts the installed copy
+rem   - a "KeyGlow Studio" Start menu shortcut
+rem   - if KeyGlow Studio already starts with Windows, that now starts the installed copy
 rem Settings stay where they are (%LOCALAPPDATA%\KeyboardStudio). Run this again to update; uninstall.cmd removes it.
 rem Needs the .NET 8 SDK to build; the installed app needs the .NET 8 Desktop Runtime (part of the SDK).
 
@@ -14,13 +14,13 @@ set "EXE=%KBSTUDIO_INSTALL_DIR%\KeyboardStudio.exe"
 set "PUB=%TEMP%\KeyboardStudio-publish"
 
 where dotnet >nul 2>nul || (
-    echo The .NET 8 SDK is needed to build Keyboard Studio: https://dotnet.microsoft.com/download/dotnet/8.0
+    echo The .NET 8 SDK is needed to build KeyGlow Studio: https://dotnet.microsoft.com/download/dotnet/8.0
     exit /b 1
 )
 
 powershell -NoProfile -Command "if (Get-Process KeyboardStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:EXE }) { exit 1 }"
 if errorlevel 1 (
-    echo The installed Keyboard Studio is running. Quit it from its tray icon ^(right-click, Exit^), then run this again.
+    echo The installed KeyGlow Studio is running. Quit it from its tray icon ^(right-click, Exit^), then run this again.
     exit /b 1
 )
 
@@ -48,8 +48,11 @@ copy /y "%PUB%\KeyboardStudio.exe" "%EXE%" >nul || (
     exit /b 1
 )
 rmdir /s /q "%PUB%"
+(echo %CD%)> "%KBSTUDIO_INSTALL_DIR%\source.txt"
 
-powershell -NoProfile -Command "$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:KBSTUDIO_MENU_DIR 'Keyboard Studio.lnk')); $s.TargetPath = $env:EXE; $s.WorkingDirectory = $env:KBSTUDIO_INSTALL_DIR; $s.Description = 'Keyboard Studio'; $s.Save()"
+rem The shortcut was called "Keyboard Studio" before the rename.
+if exist "%KBSTUDIO_MENU_DIR%\Keyboard Studio.lnk" del "%KBSTUDIO_MENU_DIR%\Keyboard Studio.lnk"
+powershell -NoProfile -Command "$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:KBSTUDIO_MENU_DIR 'KeyGlow Studio.lnk')); $s.TargetPath = $env:EXE; $s.WorkingDirectory = $env:KBSTUDIO_INSTALL_DIR; $s.Description = 'KeyGlow Studio'; $s.Save()"
 
 if not defined KBSTUDIO_NO_AUTOSTART (
     reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v KeyboardStudio >nul 2>nul && (
@@ -59,5 +62,5 @@ if not defined KBSTUDIO_NO_AUTOSTART (
 )
 
 echo.
-echo Done. Start "Keyboard Studio" from the Start menu.
+echo Done. Start "KeyGlow Studio" from the Start menu.
 echo If another copy is open ^(for example from Visual Studio^), quit that one first; only one runs at a time.

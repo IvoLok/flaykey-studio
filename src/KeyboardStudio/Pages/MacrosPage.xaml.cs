@@ -188,7 +188,7 @@ public partial class MacrosPage : UserControl
         var msg = users > 0
             ? $"Delete \"{m.Name}\"? {users} key(s) play it; they go back to their normal function."
             : $"Delete \"{m.Name}\"?";
-        if (MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         Macros.RemoveAt(i);
         RemapSlots(old => old == i ? null : old > i ? old - 1 : old);
         Save();
@@ -318,7 +318,7 @@ public partial class MacrosPage : UserControl
     private void ClearSteps_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { } m || m.Steps.Count == 0) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"Remove all {m.Steps.Count} steps of \"{m.Name}\"?", "Keyboard Studio", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), $"Remove all {m.Steps.Count} steps of \"{m.Name}\"?", "KeyGlow Studio", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
         m.Steps.Clear();
         Changed();
     }

@@ -43,7 +43,7 @@ public sealed record LiveSettings
     public bool OnlyWhenPlaying { get; init; } = true;
     public string Color1 { get; init; } = "#00E5FF";
     public string Color2 { get; init; } = "#B48CFF";
-    /// <summary>Start the effect when Keyboard Studio starts (it then runs from the tray).</summary>
+    /// <summary>Start the effect when KeyGlow Studio starts (it then runs from the tray).</summary>
     public bool StartWithApp { get; init; }
     public bool MicMuteAlert { get; init; }
     public bool VolumeAlert { get; init; }
@@ -56,6 +56,8 @@ public sealed record LiveSettings
     /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → pulse color; others pulse <see cref="AttentionColor"/>.</summary>
     public Dictionary<string, string> AttentionColors { get; init; } = DefaultAttentionColors();
     public string AttentionColor { get; init; } = "#2659FF";
+    /// <summary>Discord's message sound pulses the keyboard in Discord's attention color (Discord doesn't blink its taskbar button in games).</summary>
+    public bool DiscordSoundAlert { get; init; }
     /// <summary>Holding Ctrl, Win or Alt (Ctrl+Shift too) lights the keys of common shortcuts, see <see cref="Shortcuts"/>.</summary>
     public bool ShortcutHelper { get; init; }
     public string ShortcutColor { get; init; } = "#4DFF73";
@@ -82,11 +84,20 @@ public sealed record LiveSettings
     public bool LockedGlow { get; init; }
     /// <summary>5..60 (%).</summary>
     public int LockedLevel { get; init; } = 15;
+    /// <summary>While a timer runs, F1–F12 show the time left as a bar that drains from the right.</summary>
+    public bool TimerBar { get; init; } = true;
+    public string TimerColor { get; init; } = "#FFB000";
+    /// <summary>The whole keyboard flashes in this color when the time is up.</summary>
+    public string TimerFlashColor { get; init; } = "#FFFFFF";
+    /// <summary>While Steam downloads, F1–F12 fill up with its progress; they flash <see cref="SteamDoneColor"/> when it finishes.</summary>
+    public bool SteamDownloadBar { get; init; }
+    public string SteamColor { get; init; } = "#66C0F4";
+    public string SteamDoneColor { get; init; } = "#33FF4D";
 
     /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
-                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow;
+                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert;
 
     public static Dictionary<string, string> DefaultAttentionColors() => new(StringComparer.OrdinalIgnoreCase)
     {
@@ -161,12 +172,38 @@ public sealed class LiveEngine : IDisposable
 
     public DateTime? TimerEnd => _timerEnd;
 
-    public void StartTimer(TimeSpan length) => _timerEnd = DateTime.Now + length;
+    public void StartTimer(TimeSpan length)
+    {
+        _timerLength = length;
+        _timerEnd = DateTime.Now + length;
+    }
 
     public void CancelTimer() => _timerEnd = null;
 
-    /// <summary>Flashes the whole keyboard (the timer alert, also used by the test button).</summary>
-    public void Flash() => _flashUntil = DateTime.Now.AddSeconds(1.8);
+    /// <summary>Flashes the whole keyboard in <paramref name="colorHex"/> (white if null): the timer alert, also used by the test button.</summary>
+    public void Flash(string? colorHex = null)
+    {
+        _flashHex = colorHex;
+        _flashUntil = DateTime.Now.AddSeconds(1.8);
+    }
+
+    /// <summary>The Steam download shown on F1–F12 (null when none, or the bar is off).</summary>
+    public SteamDownload? SteamNow => _steamNow;
+
+    /// <summary>A pretend download for choosing colors: F1–F12 fill over 4 s, then flash the done color.</summary>
+    public void TestSteamBar() => _steamTestStart = DateTime.Now;
+
+    private TimeSpan _timerLength;
+    private volatile string? _flashHex;
+    private volatile SteamDownload? _steamNow;
+    private DateTime? _steamTestStart;
+    private DateTime? _rowFlashUntil;
+    private Rgb _rowFlashColor;
+    private DateTime _volumeMaxUntil = DateTime.MinValue;
+    private readonly SteamDownloads _steam = new();
+    private static readonly TimeSpan SteamTestLength = TimeSpan.FromSeconds(4);
+    /// <summary>When a timer and a download both show, the F row switches between them this often.</summary>
+    private const double BarSwitchSeconds = 4;
 
     /// <summary>
     /// Two soft pulses: an app asked for attention (or the test button), in <paramref name="colorHex"/> (that app's
@@ -308,16 +345,64 @@ public sealed class LiveEngine : IDisposable
                 if (_timerEnd is { } end && DateTime.Now >= end)
                 {
                     _timerEnd = null;
-                    Flash();
+                    Flash(cfg.TimerFlashColor);
                 }
+
+                // ---- progress bars on F1–F12: timer and Steam download
+                double? timerFill = cfg.TimerBar && _timerEnd is { } tEnd && _timerLength > TimeSpan.Zero
+                    ? Math.Clamp((tEnd - DateTime.Now) / _timerLength, 0, 1) : null;
+                double? steamFill = null;
+                if (_steamTestStart is { } testStart)
+                {
+                    double p = (DateTime.Now - testStart) / SteamTestLength;
+                    if (p < 1) steamFill = p;
+                    else
+                    {
+                        _steamTestStart = null;
+                        RowFlash(cfg.SteamDoneColor);
+                    }
+                }
+                else if (cfg.SteamDownloadBar)
+                {
+                    if (_steam.Poll() is { } finished)
+                    {
+                        LiveLog.Write($"Steam download finished: {finished}");
+                        RowFlash(cfg.SteamDoneColor);
+                    }
+                    _steamNow = _steam.Current;
+                    if (_steam.Current is { } dl) steamFill = dl.Progress;
+                }
+                else _steamNow = null;
+                if (timerFill is not null || steamFill is not null)
+                {
+                    EnsureBase(colors);
+                    // Both: take turns.
+                    bool showTimer = timerFill is not null && (steamFill is null || (int)(t / BarSwitchSeconds) % 2 == 0);
+                    DrawFRowBar(colors, showTimer ? timerFill!.Value : steamFill!.Value, ColorOr(showTimer ? cfg.TimerColor : cfg.SteamColor, Amber));
+                    alert = true;
+                }
+                if (_rowFlashUntil is { } rowUntil)
+                {
+                    if (DateTime.Now < rowUntil)
+                    {
+                        EnsureBase(colors);
+                        // Three flashes of the F row over 1.8 s.
+                        bool on = (rowUntil - DateTime.Now).TotalSeconds % 0.6 > 0.3;
+                        foreach (var k in FRow()) colors[k.Led] = on ? _rowFlashColor : _rowFlashColor * 0.08;
+                        alert = true;
+                    }
+                    else _rowFlashUntil = null;
+                }
+
                 if (_flashUntil is { } until)
                 {
                     if (DateTime.Now < until)
                     {
                         EnsureBase(colors);
-                        // Three white flashes.
+                        // Three flashes.
                         double phase = (until - DateTime.Now).TotalSeconds % 0.6;
-                        if (phase > 0.3) foreach (var k in _keys) colors[k.Led] = Rgb.White;
+                        var flashColor = ColorOr(_flashHex, Rgb.White);
+                        if (phase > 0.3) foreach (var k in _keys) colors[k.Led] = flashColor;
                         alert = true;
                     }
                     else _flashUntil = null;
@@ -325,13 +410,19 @@ public sealed class LiveEngine : IDisposable
                 if (cfg.VolumeAlert && levels.Speakers() is var (level, muted))
                 {
                     if (lastVolume is { } lv && (Math.Abs(lv - level) > 0.005 || lastSpeakerMute != muted))
+                    {
                         volumeShownUntil = DateTime.Now.AddSeconds(1.5);
+                        // Turned all the way up: the number row flashes white twice.
+                        if (!muted && level >= 0.995) _volumeMaxUntil = DateTime.Now.AddSeconds(0.6);
+                    }
                     lastVolume = level;
                     lastSpeakerMute = muted;
                     if (DateTime.Now < volumeShownUntil)
                     {
                         EnsureBase(colors);
                         DrawVolume(colors, level, muted);
+                        if (DateTime.Now < _volumeMaxUntil && (_volumeMaxUntil - DateTime.Now).TotalSeconds % 0.3 > 0.15)
+                            foreach (var k in NumberRow()) colors[k.Led] = Rgb.White;
                         alert = true;
                     }
                 }
@@ -449,7 +540,7 @@ public sealed class LiveEngine : IDisposable
                 }
                 if (_attentionUntil is { } att)
                 {
-                    if (cfg.AttentionAlert && DateTime.Now < att)
+                    if ((cfg.AttentionAlert || cfg.DiscordSoundAlert) && DateTime.Now < att)
                     {
                         EnsureBase(colors);
                         // Two soft pulses over 1.6 s in the app's color, on top of everything.
@@ -569,6 +660,10 @@ public sealed class LiveEngine : IDisposable
     /// </summary>
     private Dictionary<int, Rgb>? _ownColors;
     private string? _ownColorsFor;
+    private int _ownColorsWrites = -1;
+
+    /// <summary>How long after a settings write before reading the colors back: until then they can still be the old ones.</summary>
+    private static readonly TimeSpan AfterWrite = TimeSpan.FromSeconds(5);
 
     /// <summary>When the last frame was sent. The keyboard keeps showing a streamed frame for a few seconds.</summary>
     private DateTime _lastStreamed = DateTime.MinValue;
@@ -596,7 +691,8 @@ public sealed class LiveEngine : IDisposable
         return _lighting;
     }
 
-    private bool OwnColorsValid => _ownColors is not null && _ownColorsFor == Lighting();
+    /// <summary>A reading holds until the lighting settings change or anything is written to the keyboard (a profile switch).</summary>
+    private bool OwnColorsValid => _ownColors is not null && _ownColorsWrites == _device.Service.Writes && _ownColorsFor == Lighting();
 
     /// <summary>
     /// Reads the keyboard's own colors while nothing is being shown: never right before an alert, because frames sent
@@ -605,9 +701,12 @@ public sealed class LiveEngine : IDisposable
     /// </summary>
     private void ReadOwnColorsWhenIdle(LiveSettings cfg)
     {
-        if (!cfg.AnyAlert) return;
+        if (!cfg.AnyAlert && _timerEnd is null) return;
         if (OwnColorsValid || DateTime.Now - _lastStreamed < OwnLightingBack || DateTime.Now - _lightingSince < TimeSpan.FromSeconds(3)) return;
         if (DateTime.Now < _nextOwnRead || !_device.Service.IsConnected || _device.Service.IsBusy) return;
+        // Odd while a write is running; right after one the keyboard may still show the previous colors.
+        int writes = _device.Service.Writes;
+        if (writes % 2 == 1 || DateTime.Now - _device.Service.LastWriteAt < AfterWrite) return;
         string forLighting = Lighting();
         var read = _device.Service.ReadLiveColors(out var error);
         if (read is null)
@@ -618,6 +717,7 @@ public sealed class LiveEngine : IDisposable
         }
         _ownColors = read.ToDictionary(kv => kv.Key, kv => new Rgb(kv.Value.R / 255.0, kv.Value.G / 255.0, kv.Value.B / 255.0));
         _ownColorsFor = forLighting;
+        _ownColorsWrites = writes;
         LiveLog.Write("read the keyboard's own colors");
     }
 
@@ -650,10 +750,36 @@ public sealed class LiveEngine : IDisposable
                 : new Rgb(0.08, 0.08, 0.1);
     }
 
+    /// <summary>F1..F12, left to right.</summary>
+    private List<LayoutKey> FRow() => _fRow ??= _keys.Where(k => k.Code is >= 0x3A and <= 0x45).OrderBy(k => k.X).ToList();
+
+    /// <summary>1..0, left to right.</summary>
+    private List<LayoutKey> NumberRow() => _numberRow ??= _keys.Where(k => k.Code is >= 0x1E and <= 0x27).OrderBy(k => k.X).ToList();
+
+    private List<LayoutKey>? _fRow, _numberRow;
+
+    /// <summary>Three flashes of F1–F12 in <paramref name="hex"/> (a Steam download finished).</summary>
+    private void RowFlash(string hex)
+    {
+        _rowFlashColor = ColorOr(hex, new Rgb(0.2, 1, 0.3));
+        _rowFlashUntil = DateTime.Now.AddSeconds(1.8);
+    }
+
+    /// <summary>A progress bar on F1–F12: <paramref name="fill"/> 0..1 lights keys from the left, the last one partly.</summary>
+    private void DrawFRowBar(Dictionary<int, Rgb> colors, double fill, Rgb color)
+    {
+        var row = FRow();
+        for (int i = 0; i < row.Count; i++) colors[row[i].Led] = BarKey(color, fill, i, row.Count);
+    }
+
+    /// <summary>Key <paramref name="i"/> of <paramref name="count"/> in a bar filled to <paramref name="fill"/>: lit, partly lit, or a dim trace of the color.</summary>
+    internal static Rgb BarKey(Rgb color, double fill, int i, int count) =>
+        Rgb.Lerp(color * 0.08, color, Math.Clamp(Math.Clamp(fill, 0, 1) * count - i, 0, 1));
+
     /// <summary>Volume as a bar on the number row 1..0; red when muted.</summary>
     private void DrawVolume(Dictionary<int, Rgb> colors, float level, bool muted)
     {
-        var row = _keys.Where(k => k.Code is >= 0x1E and <= 0x27).OrderBy(k => k.X).ToList();
+        var row = NumberRow();
         for (int i = 0; i < row.Count; i++)
         {
             double fill = Math.Clamp(level * row.Count - i, 0, 1);

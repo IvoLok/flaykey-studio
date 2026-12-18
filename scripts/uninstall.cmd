@@ -9,14 +9,15 @@ set "EXE=%KBSTUDIO_INSTALL_DIR%\KeyboardStudio.exe"
 
 powershell -NoProfile -Command "if (Get-Process KeyboardStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:EXE }) { exit 1 }"
 if errorlevel 1 (
-    echo Keyboard Studio is running. Quit it from its tray icon ^(right-click, Exit^), then run this again.
+    echo KeyGlow Studio is running. Quit it from its tray icon ^(right-click, Exit^), then run this again.
     exit /b 1
 )
 
 if not defined KBSTUDIO_NO_AUTOSTART (
-    powershell -NoProfile -Command "$k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).KeyboardStudio; if ($v -and $v.Contains($env:EXE)) { Remove-ItemProperty $k -Name KeyboardStudio; Write-Output 'Keyboard Studio no longer starts with Windows.' }"
+    powershell -NoProfile -Command "$k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).KeyboardStudio; if ($v -and $v.Contains($env:EXE)) { Remove-ItemProperty $k -Name KeyboardStudio; Write-Output 'KeyGlow Studio no longer starts with Windows.' }"
 )
+if exist "%KBSTUDIO_MENU_DIR%\KeyGlow Studio.lnk" del "%KBSTUDIO_MENU_DIR%\KeyGlow Studio.lnk"
 if exist "%KBSTUDIO_MENU_DIR%\Keyboard Studio.lnk" del "%KBSTUDIO_MENU_DIR%\Keyboard Studio.lnk"
 if exist "%KBSTUDIO_INSTALL_DIR%" rmdir /s /q "%KBSTUDIO_INSTALL_DIR%"
 
-echo Keyboard Studio was removed. Your settings are still in %LOCALAPPDATA%\KeyboardStudio; delete that folder too if you won't use it again.
+echo KeyGlow Studio was removed. Your settings are still in %LOCALAPPDATA%\KeyboardStudio; delete that folder too if you won't use it again.

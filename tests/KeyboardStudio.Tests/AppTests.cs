@@ -32,6 +32,14 @@ internal static class AppTests
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
         ("alerts: app colors and old settings files", AlertSettings),
         ("profiles: app names are normalized", AppNames),
+        ("profiles: Steam and Epic manifests are read", GameManifests),
+        ("profiles: a game's programs skip installers and crash tools", GameExes),
+        ("alerts: Steam downloads, pauses and finishes", SteamDownloadStates),
+        ("alerts: F-row bars fill from the left", FRowBar),
+        ("tester: counts, held keys and chatter", TesterChatter),
+        ("tester: number pad and Enter keys are told apart", TesterCodes),
+        ("update: script waits, installs, falls back to the old copy", UpdateScript),
+        ("discord: message pings count, long sounds don't", DiscordPingShapes),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
         ("music: silence, hiss and mute give no bars", SpectrumSilence),
         ("music: Windows volume shrinks the bars", SpectrumVolume),
@@ -163,6 +171,168 @@ internal static class AppTests
     {
         Check.Eq("game", AutoSwitcher.NormalizeApp("  \"C:\\Games\\Game.EXE\" "), "path, quotes, case, .exe");
         Check.Eq("code", AutoSwitcher.NormalizeApp("Code"), "plain name");
+    }
+
+    private static void GameManifests()
+    {
+        var vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Games\\\\Steam Library\"\n\t}\n}";
+        var libs = GameFinder.SteamLibraryPaths(vdf);
+        Check.Eq(2, libs.Count, "two libraries");
+        Check.Eq(@"D:\Games\Steam Library", libs[1], "escaped backslashes");
+
+        var acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"1623730\"\n\t\"name\"\t\t\"Palworld\"\n\t\"installdir\"\t\t\"Palworld\"\n}";
+        Check.Eq(("Palworld", "Palworld"), GameFinder.ParseSteamManifest(acf)!.Value, "name and folder");
+        var redist = "\"AppState\"\n{\n\t\"appid\"\t\t\"228980\"\n\t\"name\"\t\t\"Steamworks Common Redistributables\"\n\t\"installdir\"\t\t\"Steamworks Shared\"\n}";
+        Check.True(GameFinder.ParseSteamManifest(redist) is null, "redistributables skipped");
+
+        var epic = """{"DisplayName":"Fortnite","InstallLocation":"C:\\Epic\\Fortnite","LaunchExecutable":"FortniteGame/Binaries/Win64/FortniteLauncher.exe","AppCategories":["public","games"]}""";
+        var g = GameFinder.ParseEpicManifest(epic)!.Value;
+        Check.Eq("Fortnite", g.Name, "epic name");
+        Check.Eq(@"C:\Epic\Fortnite", g.Folder, "epic folder");
+        var engine = """{"DisplayName":"Unreal Engine","InstallLocation":"C:\\UE","AppCategories":["engines"]}""";
+        Check.True(GameFinder.ParseEpicManifest(engine) is null, "engines skipped");
+    }
+
+    private static string Acf(string id, long flags, long toDl, long dl, long toStage = 0, long staged = 0) =>
+        $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"Game {id}™\"\n\t\"StateFlags\"\t\t\"{flags}\"\n" +
+        $"\t\"BytesToDownload\"\t\t\"{toDl}\"\n\t\"BytesDownloaded\"\t\t\"{dl}\"\n\t\"BytesToStage\"\t\t\"{toStage}\"\n\t\"BytesStaged\"\t\t\"{staged}\"\n}}";
+
+    private static void SteamDownloadStates()
+    {
+        var s = SteamAppState.Parse(Acf("10", 1026 | 1048576, 1000, 250, 1000, 250))!.Value;
+        Check.Eq("Game 10", s.Name, "name without ™");
+        Check.True(s.Running, "downloading counts as running");
+        Check.True(Math.Abs(s.Progress - 0.25) < 1e-9, "progress counts download and staging");
+
+        // An update waiting to start (as Jedi: Fallen Order on this PC: flags 6, nothing downloaded) shows nothing.
+        var watch = new SteamDownloads();
+        Check.True(watch.Update([SteamAppState.Parse(Acf("1", 6, 251940096, 0))!.Value]) is null && watch.Current is null, "pending update: no bar");
+
+        // Running, then done: one finish.
+        Check.True(watch.Update([SteamAppState.Parse(Acf("2", 4 | 256 | 1048576, 1000, 400))!.Value]) is null, "running: nothing finished");
+        Check.Eq("Game 2", watch.Current?.Name, "shown");
+        Check.Eq("Game 2", watch.Update([SteamAppState.Parse(Acf("2", 4, 1000, 1000))!.Value]), "finished once");
+        Check.True(watch.Current is null && watch.Update([SteamAppState.Parse(Acf("2", 4, 1000, 1000))!.Value]) is null, "and only once");
+
+        // Paused or cancelled: no "done" flash.
+        watch.Update([SteamAppState.Parse(Acf("3", 4 | 256, 1000, 100))!.Value]);
+        Check.True(watch.Update([SteamAppState.Parse(Acf("3", 4 | 512, 1000, 100))!.Value]) is null && watch.Current is null, "paused: hidden, no flash");
+        watch.Update([SteamAppState.Parse(Acf("4", 4 | 256, 1000, 100))!.Value]);
+        Check.True(watch.Update([SteamAppState.Parse(Acf("4", 6, 1000, 100))!.Value]) is null, "stopped with an update still needed: no flash");
+
+        // Flags that don't say "running" but bytes that move still show.
+        var moving = new SteamDownloads();
+        moving.NoteMoved("5");
+        moving.Update([SteamAppState.Parse(Acf("5", 6, 1000, 600))!.Value]);
+        Check.Eq("Game 5", moving.Current?.Name, "moving bytes count");
+    }
+
+    private static void TesterChatter()
+    {
+        var t = new KeyTester { ChatterMs = 30 };
+        const int A = 0x04, Space = 0x2C;
+        t.Down(A, 1000);
+        t.Down(A, 1030); // auto-repeat while held
+        Check.True(t.Held.Contains(A) && t.Counts[A] == 1, "held, repeat not counted");
+        t.Up(A, 1090);
+        Check.Eq((A, 90), t.Last!.Value, "held time");
+        Check.True(t.Down(A, 1200) is null, "a normal second press (110 ms later) isn't chatter");
+        t.Up(A, 1260);
+        var bounce = t.Down(A, 1268);
+        Check.Eq(8, bounce?.GapMs, "8 ms after release is chatter");
+        Check.True(t.Chattered(A) && !t.Chattered(Space) && t.Counts[A] == 3, "only that key");
+        t.Up(A, 1300);
+        // Tick count wraps around after 49.7 days.
+        t.Down(Space, uint.MaxValue - 5);
+        t.Up(Space, uint.MaxValue - 1);
+        Check.Eq(10, t.Down(Space, 8)?.GapMs, "gap across the wrap");
+        t.Reset();
+        Check.True(t.Counts.Count == 0 && t.Chatter.Count == 0 && t.Last is null, "reset");
+    }
+
+    private static void TesterCodes()
+    {
+        Check.Eq(0x28, KeyTester.CodeFromHook(0x0D, 0x1C, extended: false), "Enter");
+        Check.Eq(0x58, KeyTester.CodeFromHook(0x0D, 0x1C, extended: true), "Num Enter");
+        Check.Eq(0x4A, KeyTester.CodeFromHook(0x24, 0x47, extended: true), "Home");
+        Check.Eq(0x5F, KeyTester.CodeFromHook(0x24, 0x47, extended: false), "Num 7 with Num Lock off");
+        Check.Eq(0x5F, KeyTester.CodeFromHook(0x67, 0x47, extended: false), "Num 7 with Num Lock on");
+        Check.Eq(0x4C, KeyTester.CodeFromHook(0x2E, 0x53, extended: true), "Delete");
+        Check.Eq(0x63, KeyTester.CodeFromHook(0x2E, 0x53, extended: false), "Num . with Num Lock off");
+        Check.Eq(0xE4, KeyTester.CodeFromHook(0xA3, 0x1D, extended: true), "Right Ctrl");
+        Check.Eq(0, KeyTester.CodeFromHook(0xAF, 0, extended: true), "Volume up isn't on the layout");
+        Check.Eq("Volume up", KeyTester.OtherKeyName(0xAF), "but it has a name");
+    }
+
+    private static void UpdateScript()
+    {
+        var s = Updater.Script(@"D:\Src\KeyGlow", 4242, @"C:\Apps\KeyboardStudio.exe");
+        Check.True(s.Contains("PID eq 4242") && s.Contains("find \" 4242 \""), "waits for this process");
+        Check.True(s.Contains(@"call ""D:\Src\KeyGlow\scripts\install.cmd"""), "runs install.cmd from the source folder");
+        Check.True(s.IndexOf("call ", StringComparison.Ordinal) < s.IndexOf("errorlevel", StringComparison.Ordinal), "checks the result after installing");
+        Check.Eq(2, s.Split(@"start """" ""C:\Apps\KeyboardStudio.exe""").Length - 1, "starts the app after success and after failure");
+        Check.True(Updater.IsBuildOutput(@"D:\Src\KeyGlow\src\KeyboardStudio\obj\Debug\App.g.cs"), "obj is build output");
+        Check.True(!Updater.IsBuildOutput(@"D:\Src\KeyGlow\src\KeyboardStudio\Pages\TesterPage.xaml.cs"), "pages are source");
+    }
+
+    /// <summary>Feeds a level of <paramref name="peak"/> from <paramref name="from"/> to <paramref name="to"/> ms every 25 ms; counts pings.</summary>
+    private static int FeedPings(PingDetector d, params (long From, long To, float Peak)[] parts)
+    {
+        int pings = 0;
+        foreach (var (from, to, peak) in parts)
+            for (long t = from; t < to; t += 25)
+                if (d.Feed(peak, t)) pings++;
+        return pings;
+    }
+
+    private static void DiscordPingShapes()
+    {
+        // The pings measured on the user's PC: ~250-285 ms at 0.22, about 1 s apart.
+        Check.Eq(3, FeedPings(new PingDetector(), (0, 500, 0), (500, 765, 0.22f), (765, 1500, 0), (1500, 1751, 0.22f), (1751, 2500, 0),
+            (2500, 2780, 0.22f), (2780, 3500, 0)), "three pings");
+        Check.Eq(0, FeedPings(new PingDetector(), (0, 6700, 0.12f), (6700, 8000, 0)), "a 6.7 s sound isn't a ping");
+        Check.Eq(0, FeedPings(new PingDetector(), (0, 50, 0.2f), (50, 1000, 0)), "a 50 ms click isn't either");
+        Check.Eq(0, FeedPings(new PingDetector(), (0, 300, 0.005f), (300, 1000, 0)), "too quiet");
+        Check.Eq(1, FeedPings(new PingDetector(), (0, 300, 0.22f), (300, 400, 0.015f), (400, 1000, 0)), "the fading tail stays part of the ping");
+        Check.True(DiscordPings.IsAudioHelperCommandLine("\"C:\\Discord.exe\" --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US"), "audio helper");
+        Check.True(!DiscordPings.IsAudioHelperCommandLine("\"C:\\Discord.exe\" --type=renderer"), "the window's process (voice) isn't");
+    }
+
+    private static void FRowBar()
+    {
+        var c = new Rgb(1, 0.5, 0);
+        Check.True(LiveEngine.BarKey(c, 0.5, 5, 12) == c, "key 6 of 12 fully lit at 50%");
+        Check.True(LiveEngine.BarKey(c, 0.5, 6, 12) == c * 0.08, "key 7 dim at 50%");
+        var half = LiveEngine.BarKey(c, 0.5 + 0.5 / 12, 6, 12);
+        Check.True(Math.Abs(half.R - (0.08 + 0.92 * 0.5)) < 1e-9, "the edge key is partly lit");
+        Check.True(LiveEngine.BarKey(c, 1, 11, 12) == c && LiveEngine.BarKey(c, 0, 0, 12) == c * 0.08, "full and empty");
+    }
+
+    private static void GameExes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"kbstudio-game-{Guid.NewGuid():N}");
+        try
+        {
+            foreach (var f in new[]
+                     {
+                         "Palworld.exe", @"Pal\Binaries\Win64\Palworld-Win64-Shipping.exe", @"Engine\Binaries\Win64\CrashReportClient.exe",
+                         @"_CommonRedist\vcredist\vc_redist.x64.exe", "unins000.exe", @"EasyAntiCheat\EasyAntiCheat_EOS_Setup.exe", "UnityCrashHandler64.exe",
+                     })
+            {
+                var path = Path.Combine(root, f);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, []);
+            }
+            var names = GameFinder.ScanExes(root);
+            Check.Eq("palworld, palworld-win64-shipping", string.Join(", ", names), "only the game's programs, shallowest first");
+            Check.Eq("palworld", string.Join(", ", GameFinder.ScanExes(root, maxDepth: 0)), "top level only");
+            Check.Eq("The Sims 2 Legacy Collection", GameFinder.FolderName(@"D:\Games\The.Sims.2.Legacy.Collection.v2025.04.03"), "release folder name");
+            Check.Eq("Crusader Kings III Online", GameFinder.FolderName(@"D:\Games\Crusader Kings III Online"), "plain folder name");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
 

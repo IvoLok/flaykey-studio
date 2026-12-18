@@ -1,6 +1,6 @@
 # Agent notes
 
-Keyboard Studio replaces the stock driver software of SONiX-based keyboards (AJAZZ AK980 V2, AULA F108 Pro), built from the reverse-engineered USB protocol. README.md has the features, the supported keyboards and the full protocol. Per-keyboard differences live in `src/Sonix.Keyboard/KeyboardModel.cs`; everything else is shared.
+KeyGlow Studio replaces the stock driver software of SONiX-based keyboards (AJAZZ AK980 V2, AULA F108 Pro), built from the reverse-engineered USB protocol. README.md has the features, the supported keyboards and the full protocol. Per-keyboard differences live in `src/Sonix.Keyboard/KeyboardModel.cs`; everything else is shared.
 
 ## Build
 

@@ -71,6 +71,7 @@ public partial class LivePage : UserControl
         CapsBox.IsChecked = s.CapsLockAlert;
         RemapBox.IsChecked = s.RemapHighlight;
         AttentionBox.IsChecked = s.AttentionAlert;
+        DiscordSoundBox.IsChecked = s.DiscordSoundAlert;
         ShortcutBox.IsChecked = s.ShortcutHelper;
         LanguageBox.IsChecked = s.LanguageAlert;
         ClipboardBox.IsChecked = s.ClipboardAlert;
@@ -84,6 +85,12 @@ public partial class LivePage : UserControl
         NumLockColorButton.Color = ThemeManager.ParseColor(s.NumLockColor, Colors.Orange);
         LockedSlider.Value = s.LockedLevel;
         TimerSlider.Value = 25;
+        TimerBarBox.IsChecked = s.TimerBar;
+        TimerColorButton.Color = ThemeManager.ParseColor(s.TimerColor, Colors.Orange);
+        TimerFlashColorButton.Color = ThemeManager.ParseColor(s.TimerFlashColor, Colors.White);
+        SteamBox.IsChecked = s.SteamDownloadBar;
+        SteamColorButton.Color = ThemeManager.ParseColor(s.SteamColor, Colors.SkyBlue);
+        SteamDoneColorButton.Color = ThemeManager.ParseColor(s.SteamDoneColor, Colors.LimeGreen);
         _loading = false;
         UpdateControls();
 
@@ -128,6 +135,7 @@ public partial class LivePage : UserControl
             TimerText.Text = "";
             TimerButton.Content = "Start timer";
         }
+        SteamText.Text = _engine.SteamNow is { } dl ? $"Downloading {dl.Name}: {dl.Progress:P0}" : "No Steam download running right now.";
     }
 
     private LiveSettings Read() => _device.Settings.Live with
@@ -146,6 +154,7 @@ public partial class LivePage : UserControl
         CapsLockAlert = CapsBox.IsChecked == true,
         RemapHighlight = RemapBox.IsChecked == true,
         AttentionAlert = AttentionBox.IsChecked == true,
+        DiscordSoundAlert = DiscordSoundBox.IsChecked == true,
         ShortcutHelper = ShortcutBox.IsChecked == true,
         LanguageAlert = LanguageBox.IsChecked == true,
         MainLanguage = (LanguageCombo.SelectedItem as LanguageChoice)?.Culture,
@@ -158,6 +167,12 @@ public partial class LivePage : UserControl
         ClipboardColor = Hex(ClipboardColorButton.Color),
         NumLockColor = Hex(NumLockColorButton.Color),
         LockedLevel = (int)LockedSlider.Value,
+        TimerBar = TimerBarBox.IsChecked == true,
+        TimerColor = Hex(TimerColorButton.Color),
+        TimerFlashColor = Hex(TimerFlashColorButton.Color),
+        SteamDownloadBar = SteamBox.IsChecked == true,
+        SteamColor = Hex(SteamColorButton.Color),
+        SteamDoneColor = Hex(SteamDoneColorButton.Color),
     };
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -206,7 +221,7 @@ public partial class LivePage : UserControl
         var s = _device.Settings;
         string msg = $"Save this {LiveEngine.Describe(Read())} as your per-key colors?\n\n"
                      + "Unlike the live effect, these stay on the keyboard without the app. Your current key colors are backed up first, so you can undo it on the Profiles & backup page.";
-        if (MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
 
         s.PerKeyColors = still.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
         s.PerKeyBrightness = Sonix.Keyboard.LightSettings.MaxLevel;
@@ -231,7 +246,9 @@ public partial class LivePage : UserControl
         else _engine.StartTimer(TimeSpan.FromMinutes(TimerSlider.Value));
     }
 
-    private void Flash_Click(object sender, RoutedEventArgs e) => _engine?.Flash();
+    private void Flash_Click(object sender, RoutedEventArgs e) => _engine?.Flash(Hex(TimerFlashColorButton.Color));
+
+    private void SteamTest_Click(object sender, RoutedEventArgs e) => _engine?.TestSteamBar();
 
 
     private void AttentionColors_Click(object sender, RoutedEventArgs e)

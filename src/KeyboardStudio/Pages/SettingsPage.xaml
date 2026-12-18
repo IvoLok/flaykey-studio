@@ -116,6 +116,21 @@
                 </DockPanel>
             </Border>
 
+            <TextBlock Text="Updates" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Content="Change folder…" Click="UpdateFolder_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="UpdateButton" Style="{StaticResource Primary}" Content="Install update" Padding="16,8" Click="Update_Click"/>
+                    </StackPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.ArrowSync}" Foreground="{DynamicResource Fg1}" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="UpdateTitle" Style="{StaticResource RowTitle}" Text="Install update"/>
+                        <TextBlock x:Name="UpdateHint" Style="{StaticResource RowHint}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <TextBlock Text="About" Style="{StaticResource Section}"/>
             <Border Style="{StaticResource Row}">
                 <DockPanel>

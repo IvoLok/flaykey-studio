@@ -54,7 +54,7 @@
                             <Button x:Name="PlayButton" Style="{StaticResource Primary}" Content="Start" MinWidth="96" Margin="0,0,8,8" Click="Play_Click" AutomationProperties.AutomationId="live-play"/>
                             <Button x:Name="SaveButton" Content="Save this look as my key colors" Margin="0,0,8,8" Click="Save_Click" AutomationProperties.AutomationId="live-save"/>
                         </WrapPanel>
-                        <CheckBox x:Name="StartWithAppBox" Content="Start this effect when Keyboard Studio starts" Click="Setting_Changed" Margin="0,4,0,0"/>
+                        <CheckBox x:Name="StartWithAppBox" Content="Start this effect when KeyGlow Studio starts" Click="Setting_Changed" Margin="0,4,0,0"/>
                         <TextBlock x:Name="ActionStatus" Style="{StaticResource RowHint}" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
@@ -162,7 +162,7 @@
                                             <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Speaker2}" Foreground="{DynamicResource Fg1}"/>
                                             <StackPanel>
                                                 <TextBlock Style="{StaticResource RowTitle}" Text="Volume"/>
-                                                <TextBlock Style="{StaticResource RowHint}" Text="The level shows on the number row when it changes"/>
+                                                <TextBlock Style="{StaticResource RowHint}" Text="The level shows on the number row when it changes; it flashes white at 100%"/>
                                             </StackPanel>
                                         </DockPanel>
                                     </StackPanel>
@@ -190,6 +190,16 @@
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource Row}">
+                                    <DockPanel>
+                                        <CheckBox x:Name="DiscordSoundBox" DockPanel.Dock="Right" Click="Setting_Changed" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Discord message sound alert"/>
+                                        <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Games}" Foreground="{DynamicResource Fg1}"/>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource RowTitle}" Text="Discord messages in games"/>
+                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="Discord doesn't blink its taskbar button while you play, so this listens for its message sound instead (voice chat is ignored). Pulses in Discord's color from App colors. Needs Discord's notification sounds on."/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource Row}">
                                     <StackPanel>
                                         <DockPanel>
                                             <CheckBox x:Name="ClipboardBox" DockPanel.Dock="Right" Click="Setting_Changed" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Copy alert"/>
@@ -213,16 +223,49 @@
                                             <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Timer}" Foreground="{DynamicResource Fg1}"/>
                                             <StackPanel>
                                                 <TextBlock Style="{StaticResource RowTitle}" Text="Timer"/>
-                                                <TextBlock Style="{StaticResource RowHint}" Text="The keyboard flashes when the time is up"/>
+                                                <TextBlock Style="{StaticResource RowHint}" Text="F1–F12 count down, and the keyboard flashes when the time is up"/>
                                             </StackPanel>
                                         </DockPanel>
                                         <StackPanel Style="{StaticResource RowOptions}">
                                             <c:LabeledSlider x:Name="TimerSlider" Label="Minutes" Minimum="1" Maximum="120" Integer="True" Format="{}{0:0} min"/>
+                                            <CheckBox x:Name="TimerBarBox" Content="Count down on F1–F12" Click="Setting_Changed" Margin="0,4,0,8" AutomationProperties.AutomationId="live-timer-bar"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                <TextBlock Text="Bar" VerticalAlignment="Center" Width="90" Foreground="{DynamicResource Fg1}"/>
+                                                <c:ColorButton x:Name="TimerColorButton" ColorChanged="Setting_Changed"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                <TextBlock Text="Time's up" VerticalAlignment="Center" Width="90" Foreground="{DynamicResource Fg1}"/>
+                                                <c:ColorButton x:Name="TimerFlashColorButton" ColorChanged="Setting_Changed"/>
+                                            </StackPanel>
                                             <WrapPanel Margin="0,6,0,0">
                                                 <Button x:Name="TimerButton" Content="Start timer" Margin="0,0,8,0" Click="Timer_Click" AutomationProperties.AutomationId="live-timer"/>
                                                 <Button Content="Test flash" Click="Flash_Click" AutomationProperties.AutomationId="live-flash"/>
                                             </WrapPanel>
                                             <TextBlock x:Name="TimerText" Style="{StaticResource RowHint}" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Row}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <CheckBox x:Name="SteamBox" DockPanel.Dock="Right" Click="Setting_Changed" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Steam download bar"/>
+                                            <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.ArrowDown}" Foreground="{DynamicResource Fg1}"/>
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource RowTitle}" Text="Steam download"/>
+                                                <TextBlock Style="{StaticResource RowHint}" Text="F1–F12 fill up while Steam downloads, and flash when it's done"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=SteamBox, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                <TextBlock Text="Progress" VerticalAlignment="Center" Width="90" Foreground="{DynamicResource Fg1}"/>
+                                                <c:ColorButton x:Name="SteamColorButton" ColorChanged="Setting_Changed"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                <TextBlock Text="Done" VerticalAlignment="Center" Width="90" Foreground="{DynamicResource Fg1}"/>
+                                                <c:ColorButton x:Name="SteamDoneColorButton" ColorChanged="Setting_Changed"/>
+                                            </StackPanel>
+                                            <Button Content="Test" HorizontalAlignment="Left" Click="SteamTest_Click" AutomationProperties.AutomationId="live-steam-test"/>
+                                            <TextBlock x:Name="SteamText" Style="{StaticResource RowHint}" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>

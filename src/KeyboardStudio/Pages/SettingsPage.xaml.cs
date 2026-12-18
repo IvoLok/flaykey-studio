@@ -38,9 +38,10 @@ public partial class SettingsPage : UserControl
         BatteryWarnBox.IsChecked = s.BatteryWarn;
         BatteryWarnSlider.Value = s.BatteryWarnPercent;
         BatteryPollSlider.Value = s.BatteryPollSeconds;
-        AboutText.Text = $"Keyboard Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)} · open replacement for the {string.Join(" and ", Sonix.Keyboard.KeyboardModel.All.Select(m => m.Name))} drivers, " +
+        AboutText.Text = $"KeyGlow Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)} · open replacement for the {string.Join(" and ", Sonix.Keyboard.KeyboardModel.All.Select(m => m.Name))} drivers, " +
                          "built from a reverse-engineered protocol. Settings live in " + AppSettings.Folder;
         _loading = false;
+        ShowUpdateState();
     }
 
     private void SetAccent(string hex)
@@ -97,6 +98,75 @@ public partial class SettingsPage : UserControl
         if (_loading) return;
         App.Settings.CommandDelayMs = (int)DelaySlider.Value;
         App.Settings.Save();
+    }
+
+    private async void ShowUpdateState()
+    {
+        var folder = Updater.SourceFolder;
+        if (folder is null)
+        {
+            UpdateTitle.Text = "Install update";
+            UpdateHint.Text = "Builds KeyGlow Studio from its project folder and installs it. Pick the folder first (the one with scripts\\install.cmd in it).";
+            return;
+        }
+        UpdateHint.Text = $"From {folder}. Checking for changes…";
+        var installed = Updater.InstalledAt;
+        var newest = await Task.Run(() => Updater.NewestSource(folder));
+        bool newer = installed is null || newest > installed.Value.AddSeconds(5);
+        UpdateTitle.Text = installed is null ? "Install KeyGlow Studio" : newer ? "Update available" : "Up to date";
+        UpdateHint.Text = (installed is null ? "Not installed yet. "
+                              : newer ? $"The code changed {newest:d MMM HH:mm}; the installed copy is from {installed:d MMM HH:mm}. "
+                              : $"The installed copy ({installed:d MMM HH:mm}) has the latest code. ")
+                          + $"Installing closes KeyGlow, runs the tests, builds and installs from {folder}, then starts it again. Settings are kept.";
+    }
+
+    private void UpdateFolder_Click(object sender, RoutedEventArgs e) => PickSourceFolder();
+
+    private string? PickSourceFolder()
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick the KeyGlow Studio project folder (the one with scripts\\install.cmd)" };
+        if (Updater.SourceFolder is { } current) dlg.InitialDirectory = current;
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return null;
+        var folder = dlg.FolderName;
+        // Also accept a folder inside the project, e.g. src or scripts.
+        for (var d = new System.IO.DirectoryInfo(folder); d is not null; d = d.Parent)
+            if (Updater.IsSourceFolder(d.FullName)) { folder = d.FullName; break; }
+        if (!Updater.IsSourceFolder(folder))
+        {
+            MessageBox.Show(Window.GetWindow(this), "That folder doesn't have scripts\\install.cmd and src\\KeyboardStudio in it.", "KeyGlow Studio",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+        App.Settings.SourceFolder = folder;
+        App.Settings.Save();
+        ShowUpdateState();
+        return folder;
+    }
+
+    private void Update_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = Updater.SourceFolder ?? PickSourceFolder();
+        if (folder is null) return;
+        if (App.Devices.Any(d => d.Service.IsBusy))
+        {
+            UpdateHint.Text = "The keyboard is busy (sending settings or a picture). Try again when it's done.";
+            return;
+        }
+        var answer = MessageBox.Show(Window.GetWindow(this),
+            "KeyGlow Studio closes, a window runs the tests, builds and installs the new version, then KeyGlow starts again. " +
+            "If something fails, your current version stays and starts again.\n\nInstall the update now?",
+            "Install update", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.OK) return;
+        try
+        {
+            Updater.Start(folder);
+        }
+        catch (Exception ex)
+        {
+            UpdateHint.Text = "Couldn't start the update: " + ex.Message;
+            return;
+        }
+        ((App)Application.Current).ExitApp();
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e)

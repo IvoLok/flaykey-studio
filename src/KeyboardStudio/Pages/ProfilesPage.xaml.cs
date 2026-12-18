@@ -201,10 +201,21 @@ public partial class ProfilesPage : UserControl
         // An app can only pick one profile.
         foreach (var other in Settings.Profiles.Where(o => o != p))
             other.Apps.RemoveAll(result.Contains);
+        bool added = result.Except(p.Apps).Any();
         p.Apps = result;
+        // Adding an app means it should switch: turn automatic switching on (it stays off if turned off by hand and
+        // the list only lost apps or stayed the same).
+        bool turnedOn = added && !Settings.AutoSwitchProfiles;
+        if (turnedOn)
+        {
+            Settings.AutoSwitchProfiles = true;
+            AutoSwitchBox.IsChecked = true;
+            if (Settings.Active is { } active) AutoSwitcher.NoteManual(_device, active);
+        }
         Settings.Save();
         ProfileStatus.Text = result.Count == 0 ? $"\"{p.Name}\" has no apps." : $"\"{p.Name}\" is picked for: {string.Join(", ", result)}.";
-        if (result.Count > 0 && !Settings.AutoSwitchProfiles) ProfileStatus.Text += " Turn on automatic switching below to use it.";
+        if (turnedOn) ProfileStatus.Text += " Automatic switching is on now.";
+        else if (result.Count > 0 && !Settings.AutoSwitchProfiles) ProfileStatus.Text += " Turn on automatic switching below to use it.";
     }
 
     private void Rename(Profile p)
@@ -232,7 +243,7 @@ public partial class ProfilesPage : UserControl
 
     private void ImportProfile_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = SetupFile.Filter, Title = "Import a Keyboard Studio setup" };
+        var dlg = new OpenFileDialog { Filter = SetupFile.Filter, Title = "Import a KeyGlow Studio setup" };
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
@@ -366,5 +377,5 @@ public partial class ProfilesPage : UserControl
     }
 
     private bool Confirm(string msg) =>
-        MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
 }

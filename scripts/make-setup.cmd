@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Makes publish\KeyboardStudio-Setup.exe: one file that installs Keyboard Studio for the current user (no admin
+rem Makes publish\KeyboardStudio-Setup.exe: one file that installs KeyGlow Studio for the current user (no admin
 rem rights), with a Start menu shortcut and an entry under Settings > Apps to uninstall it. Runs the tests first.
 rem The PC it's installed on needs the .NET 8 Desktop Runtime (part of the .NET 8 SDK):
 rem https://dotnet.microsoft.com/download/dotnet/8.0

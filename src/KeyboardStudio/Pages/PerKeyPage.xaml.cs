@@ -229,7 +229,7 @@ public partial class PerKeyPage : UserControl
         if (same is not null)
         {
             if (MessageBox.Show(Window.GetWindow(this), $"There's already a layout called \"{same.Name}\". Replace it with the current colors?",
-                    "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                    "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
             ReplaceLayout(same, layout);
             return;
         }

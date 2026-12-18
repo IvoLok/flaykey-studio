@@ -30,7 +30,7 @@ public static class AttentionWatcher
     {
         if (_window is not null) return;
         // A hidden top-level window (never shown, kept off Alt+Tab): message-only windows don't get shell-hook messages.
-        _window = new HwndSource(new HwndSourceParameters("Keyboard Studio attention") { WindowStyle = unchecked((int)0x80000000) /* WS_POPUP */, ExtendedWindowStyle = 0x80 /* WS_EX_TOOLWINDOW */, Width = 0, Height = 0 });
+        _window = new HwndSource(new HwndSourceParameters("KeyGlow Studio attention") { WindowStyle = unchecked((int)0x80000000) /* WS_POPUP */, ExtendedWindowStyle = 0x80 /* WS_EX_TOOLWINDOW */, Width = 0, Height = 0 });
         _shellMessage = RegisterWindowMessage("SHELLHOOK");
         _shellHook = _shellMessage != 0 && RegisterShellHookWindow(_window.Handle);
         _clipboard = AddClipboardFormatListener(_window.Handle);

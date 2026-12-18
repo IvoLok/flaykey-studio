@@ -7,7 +7,7 @@ using Microsoft.Win32;
 namespace KeyboardStudioSetup;
 
 /// <summary>
-/// Installs Keyboard Studio for the current user, without admin rights, like scripts\install.cmd does from source:
+/// Installs KeyGlow Studio for the current user, without admin rights, like scripts\install.cmd does from source:
 /// the program in %LOCALAPPDATA%\Programs\KeyboardStudio, a Start menu shortcut, an entry under Settings > Apps
 /// (with this setup copied there as Uninstall.exe), and "start with Windows" moved to the installed copy if it was on.
 /// Settings stay in %LOCALAPPDATA%\KeyboardStudio, also when uninstalling.
@@ -17,7 +17,7 @@ namespace KeyboardStudioSetup;
 /// </summary>
 internal static class Program
 {
-    private const string AppName = "Keyboard Studio";
+    private const string AppName = "KeyGlow Studio";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValue = "KeyboardStudio"; // the name the app's own "Start with Windows" uses
 
@@ -29,6 +29,8 @@ internal static class Program
     private static string AppExe => Path.Combine(InstallDir, "KeyboardStudio.exe");
     private static string UninstallExe => Path.Combine(InstallDir, "Uninstall.exe");
     private static string Shortcut => Path.Combine(MenuDir, AppName + ".lnk");
+    /// <summary>The shortcut's name before the app was renamed to KeyGlow Studio.</summary>
+    private static string OldShortcut => Path.Combine(MenuDir, "Keyboard Studio.lnk");
 
     private static string Env(string name, string fallback) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : fallback;
@@ -66,7 +68,7 @@ internal static class Program
             try { path = p.MainModule?.FileName; } catch { }
             if (path is not null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(AppExe), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
-                    "Keyboard Studio is running. Quit it from its tray icon (right-click, Exit), then try again.");
+                    "KeyGlow Studio is running. Quit it from its tray icon (right-click, Exit), then try again.");
         }
     }
 
@@ -92,6 +94,7 @@ internal static class Program
 
         // Start menu shortcut.
         Directory.CreateDirectory(MenuDir);
+        if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
         var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host isn't available to make the Start menu shortcut.");
         dynamic shell = Activator.CreateInstance(shellType)!;
         dynamic link = shell.CreateShortcut(Shortcut);
@@ -116,7 +119,7 @@ internal static class Program
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
 
-        // If Keyboard Studio already starts with Windows (from another copy), start the installed one instead.
+        // If KeyGlow Studio already starts with Windows (from another copy), start the installed one instead.
         if (TouchAutostart)
         {
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
@@ -129,7 +132,7 @@ internal static class Program
     private static int Uninstall(bool quiet)
     {
         if (!quiet && MessageBox.Show(
-                "Remove Keyboard Studio from this PC?\n\nYour settings, profiles and backups stay in " +
+                "Remove KeyGlow Studio from this PC?\n\nYour settings, profiles and backups stay in " +
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeyboardStudio") +
                 ", so a reinstall picks them up again.",
                 AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
@@ -143,6 +146,7 @@ internal static class Program
                 run.DeleteValue(RunValue);
         }
         if (File.Exists(Shortcut)) File.Delete(Shortcut);
+        if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         if (File.Exists(AppExe)) File.Delete(AppExe);
 
@@ -155,7 +159,7 @@ internal static class Program
         else if (Directory.Exists(InstallDir))
             Directory.Delete(InstallDir, recursive: true);
 
-        if (!quiet) MessageBox.Show("Keyboard Studio was removed.", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (!quiet) MessageBox.Show("KeyGlow Studio was removed.", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
     }
 
@@ -169,14 +173,14 @@ internal static class Program
 internal sealed class SetupForm : Form
 {
     private readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly CheckBox _start = new() { Text = "Start Keyboard Studio when done", Checked = true, AutoSize = true };
+    private readonly CheckBox _start = new() { Text = "Start KeyGlow Studio when done", Checked = true, AutoSize = true };
     private readonly Button _install = new() { AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
     private readonly Button _close = new() { Text = "Cancel", AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = DialogResult.Cancel };
 
     public SetupForm()
     {
         bool update = Program.IsInstalled;
-        Text = "Keyboard Studio Setup";
+        Text = "KeyGlow Studio Setup";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -185,11 +189,11 @@ internal sealed class SetupForm : Form
         ClientSize = new Size(540, 290);
         Padding = new Padding(24, 20, 24, 16);
 
-        var title = new Label { Text = update ? "Update Keyboard Studio" : "Install Keyboard Studio", Font = new Font("Segoe UI Semibold", 15f), AutoSize = true };
+        var title = new Label { Text = update ? "Update KeyGlow Studio" : "Install KeyGlow Studio", Font = new Font("Segoe UI Semibold", 15f), AutoSize = true };
         var text = new Label
         {
             AutoSize = false, Height = 130, Dock = DockStyle.Top,
-            Text = (update ? "Replaces the installed copy with this version. " : "Installs Keyboard Studio for your Windows account, with a Start menu shortcut. ") +
+            Text = (update ? "Replaces the installed copy with this version. " : "Installs KeyGlow Studio for your Windows account, with a Start menu shortcut. ") +
                    "No admin rights are needed.\n\nInstalls to: " + Program.Where +
                    "\nYour settings, profiles and backups are kept. Nothing is sent to the keyboard.",
         };
@@ -224,7 +228,7 @@ internal sealed class SetupForm : Form
         try
         {
             string version = Program.Install();
-            _status.Text = $"Keyboard Studio {version} is installed.";
+            _status.Text = $"KeyGlow Studio {version} is installed.";
             if (_start.Checked) Program.StartApp();
             _install.Visible = false;
             _start.Enabled = false;

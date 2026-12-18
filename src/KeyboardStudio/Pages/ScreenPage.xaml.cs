@@ -179,7 +179,7 @@ public partial class ScreenPage : UserControl
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (_row is null) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"Delete \"{_row.Name}\" from the library?", "Keyboard Studio",
+        if (MessageBox.Show(Window.GetWindow(this), $"Delete \"{_row.Name}\" from the library?", "KeyGlow Studio",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Library.Delete(_row.Item);
         _row = null;

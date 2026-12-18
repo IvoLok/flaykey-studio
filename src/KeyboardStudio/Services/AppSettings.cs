@@ -26,6 +26,11 @@ public sealed class AppSettings
     public bool BatteryWarn { get; set; } = true;
     public int BatteryWarnPercent { get; set; } = 20;
 
+    /// <summary>Folders the user added to the profile app picker: each subfolder is a game (or the folder itself is one).</summary>
+    public List<string> GameFolders { get; set; } = [];
+    /// <summary>The project folder updates are built from, if picked by hand (install.cmd also leaves source.txt next to the exe).</summary>
+    public string? SourceFolder { get; set; }
+
     /// <summary><see cref="KeyboardModel.Id"/> of the keyboard shown last.</summary>
     public string? LastDevice { get; set; }
 

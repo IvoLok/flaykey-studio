@@ -7,7 +7,7 @@ static int Usage()
 {
     var models = string.Join(" | ", KeyboardModel.All.Select(m => $"{m.Id} ({m.Name})"));
     Console.WriteLine($"""
-        kbstudio - Keyboard Studio command line tool for SONiX-based AJAZZ and AULA keyboards
+        kbstudio - KeyGlow Studio command line tool for SONiX-based AJAZZ and AULA keyboards
 
           kbstudio [--model ID] <command> ...
                 --model picks the keyboard: {models}.

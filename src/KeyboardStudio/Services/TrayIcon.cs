@@ -23,7 +23,7 @@ public sealed class TrayIcon : IDisposable
         _icon = new Forms.NotifyIcon
         {
             Icon = AppIcon.CreateIcon(32),
-            Text = "Keyboard Studio",
+            Text = "KeyGlow Studio",
             Visible = true,
             ContextMenuStrip = menu,
         };
@@ -33,7 +33,7 @@ public sealed class TrayIcon : IDisposable
     private void BuildMenu(Forms.ContextMenuStrip menu, Action show, Action exit)
     {
         menu.Items.Clear();
-        menu.Items.Add("Open Keyboard Studio", null, (_, _) => show());
+        menu.Items.Add("Open KeyGlow Studio", null, (_, _) => show());
         foreach (var d in App.Devices)
         {
             var device = d;
@@ -99,26 +99,122 @@ public sealed class TrayIcon : IDisposable
     }
 }
 
-/// <summary>App icon drawn in code: a little keyboard with a glowing screen.</summary>
+/// <summary>
+/// KeyGlow Studio's icon, drawn in code: a keycap on a dark rounded square, glowing in the accent color from below.
+/// The window and tray use the user's accent; app.ico (the program file, Start menu, Settings > Apps) is the default
+/// accent, made from <see cref="Draw(int, Color)"/> at each size.
+/// </summary>
 public static class AppIcon
 {
+    public static readonly Color DefaultAccent = Color.FromArgb(0xB4, 0x8C, 0xFF);
+
     public static Bitmap Draw(int size)
     {
-        var accent = ThemeManager.ParseColor(App.Settings.Accent, System.Windows.Media.Color.FromRgb(0xB4, 0x8C, 0xFF));
+        var a = ThemeManager.ParseColor(App.Settings.Accent, System.Windows.Media.Color.FromRgb(0xB4, 0x8C, 0xFF));
+        return Draw(size, Color.FromArgb(a.R, a.G, a.B));
+    }
+
+    /// <summary>Drawn four times larger and scaled down, so small sizes stay smooth.</summary>
+    public static Bitmap Draw(int size, Color accent)
+    {
+        int big = size * 4;
+        using var hi = new Bitmap(big, big);
+        using (var g = Graphics.FromImage(hi))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            float u = big;
+            RectangleF R(float x0, float y0, float x1, float y1) => new(x0 * u, y0 * u, (x1 - x0) * u, (y1 - y0) * u);
+            Color Mix(Color a, Color b, float t) => Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+            var light = Mix(accent, Color.White, 0.55f);
+
+            // Background: a dark rounded square.
+            var bgRect = R(0.02f, 0.02f, 0.98f, 0.98f);
+            using (var bg = Rounded(bgRect, 0.22f * u))
+            using (var bgBrush = new LinearGradientBrush(bgRect, Color.FromArgb(0x2A, 0x2B, 0x36), Color.FromArgb(0x10, 0x11, 0x16), 90f))
+                g.FillPath(bgBrush, bg);
+
+            // The glow under the key: a wide soft one and a brighter core.
+            using (var clip = Rounded(bgRect, 0.22f * u))
+            {
+                g.SetClip(clip);
+                foreach (var (x0, y0, x1, y1, alpha) in new[] { (-0.1f, 0.42f, 1.1f, 1.12f, 255), (0.12f, 0.58f, 0.88f, 0.92f, 255) })
+                {
+                    using var glowPath = new GraphicsPath();
+                    glowPath.AddEllipse(R(x0, y0, x1, y1));
+                    using var glow = new PathGradientBrush(glowPath)
+                    {
+                        CenterColor = Color.FromArgb(alpha, alpha == 255 && y0 > 0.5f ? light : accent),
+                        SurroundColors = [Color.FromArgb(0, accent)],
+                        CenterPoint = new PointF(0.5f * u, 0.76f * u),
+                    };
+                    g.FillPath(glow, glowPath);
+                }
+                g.ResetClip();
+            }
+
+            // Keycap skirt: narrower at the top like a real keycap, rounded with a round-join outline in the same
+            // brush, lit by the glow from below.
+            var skirt = new[] { new PointF(0.29f * u, 0.20f * u), new PointF(0.71f * u, 0.20f * u), new PointF(0.77f * u, 0.70f * u), new PointF(0.23f * u, 0.70f * u) };
+            var skirtRect = R(0.2f, 0.14f, 0.8f, 0.78f);
+            using (var outline = new Pen(Color.FromArgb(170, 0x12, 0x11, 0x18), 0.17f * u) { LineJoin = LineJoin.Round })
+                g.DrawPolygon(outline, skirt);
+            using (var skirtBrush = new LinearGradientBrush(skirtRect, Color.FromArgb(0x2E, 0x2B, 0x3C), Mix(Color.FromArgb(0x2E, 0x2B, 0x3C), accent, 0.62f), 90f))
+            {
+                g.FillPolygon(skirtBrush, skirt);
+                using var round = new Pen(skirtBrush, 0.12f * u) { LineJoin = LineJoin.Round };
+                g.DrawPolygon(round, skirt);
+            }
+            // Top face, set toward the back of the key.
+            var topRect = R(0.30f, 0.17f, 0.70f, 0.53f);
+            using (var top = Rounded(topRect, 0.07f * u))
+            using (var topBrush = new LinearGradientBrush(topRect, Mix(Color.FromArgb(0x55, 0x50, 0x70), accent, 0.15f), Color.FromArgb(0x3A, 0x36, 0x4C), 90f))
+                g.FillPath(topBrush, top);
+
+            // Where the light comes out under the key.
+            using (var edge = Rounded(R(0.20f, 0.745f, 0.80f, 0.795f), 0.025f * u))
+            using (var edgeBrush = new SolidBrush(light))
+                g.FillPath(edgeBrush, edge);
+        }
+
         var bmp = new Bitmap(size, size);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        float s = size / 32f;
-        using var body = new SolidBrush(Color.FromArgb(0x26, 0x2A, 0x33));
-        using var screen = new SolidBrush(Color.FromArgb(accent.R, accent.G, accent.B));
-        using var key = new SolidBrush(Color.FromArgb(0xA9, 0xAF, 0xBC));
-        g.FillPath(body, Rounded(new RectangleF(1 * s, 7 * s, 30 * s, 19 * s), 4 * s));
-        g.FillRectangle(screen, 20 * s, 10 * s, 8 * s, 5 * s);
-        for (int r = 0; r < 2; r++)
-            for (int c = 0; c < 4; c++)
-                g.FillRectangle(key, (4 + c * 4) * s, (10 + r * 4) * s, 3 * s, 3 * s);
-        g.FillRectangle(key, 4 * s, 19 * s, 24 * s, 3 * s);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(hi, new Rectangle(0, 0, size, size));
+        }
         return bmp;
+    }
+
+    /// <summary>A Windows .ico with PNG images at the given sizes (how app.ico is made).</summary>
+    public static void WriteIco(string path, Color accent, params int[] sizes)
+    {
+        var images = sizes.Select(s =>
+        {
+            using var bmp = Draw(s, accent);
+            using var ms = new System.IO.MemoryStream();
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            return (Size: s, Png: ms.ToArray());
+        }).ToList();
+        using var f = new System.IO.BinaryWriter(System.IO.File.Create(path));
+        f.Write((short)0);
+        f.Write((short)1);
+        f.Write((short)images.Count);
+        int offset = 6 + 16 * images.Count;
+        foreach (var (s, png) in images)
+        {
+            f.Write((byte)(s >= 256 ? 0 : s));
+            f.Write((byte)(s >= 256 ? 0 : s));
+            f.Write((byte)0);
+            f.Write((byte)0);
+            f.Write((short)1);
+            f.Write((short)32);
+            f.Write(png.Length);
+            f.Write(offset);
+            offset += png.Length;
+        }
+        foreach (var (_, png) in images) f.Write(png);
     }
 
     public static Icon CreateIcon(int size)

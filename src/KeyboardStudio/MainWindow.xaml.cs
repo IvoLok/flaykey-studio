@@ -218,6 +218,7 @@ public partial class MainWindow : Window
                 "perkey" => new PerKeyPage(),
                 "keys" => new KeysPage(),
                 "macros" => new MacrosPage(),
+                "tester" => new TesterPage(),
                 "keyboard" => new KeyboardPage(),
                 "live" => new LivePage(),
                 "profiles" => new ProfilesPage(),

@@ -1,4 +1,4 @@
-﻿using System.Threading;
+using System.Threading;
 using System.Windows;
 using KeyboardStudio.Services;
 using Sonix.Keyboard;
@@ -106,6 +106,7 @@ public partial class App : Application
         }
         AutoSwitcher.Start();
         Services.Live.AttentionWatcher.Start();
+        Services.Live.DiscordPings.Start();
         UpdateTrayText();
     }
 
@@ -113,7 +114,7 @@ public partial class App : Application
     {
         var parts = Devices.Where(d => d.Service.BatteryPercent is not null)
             .Select(d => $"{d.Model.ShortName} {d.Service.BatteryPercent}%{(d.Service.IsWireless ? "" : $" ({BatteryFormat.Age(d.Service)})")}");
-        _tray?.SetText(string.Join(" · ", new[] { "Keyboard Studio" }.Concat(parts)));
+        _tray?.SetText(string.Join(" · ", new[] { "KeyGlow Studio" }.Concat(parts)));
     }
 
     private void OnBatteryChanged(DeviceContext d)

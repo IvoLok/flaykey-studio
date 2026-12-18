@@ -397,7 +397,7 @@ public partial class KeysPage : UserControl
         string msg = $"Copy {copy.Count} remap{(copy.Count == 1 ? "" : "s")} to {targetName}?"
                      + (replaced.Count > 0 ? $"\n\nThis replaces what {string.Join(", ", replaced.Take(6))}{(replaced.Count > 6 ? $" and {replaced.Count - 6} more" : "")} already {(replaced.Count == 1 ? "does" : "do")} there." : "")
                      + "\n\nOther keys there stay as they are. Nothing is sent until you press Apply.";
-        if (MessageBox.Show(Window.GetWindow(this), msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         foreach (var (index, action) in copy) target[index] = action;
         Save();
         Refresh();

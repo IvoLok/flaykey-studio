@@ -37,7 +37,7 @@ public static class SendChanges
         string msg = $"Write {List(sections)} to the {device.Model.Name}?\n\nWhat's on the keyboard now is backed up first.";
         if (unknown.Count > 0)
             msg += $"\n\nThe app doesn't know what the keyboard holds for {List(unknown)} (it was last set by the stock app or an older version), so that part can't be backed up.";
-        if (MessageBox.Show(owner!, msg, "Keyboard Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return null;
+        if (MessageBox.Show(owner!, msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return null;
         return await keyboard.SendSetupAsync(target, "Send changes") ? "Done. The keyboard is up to date." : keyboard.Status;
     }
 }

@@ -23,7 +23,7 @@ public static class Prompt
 
         var w = new Window
         {
-            Title = "Keyboard Studio", Content = panel, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight,
+            Title = "KeyGlow Studio", Content = panel, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
         };
         w.SetResourceReference(Window.BackgroundProperty, "Bg1");

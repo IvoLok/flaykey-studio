@@ -26,6 +26,12 @@ public sealed class KeyboardService : IDisposable
 
     public bool IsConnected => _kb is not null;
     public bool IsBusy { get; private set; }
+
+    /// <summary>Counts settings writes (finished or failed), so the live lighting knows its reading of the key colors is out of date.</summary>
+    public int Writes { get; private set; }
+
+    /// <summary>When the last settings write ended. The keyboard needs a moment after it before its colors can be read back.</summary>
+    public DateTime LastWriteAt { get; private set; } = DateTime.MinValue;
     public string Status { get; private set; } = "Looking for keyboard...";
 
     /// <summary>True while the keyboard answers over the dongle (2.4G mode).</summary>
@@ -261,10 +267,13 @@ public sealed class KeyboardService : IDisposable
         }
 
         var before = _settings.OnKeyboard.Clone();
+        Writes++;
         bool ok = await RunAsync(kb =>
         {
             foreach (var s in sections) Write(kb, target, s);
         }, doneMessage ?? $"{reason}: {string.Join(", ", sections.Select(KeyboardSetup.Name))} sent");
+        Writes++;
+        LastWriteAt = DateTime.Now;
         if (!ok) return false;
 
         Backups.Record(before, target, sections, reason);
@@ -316,7 +325,8 @@ public sealed class KeyboardService : IDisposable
         timing = default;
         error = null;
         var kb = _kb;
-        if (kb is null || IsBusy) return false;
+        // Never alongside a settings write: interleaved transfers can make the keyboard drop what was written.
+        if (kb is null || IsBusy || !_gate.Wait(0)) return false;
         try
         {
             bool ok = kb.SendRealtimeFrame(data512);
@@ -328,6 +338,10 @@ public sealed class KeyboardService : IDisposable
             error = ex.Message;
             return false; // unplugged; the 2-second poll notices and reconnects
         }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <summary>
@@ -338,7 +352,7 @@ public sealed class KeyboardService : IDisposable
     {
         error = null;
         var kb = _kb;
-        if (kb is null || IsBusy) return null;
+        if (kb is null || IsBusy || !_gate.Wait(0)) return null;
         try
         {
             var table = kb.ReadCustomTable();
@@ -352,6 +366,10 @@ public sealed class KeyboardService : IDisposable
         {
             error = ex.Message;
             return null;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 

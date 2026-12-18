@@ -18,7 +18,7 @@ public sealed class MacroFile
     public DateTime Exported { get; set; } = DateTime.Now;
     public List<Macro> Macros { get; set; } = new();
 
-    public static string Filter => $"Keyboard Studio macros (*{Extension})|*{Extension}|All files (*.*)|*.*";
+    public static string Filter => $"KeyGlow Studio macros (*{Extension})|*{Extension}|All files (*.*)|*.*";
 
     public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, KeyboardSetup.Json));
 
@@ -32,10 +32,10 @@ public sealed class MacroFile
         }
         catch (JsonException)
         {
-            throw new InvalidDataException("This isn't a Keyboard Studio macro file.");
+            throw new InvalidDataException("This isn't a KeyGlow Studio macro file.");
         }
-        if (f is null || f.Format != FormatName) throw new InvalidDataException("This isn't a Keyboard Studio macro file.");
-        if (f.Version > 1) throw new InvalidDataException("This file was made by a newer version of Keyboard Studio.");
+        if (f is null || f.Format != FormatName) throw new InvalidDataException("This isn't a KeyGlow Studio macro file.");
+        if (f.Version > 1) throw new InvalidDataException("This file was made by a newer version of KeyGlow Studio.");
         f.Macros ??= new();
         var errors = new List<string>();
         foreach (var m in f.Macros)
@@ -47,7 +47,7 @@ public sealed class MacroFile
             else if (m.Steps.Any(s => s.Action is MacroAction.MouseDown or MacroAction.MouseUp && s.Code is not (1 or 2 or 4 or 8 or 16)))
                 errors.Add($"'{m.Name}' presses an unknown mouse button");
         }
-        if (errors.Count > 0) throw new InvalidDataException("The file has values Keyboard Studio wouldn't send: " + string.Join("; ", errors.Distinct().Take(5)) + ".");
+        if (errors.Count > 0) throw new InvalidDataException("The file has values KeyGlow Studio wouldn't send: " + string.Join("; ", errors.Distinct().Take(5)) + ".");
         return f;
     }
 

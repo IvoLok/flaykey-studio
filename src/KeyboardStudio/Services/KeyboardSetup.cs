@@ -43,8 +43,11 @@ public sealed class KeyboardSetup
 {
     public static readonly IReadOnlyList<SetupSection> AllSections = Enum.GetValues<SetupSection>();
 
-    /// <summary>Order sections are written in: macros before keys, so a key never points at a macro that isn't there yet.</summary>
-    public static readonly IReadOnlyList<SetupSection> SendOrder = [SetupSection.Options, SetupSection.Macros, SetupSection.Keys, SetupSection.Lighting];
+    /// <summary>
+    /// Order sections are written in. Lighting first: it's what you see, and a profile switch shouldn't wait for the
+    /// slow key and macro writes to show it. Macros before keys, so a key never points at a macro that isn't there yet.
+    /// </summary>
+    public static readonly IReadOnlyList<SetupSection> SendOrder = [SetupSection.Lighting, SetupSection.Options, SetupSection.Macros, SetupSection.Keys];
 
     public LightingKind? Lighting { get; set; }
     public LightSettings? Light { get; set; }
@@ -227,7 +230,7 @@ public sealed class SetupFile
     public KeyboardSetup Setup { get; set; } = new();
 
     [JsonIgnore]
-    public static string Filter => $"Keyboard Studio setup (*{Extension})|*{Extension}|All files (*.*)|*.*";
+    public static string Filter => $"KeyGlow Studio setup (*{Extension})|*{Extension}|All files (*.*)|*.*";
 
     public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, KeyboardSetup.Json));
 
@@ -237,15 +240,15 @@ public sealed class SetupFile
         SetupFile? f;
         try
         {
-            if (new FileInfo(path).Length > 4 * 1024 * 1024) throw new InvalidDataException("The file is too big to be a Keyboard Studio setup.");
+            if (new FileInfo(path).Length > 4 * 1024 * 1024) throw new InvalidDataException("The file is too big to be a KeyGlow Studio setup.");
             f = JsonSerializer.Deserialize<SetupFile>(File.ReadAllText(path), KeyboardSetup.Json);
         }
         catch (JsonException)
         {
-            throw new InvalidDataException("This isn't a Keyboard Studio setup file.");
+            throw new InvalidDataException("This isn't a KeyGlow Studio setup file.");
         }
-        if (f is null || f.Format != FormatName) throw new InvalidDataException("This isn't a Keyboard Studio setup file.");
-        if (f.Version > 1) throw new InvalidDataException("This file was made by a newer version of Keyboard Studio.");
+        if (f is null || f.Format != FormatName) throw new InvalidDataException("This isn't a KeyGlow Studio setup file.");
+        if (f.Version > 1) throw new InvalidDataException("This file was made by a newer version of KeyGlow Studio.");
         if (f.Model != model.Id)
         {
             var other = KeyboardModel.ById(f.Model);
@@ -254,7 +257,7 @@ public sealed class SetupFile
         f.Setup ??= new();
         f.Apps ??= new();
         var errors = f.Setup.Validate(model, strict: true);
-        if (errors.Count > 0) throw new InvalidDataException("The file has values Keyboard Studio wouldn't send: " + string.Join("; ", errors.Distinct().Take(5)) + ".");
+        if (errors.Count > 0) throw new InvalidDataException("The file has values KeyGlow Studio wouldn't send: " + string.Join("; ", errors.Distinct().Take(5)) + ".");
         return f;
     }
 }

@@ -68,7 +68,7 @@ public static class ProfileManager
 public static class AutoSwitcher
 {
     /// <summary>How long an app must stay in front before switching, so alt-tabbing past it doesn't rewrite the keyboard.</summary>
-    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
 
     private static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private static readonly Dictionary<string, string?> Manual = new();
@@ -100,34 +100,12 @@ public static class AutoSwitcher
         return name.ToLowerInvariant();
     }
 
-    /// <summary>Process names of the apps that have a window, for the "add app" picker.</summary>
-    public static List<string> WindowedApps()
-    {
-        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var p in Process.GetProcesses())
-        {
-            try
-            {
-                if (p.Id != OwnPid && p.MainWindowHandle != IntPtr.Zero) names.Add(p.ProcessName.ToLowerInvariant());
-            }
-            catch (Exception)
-            {
-                // Exited or protected process.
-            }
-            finally
-            {
-                p.Dispose();
-            }
-        }
-        return names.ToList();
-    }
-
     private static string? ForegroundApp()
     {
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return null;
         GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == 0 || pid == OwnPid) return null; // opening Keyboard Studio itself never switches
+        if (pid == 0 || pid == OwnPid) return null; // opening KeyGlow Studio itself never switches
         try
         {
             using var p = Process.GetProcessById((int)pid);
