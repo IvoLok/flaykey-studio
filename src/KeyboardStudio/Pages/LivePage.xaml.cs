@@ -93,6 +93,8 @@ public partial class LivePage : UserControl
         WowDimSlider.Value = s.WowDim;
         DiscordVoiceBox.IsChecked = s.DiscordVoice;
         DiscordVoiceColorButton.Color = ThemeManager.ParseColor(s.DiscordVoiceColor, Colors.SlateBlue);
+        DiscordVoiceColor2Button.Color = ThemeManager.ParseColor(s.DiscordVoiceColor2, Colors.HotPink);
+        (s.DiscordVoiceColors switch { VoiceColors.One => VoiceOneColor, VoiceColors.Two => VoiceTwoColors, _ => VoiceAppColor }).IsChecked = true;
         HotkeyBox.IsChecked = s.EffectHotkeys;
         foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color") })
         {
@@ -306,6 +308,8 @@ public partial class LivePage : UserControl
         WowDim = (int)WowDimSlider.Value,
         DiscordVoice = DiscordVoiceBox.IsChecked == true,
         DiscordVoiceColor = Hex(DiscordVoiceColorButton.Color),
+        DiscordVoiceColor2 = Hex(DiscordVoiceColor2Button.Color),
+        DiscordVoiceColors = VoiceTwoColors.IsChecked == true ? VoiceColors.Two : VoiceOneColor.IsChecked == true ? VoiceColors.One : VoiceColors.App,
         EffectHotkeys = HotkeyBox.IsChecked == true,
     };
 
@@ -378,6 +382,10 @@ public partial class LivePage : UserControl
         CpuHint.Text = hint ?? "";
         CpuHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
         SpeedSlider.Visibility = music || cpu || typingSpeed || s.Effect == LiveEffect.WindowsAccent ? Visibility.Collapsed : Visibility.Visible;
+        VoiceColorRow.Visibility = s.DiscordVoiceColors == VoiceColors.App ? Visibility.Collapsed : Visibility.Visible;
+        VoiceAppHint.Visibility = s.DiscordVoiceColors == VoiceColors.App ? Visibility.Visible : Visibility.Collapsed;
+        VoiceTopLabel.Visibility = DiscordVoiceColor2Button.Visibility = s.DiscordVoiceColors == VoiceColors.Two ? Visibility.Visible : Visibility.Collapsed;
+        VoiceColorLabel.Text = s.DiscordVoiceColors == VoiceColors.Two ? "Bottom" : "Color";
         HotkeyChooseButton.Visibility = s.EffectHotkeys ? Visibility.Visible : Visibility.Collapsed;
         HotkeyHint.Text = !s.EffectHotkeys ? "Fn combos can't be used: the keyboard never tells Windows about Fn."
             : !EffectHotkeys.Working ? "Another app already uses Ctrl+Alt+→ / ←, so they can't switch effects."

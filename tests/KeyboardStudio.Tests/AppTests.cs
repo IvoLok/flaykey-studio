@@ -495,6 +495,12 @@ internal static class AppTests
         Check.Eq(0.0, LiveEngine.VoiceKeyFill(0.3, 1), "but not the top row");
         Check.Eq(1.0, LiveEngine.VoiceKeyFill(1, 1), "loud fills the top row");
         Check.True(LiveEngine.VoiceKeyFill(0.5, 0.5) is > 0 and < 1, "the edge row is partly lit");
+        var vs = new LiveSettings { DiscordVoiceColor = "#00FF00", DiscordVoiceColor2 = "#FF0000" };
+        Check.Eq((Rgb.Parse("#5865F2"), Rgb.Parse("#5865F2")), LiveEngine.VoiceMeterColors(vs), "Discord's color by default");
+        var custom = vs with { AttentionColors = new(StringComparer.OrdinalIgnoreCase) { ["discord"] = "#FFFF00" } };
+        Check.Eq((Rgb.Parse("#FFFF00"), Rgb.Parse("#FFFF00")), LiveEngine.VoiceMeterColors(custom), "follows Discord's app color");
+        Check.Eq((Rgb.Parse("#00FF00"), Rgb.Parse("#00FF00")), LiveEngine.VoiceMeterColors(vs with { DiscordVoiceColors = VoiceColors.One }), "one color");
+        Check.Eq((Rgb.Parse("#00FF00"), Rgb.Parse("#FF0000")), LiveEngine.VoiceMeterColors(vs with { DiscordVoiceColors = VoiceColors.Two }), "bottom and top");
 
         KeyStats.ResetForTests();
         var today = new DateTime(2026, 12, 19, 15, 0, 0);

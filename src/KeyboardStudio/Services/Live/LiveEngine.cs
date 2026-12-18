@@ -30,6 +30,16 @@ public enum LiveEffect
     WindowsAccent,
 }
 
+/// <summary>How the voice meter is colored.</summary>
+public enum VoiceColors
+{
+    /// <summary>Discord's color from the app colors (the same as its message pulse).</summary>
+    App,
+    One,
+    /// <summary>From the bottom color to the top color up each column.</summary>
+    Two,
+}
+
 public enum MusicStyle
 {
     /// <summary>Spectrum bars: low notes on the left, rising from the bottom row.</summary>
@@ -121,7 +131,11 @@ public sealed record LiveSettings
     public int NightLevel { get; init; } = 30;
     /// <summary>The number pad shows a moving level meter while someone talks in Discord voice chat.</summary>
     public bool DiscordVoice { get; init; }
+    public VoiceColors DiscordVoiceColors { get; init; } = VoiceColors.App;
+    /// <summary>The color with <see cref="VoiceColors.One"/>, the bottom color with <see cref="VoiceColors.Two"/>.</summary>
     public string DiscordVoiceColor { get; init; } = "#5865F2";
+    /// <summary>The top color with <see cref="VoiceColors.Two"/>.</summary>
+    public string DiscordVoiceColor2 { get; init; } = "#FF33B3";
     /// <summary>While World of Warcraft is in front, the keys bound to action bars light up in each bar's color.</summary>
     public bool WowKeybinds { get; init; }
     /// <summary>Colors of action bars 1..8 and of other spells (stance, pet, macros), see <see cref="WowBindings.Bars"/>.</summary>
@@ -439,7 +453,8 @@ public sealed partial class LiveEngine : IDisposable
                 {
                     // Someone talks: the number pad becomes a scrolling level meter (alerts after this draw over it).
                     EnsureBase(colors);
-                    DrawVoicePad(colors, ColorOr(cfg.DiscordVoiceColor, AttentionBlue));
+                    var (bottom, top) = VoiceMeterColors(cfg);
+                    DrawVoicePad(colors, bottom, top);
                     alert = true;
                 }
                 if (_timerEnd is { } end && DateTime.Now >= end)

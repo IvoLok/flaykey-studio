@@ -424,9 +424,19 @@
                                             <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="The number pad turns into a moving sound meter while someone talks in voice chat"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <StackPanel Style="{StaticResource RowOptions}" Orientation="Horizontal" Visibility="{Binding IsChecked, ElementName=DiscordVoiceBox, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="Color" Style="{StaticResource OptionLabel}"/>
-                                        <c:ColorButton x:Name="DiscordVoiceColorButton" ColorChanged="Setting_Changed"/>
+                                    <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=DiscordVoiceBox, Converter={StaticResource BoolToVis}}">
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <RadioButton x:Name="VoiceAppColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="Discord's color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-app"/>
+                                            <RadioButton x:Name="VoiceOneColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="One color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-one"/>
+                                            <RadioButton x:Name="VoiceTwoColors" Style="{StaticResource Segment}" GroupName="voice-colors" Content="Two colors" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-two"/>
+                                        </WrapPanel>
+                                        <StackPanel x:Name="VoiceColorRow" Orientation="Horizontal">
+                                            <TextBlock x:Name="VoiceColorLabel" Text="Color" Style="{StaticResource OptionLabel}"/>
+                                            <c:ColorButton x:Name="DiscordVoiceColorButton" ColorChanged="Setting_Changed" Margin="0,0,20,0"/>
+                                            <TextBlock x:Name="VoiceTopLabel" Text="Top" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
+                                            <c:ColorButton x:Name="DiscordVoiceColor2Button" ColorChanged="Setting_Changed"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="VoiceAppHint" Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="The same color as Discord's message pulse; change it under Alerts → App wants attention → App colors."/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

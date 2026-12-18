@@ -218,7 +218,7 @@ public sealed partial class LiveEngine
     /// The number pad as a level meter: each column fills from the bottom with the voice level, the right column now and
     /// each column to its left a little older; unlit pad keys go dark.
     /// </summary>
-    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb color)
+    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb bottom, Rgb top)
     {
         var pad = _pad ??= _keys.Where(k => k.Code is >= 0x53 and <= 0x63).ToList();
         if (pad.Count == 0) return;
@@ -232,7 +232,25 @@ public sealed partial class LiveEngine
             double height = 1 - (k.Y + k.H / 2.0 - minY) / (maxY - minY);
             int age = (VoiceColumns - 1 - column) * VoiceColumnLag;
             double level = history.Length > age ? history[history.Length - 1 - age] : 0;
+            var color = Rgb.Lerp(bottom, top, height);
             colors[k.Led] = Rgb.Lerp(color * 0.06, color, VoiceKeyFill(level, height));
+        }
+    }
+
+    /// <summary>The meter's bottom and top colors for the chosen coloring (the same color twice for one color).</summary>
+    internal static (Rgb Bottom, Rgb Top) VoiceMeterColors(LiveSettings cfg)
+    {
+        var discord = new Rgb(0x58 / 255.0, 0x65 / 255.0, 0xF2 / 255.0);
+        switch (cfg.DiscordVoiceColors)
+        {
+            case VoiceColors.Two:
+                return (ColorOr(cfg.DiscordVoiceColor, discord), ColorOr(cfg.DiscordVoiceColor2, discord));
+            case VoiceColors.One:
+                var one = ColorOr(cfg.DiscordVoiceColor, discord);
+                return (one, one);
+            default:
+                var app = ColorOr(AttentionWatcher.ColorFor(cfg, "discord") ?? cfg.AttentionColor, discord);
+                return (app, app);
         }
     }
 
