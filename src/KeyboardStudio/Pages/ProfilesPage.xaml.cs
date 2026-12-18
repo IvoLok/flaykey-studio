@@ -103,36 +103,10 @@ public partial class ProfilesPage : UserControl
         _ => KeyboardSetup.Name(s),
     };
 
-    /// <summary>Only the sections marked "not sent": sections the app never wrote are left alone (each page's Apply sends those).</summary>
-    private KeyboardSetup UnsentPart()
-    {
-        var current = Settings.CurrentSetup();
-        var part = new KeyboardSetup();
-        foreach (var s in Settings.NotSent()) part.CopySection(current, s);
-        return part;
-    }
-
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
-        var target = UnsentPart();
-        var sections = Keyboard.SectionsToSend(target);
-        if (sections.Count == 0)
-        {
-            SendStatus.Text = "Nothing to send: the keyboard has everything marked above.";
-            return;
-        }
-        if (!Keyboard.IsConnected)
-        {
-            SendStatus.Text = Keyboard.Status;
-            return;
-        }
-        var unknown = sections.Where(s => !Settings.OnKeyboard.Has(s)).ToList();
-        string msg = $"Write {List(sections)} to the {_device.Model.Name}?\n\nWhat's on the keyboard now is backed up first.";
-        if (unknown.Count > 0)
-            msg += $"\n\nThe app doesn't know what the keyboard holds for {List(unknown)} (it was last set by the stock app or an older version), so that part can't be backed up.";
-        if (!Confirm(msg)) return;
         SendStatus.Text = "Sending…";
-        SendStatus.Text = await Keyboard.SendSetupAsync(target, "Send changes") ? "Done. The keyboard is up to date." : Keyboard.Status;
+        SendStatus.Text = await SendChanges.RunAsync(Window.GetWindow(this), _device) ?? "";
     }
 
     // ------------------------------------------------------------ profiles

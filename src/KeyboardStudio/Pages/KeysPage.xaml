@@ -5,7 +5,7 @@
              Focusable="True" PreviewKeyDown="Page_PreviewKeyDown" PreviewKeyUp="Page_PreviewKeyUp">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="Keys" Style="{StaticResource H1}"/>
+            <TextBlock Text="Remap keys" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
                        Text="Give any key a new job, on its own or while Fn is held. Remaps are stored in the keyboard, so they work on any computer. Nothing is sent until you press Apply."/>
 

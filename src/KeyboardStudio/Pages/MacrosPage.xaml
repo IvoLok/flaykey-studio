@@ -7,7 +7,7 @@
         <StackPanel>
             <TextBlock Text="Macros" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                       Text="Recorded key and mouse sequences, stored in the keyboard. Give one to a key on the Keys page. Nothing is sent until you press Upload."/>
+                       Text="Recorded key and mouse sequences, stored in the keyboard. Give one to a key on the Remap keys page. Nothing is sent until you press Upload."/>
 
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
@@ -92,7 +92,7 @@
                             <Button Style="{StaticResource Primary}" Content="Upload macros to keyboard" Padding="14,9" Click="Upload_Click"/>
                             <TextBlock x:Name="Status" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                       Text="Upload replaces every macro on the keyboard with this list. Assign macros to keys on the Keys page and press Apply there."/>
+                                       Text="Upload replaces every macro on the keyboard with this list. Assign macros to keys on the Remap keys page and press Apply there."/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

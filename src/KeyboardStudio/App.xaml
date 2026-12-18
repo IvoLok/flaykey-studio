@@ -8,6 +8,7 @@
                 <!-- Index 0 is replaced by ThemeManager when the theme changes. -->
                 <ResourceDictionary Source="Themes/Colors.Dark.xaml"/>
                 <ResourceDictionary Source="Themes/Styles.xaml"/>
+                <ResourceDictionary Source="Themes/Icons.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

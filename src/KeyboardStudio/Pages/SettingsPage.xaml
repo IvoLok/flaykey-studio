@@ -4,7 +4,7 @@
              xmlns:c="clr-namespace:KeyboardStudio.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" HorizontalAlignment="Left">
-            <TextBlock Text="App settings" Style="{StaticResource H1}"/>
+            <TextBlock Text="Settings" Style="{StaticResource H1}"/>
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>

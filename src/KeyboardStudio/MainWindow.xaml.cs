@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         tick.Start();
         UpdateStatus();
         UpdateBattery();
+        UpdateApplyBar();
         Show(_page);
     }
 
@@ -81,6 +82,7 @@ public partial class MainWindow : Window
             ? "Changed in the app but not on the keyboard yet: " + string.Join(", ", notSent.Select(KeyboardSetup.Name)) + ". See Profiles & backup."
             : null;
         dot.SetResourceReference(Shape.FillProperty, kb.IsConnected || kb.IsWireless ? "Good" : "Fg2");
+        if (d == App.ActiveDevice) UpdateApplyBar();
     }
 
     /// <summary>A profile switch or restore replaced the keyboard's settings: rebuild its pages (the profiles page refreshes itself).</summary>
@@ -108,6 +110,7 @@ public partial class MainWindow : Window
         Show(_page);
         UpdateStatus();
         UpdateBattery();
+        UpdateApplyBar();
     }
 
     private void UpdateBattery()
@@ -135,6 +138,53 @@ public partial class MainWindow : Window
             : "The keyboard only reports its battery in 2.4G mode; this is the last reading.") + " Click for the history.";
     }
 
+
+    /// <summary>
+    /// The bar at the bottom: shown while some part of the setup was changed in the app but isn't on the keyboard yet
+    /// (the same "not sent" list as Profiles &amp; backup), with one button that sends it.
+    /// </summary>
+    private void UpdateApplyBar()
+    {
+        var d = App.ActiveDevice;
+        var notSent = d.Settings.NotSent();
+        if (notSent.Count == 0)
+        {
+            ApplyBar.Visibility = Visibility.Collapsed;
+            ApplyStatus.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var list = SendChanges.List(notSent);
+        ApplyText.Text = $"Not on the keyboard yet: {list}.";
+        ApplyBar.ToolTip = "Changed in the app but not written to the keyboard. Send them now, or see Details on the Profiles & backup page.";
+        ApplySend.IsEnabled = !d.Service.IsBusy;
+        ApplyBar.Visibility = Visibility.Visible;
+    }
+
+    private async void ApplySend_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyStatus.Text = "Sending…";
+        ApplyStatus.Visibility = Visibility.Visible;
+        var result = await SendChanges.RunAsync(this, App.ActiveDevice);
+        ApplyStatus.Text = result ?? "";
+        ApplyStatus.Visibility = string.IsNullOrEmpty(result) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateApplyBar();
+    }
+
+    private void ApplyDetails_Click(object sender, RoutedEventArgs e) => SelectPage("profiles");
+
+    /// <summary>Selects a page as if its menu item was clicked.</summary>
+    private void SelectPage(string tag)
+    {
+        static IEnumerable<DependencyObject> All(DependencyObject root)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            {
+                yield return child;
+                foreach (var c in All(child)) yield return c;
+            }
+        }
+        if (All(this).OfType<RadioButton>().FirstOrDefault(r => r.GroupName == "nav" && Equals(r.Tag, tag)) is { } item) item.IsChecked = true;
+    }
     private void Battery_Click(object sender, RoutedEventArgs e) =>
         Controls.BatteryWindow.Show(this, App.ActiveDevice);
 

@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <TextBlock Text="Per-key colors" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Paint keys by clicking or dragging. Applying switches the keyboard to its static per-key mode; pick an effect on the Lighting page to go back."/>
+            <TextBlock Style="{StaticResource Hint}" Text="Paint keys by clicking or dragging. Applying switches the keyboard to its static per-key mode; pick one on the Effects page to go back."/>
 
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>

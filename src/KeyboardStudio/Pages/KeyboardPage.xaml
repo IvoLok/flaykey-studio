@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="820" HorizontalAlignment="Left">
-            <TextBlock Text="Keyboard" Style="{StaticResource H1}"/>
+            <TextBlock Text="Keyboard options" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource Hint}" Text="Stored in the keyboard's memory, so they apply on any computer. Sent only when you press Save."/>
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">

@@ -289,8 +289,19 @@ public partial class LivePage : UserControl
     private void Language_Changed(object sender, SelectionChangedEventArgs e) => Setting_Changed(sender, e);
     private void Attention_Click(object sender, RoutedEventArgs e)
     {
-        if (AttentionBox.IsChecked != true) ActionStatus.Text = "Turn on the attention alert first.";
-        else ActionStatus.Text = "";
+        // The test button only shows while the alert is on; the message covers a click just as it's turned off.
+        bool on = AttentionBox.IsChecked == true;
+        AlertStatus.Text = on ? "" : "Turn on the attention alert first.";
+        AlertStatus.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _engine?.Attention();
+    }
+
+    /// <summary>Effects or Alerts: the preview above stays, the panes below swap.</summary>
+    private void Tab_Changed(object sender, RoutedEventArgs e)
+    {
+        if (EffectsPane is null || AlertsPane is null) return; // while the page is being built
+        bool alerts = AlertsTab.IsChecked == true;
+        EffectsPane.Visibility = alerts ? Visibility.Collapsed : Visibility.Visible;
+        AlertsPane.Visibility = alerts ? Visibility.Visible : Visibility.Collapsed;
     }
 }

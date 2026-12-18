@@ -4,7 +4,7 @@
              xmlns:c="clr-namespace:KeyboardStudio.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="Lighting" Style="{StaticResource H1}"/>
+            <TextBlock Text="Effects" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource Hint}" Text="Backlight effects run on the keyboard itself, so they keep working after you close this app or unplug."/>
 
             <Grid Margin="0,16,0,0">

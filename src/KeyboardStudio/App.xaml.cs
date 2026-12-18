@@ -51,6 +51,10 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Drawn by the CPU, not the graphics card: on GPU rendering WPF leaves faint 1-px lines along the edges of
+        // every scroll area that cuts off content (page edges, the menu, text boxes). Measured on this app's kind of
+        // screens: no more CPU than GPU rendering, also with the live keyboard preview running at 25 fps.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         _mutex = new Mutex(true, InstanceName, out bool first);
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Show");
         if (!first)
