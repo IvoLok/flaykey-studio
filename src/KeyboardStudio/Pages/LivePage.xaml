@@ -83,28 +83,40 @@
                                 <Button Content="Test pulse" Margin="0,0,8,4" Click="Attention_Click" AutomationProperties.AutomationId="live-attention"/>
                             </WrapPanel>
                             <CheckBox x:Name="ShortcutBox" Click="Setting_Changed" Margin="0,8,0,0">
-                                <TextBlock Text="Holding Ctrl, Win or Alt: light up the keys of its shortcuts in green" TextWrapping="Wrap"/>
+                                <TextBlock Text="Holding Ctrl, Win or Alt: light up the keys of its shortcuts" TextWrapping="Wrap"/>
                             </CheckBox>
-                            <Button Content="Show the shortcut list" HorizontalAlignment="Left" Margin="22,6,0,4" Click="ShortcutList_Click" AutomationProperties.AutomationId="live-shortcut-list"/>
+                            <StackPanel Margin="22,6,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Text="Shortcuts" VerticalAlignment="Center" Foreground="{DynamicResource Fg1}"/>
+                                    <c:ColorButton x:Name="ShortcutColorButton" Grid.Column="1" ColorChanged="Setting_Changed" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="1" Text="Held keys" VerticalAlignment="Center" Foreground="{DynamicResource Fg1}"/>
+                                    <c:ColorButton x:Name="HeldColorButton" Grid.Row="1" Grid.Column="1" ColorChanged="Setting_Changed" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                                </Grid>
+                                <c:LabeledSlider x:Name="ShortcutDimSlider" Label="Other keys" Minimum="0" Maximum="60" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
+                                <Button Content="Choose shortcuts…" HorizontalAlignment="Left" Margin="0,4,0,0" Click="ShortcutList_Click" AutomationProperties.AutomationId="live-shortcut-list"/>
+                            </StackPanel>
                             <CheckBox x:Name="LanguageBox" Click="Setting_Changed" Margin="0,8,0,0">
-                                <TextBlock Text="Not typing in my main language: the keys that switch language light up pink" TextWrapping="Wrap"/>
+                                <TextBlock Text="Not typing in my main language: the keys that switch language light up in that language's color" TextWrapping="Wrap"/>
                             </CheckBox>
                             <StackPanel Margin="22,6,0,4">
                                 <TextBlock Text="Main language" VerticalAlignment="Center" Margin="0,0,0,4" Foreground="{DynamicResource Fg1}"/>
                                 <ComboBox x:Name="LanguageCombo" SelectionChanged="Language_Changed" AutomationProperties.AutomationId="live-language"/>
+                                <Button Content="Language colors…" HorizontalAlignment="Left" Margin="0,8,0,0" Click="LanguageColors_Click" AutomationProperties.AutomationId="live-language-colors"/>
                             </StackPanel>
-                            <CheckBox x:Name="PrivacyBox" Click="Setting_Changed" Margin="0,8,0,0">
-                                <TextBlock Text="Microphone or camera in use: Esc turns red" TextWrapping="Wrap"/>
+                            <CheckBox x:Name="ClipboardBox" Click="Setting_Changed" Margin="0,8,0,0">
+                                <TextBlock Text="Something copied: the C key flashes" TextWrapping="Wrap"/>
                             </CheckBox>
-                            <CheckBox x:Name="ClipboardBox" Click="Setting_Changed" Margin="0,6,0,0">
-                                <TextBlock Text="Something copied: the C key flashes green" TextWrapping="Wrap"/>
+                            <c:ColorButton x:Name="ClipboardColorButton" ColorChanged="Setting_Changed" HorizontalAlignment="Left" Margin="22,6,0,4"/>
+                            <CheckBox x:Name="NumLockBox" Click="Setting_Changed" Margin="0,8,0,0">
+                                <TextBlock Text="Num Lock off: the number pad lights up" TextWrapping="Wrap"/>
                             </CheckBox>
-                            <CheckBox x:Name="NumLockBox" Click="Setting_Changed" Margin="0,6,0,0">
-                                <TextBlock Text="Num Lock off: the number pad glows amber" TextWrapping="Wrap"/>
+                            <c:ColorButton x:Name="NumLockColorButton" ColorChanged="Setting_Changed" HorizontalAlignment="Left" Margin="22,6,0,4"/>
+                            <CheckBox x:Name="LockedBox" Click="Setting_Changed" Margin="0,8,0,0">
+                                <TextBlock Text="Windows locked: the keyboard dims" TextWrapping="Wrap"/>
                             </CheckBox>
-                            <CheckBox x:Name="LockedBox" Click="Setting_Changed" Margin="0,6,0,0">
-                                <TextBlock Text="Windows locked: the keyboard dims to a slow glow" TextWrapping="Wrap"/>
-                            </CheckBox>
+                            <c:LabeledSlider x:Name="LockedSlider" Label="Brightness" Minimum="5" Maximum="60" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed" Margin="22,4,0,0"/>
                         </StackPanel>
                     </Border>
 

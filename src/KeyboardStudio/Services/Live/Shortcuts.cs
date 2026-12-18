@@ -101,6 +101,13 @@ public static class Shortcuts
         _ => ModifierGroup.None,
     };
 
+    /// <summary>A stable name for one shortcut, for the list of hidden ones ("Ctrl:6" is Ctrl+C).</summary>
+    public static string Id(ModifierGroup g, Shortcut s) => $"{g}:{s.Code}";
+
+    /// <summary>The shortcuts of a group that light up (all but the hidden ones).</summary>
+    public static IEnumerable<Shortcut> Shown(ModifierGroup g, IReadOnlyCollection<string>? hidden) =>
+        Groups.TryGetValue(g, out var list) ? list.Where(s => hidden is null || !hidden.Contains(Id(g, s))) : [];
+
     public static string Title(ModifierGroup g) => g switch
     {
         ModifierGroup.Ctrl => "Ctrl +",

@@ -58,23 +58,35 @@ public sealed record LiveSettings
     public string AttentionColor { get; init; } = "#2659FF";
     /// <summary>Holding Ctrl, Win or Alt (Ctrl+Shift too) lights the keys of common shortcuts, see <see cref="Shortcuts"/>.</summary>
     public bool ShortcutHelper { get; init; }
+    public string ShortcutColor { get; init; } = "#4DFF73";
+    /// <summary>The held modifier keys.</summary>
+    public string HeldKeyColor { get; init; } = "#FFFFFF";
+    /// <summary>Brightness of the other keys while the shortcuts show, 0..60 (%).</summary>
+    public int ShortcutDim { get; init; } = 8;
+    /// <summary>Shortcuts not to light up, by <see cref="Shortcuts.Id"/>.</summary>
+    public List<string> HiddenShortcuts { get; init; } = [];
     /// <summary>When the input language isn't <see cref="MainLanguage"/>, the keys that switch language light up.</summary>
     public bool LanguageAlert { get; init; }
     /// <summary>Culture name of the main input language ("en-US"); null means Windows' default input language.</summary>
     public string? MainLanguage { get; init; }
-    /// <summary>Esc turns red while an app uses the microphone or the camera.</summary>
-    public bool PrivacyAlert { get; init; }
+    /// <summary>Culture name ("bg-BG") → color of the language-switch keys while typing in it; others <see cref="LanguageColor"/>.</summary>
+    public Dictionary<string, string> LanguageColors { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public string LanguageColor { get; init; } = "#FF33B3";
     /// <summary>The C key flashes when something is copied to the clipboard.</summary>
     public bool ClipboardAlert { get; init; }
+    public string ClipboardColor { get; init; } = "#33FF4D";
     /// <summary>While Num Lock is off, the number pad glows.</summary>
     public bool NumLockAlert { get; init; }
-    /// <summary>While Windows is locked, the keyboard dims to a slow glow of its own colors.</summary>
+    public string NumLockColor { get; init; } = "#FF9E00";
+    /// <summary>While Windows is locked, the keyboard shows its own colors dimmed to <see cref="LockedLevel"/>.</summary>
     public bool LockedGlow { get; init; }
+    /// <summary>5..60 (%).</summary>
+    public int LockedLevel { get; init; } = 15;
 
     /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
-                            || LanguageAlert || PrivacyAlert || ClipboardAlert || NumLockAlert || LockedGlow;
+                            || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow;
 
     public static Dictionary<string, string> DefaultAttentionColors() => new(StringComparer.OrdinalIgnoreCase)
     {
@@ -182,7 +194,6 @@ public sealed class LiveEngine : IDisposable
     private const double ClipboardFlash = 0.8;
     private static readonly Rgb ShortcutGreen = new(0.3, 1, 0.45);
     private static readonly Rgb LanguagePink = new(1, 0.2, 0.7);
-    private static readonly Rgb PrivacyRed = new(1, 0, 0);
     private static readonly Rgb ClipboardGreen = new(0.2, 1, 0.3);
     /// <summary>How long a modifier is held before the shortcut helper shows (a quick Ctrl+C shows nothing).</summary>
     private static readonly TimeSpan ShortcutHold = TimeSpan.FromMilliseconds(450);
@@ -250,6 +261,7 @@ public sealed class LiveEngine : IDisposable
         IReadOnlyList<int> switchKeys = [];
         string? defaultLanguage = null;
         bool otherLanguage = false;
+        string? currentLanguage = null;
         var heartbeat = Stopwatch.StartNew();
         var colors = new Dictionary<int, Rgb>();
 
@@ -340,7 +352,7 @@ public sealed class LiveEngine : IDisposable
                 {
                     EnsureBase(colors);
                     foreach (var k in _keys.Where(k => k.Code is >= 0x53 and <= 0x63)) // Num Lock and the number pad
-                        colors[k.Led] = Amber;
+                        colors[k.Led] = ColorOr(cfg.NumLockColor, Amber);
                     alert = true;
                 }
                 if (cfg.LanguageAlert)
@@ -357,12 +369,17 @@ public sealed class LiveEngine : IDisposable
                         string? main = cfg.MainLanguage ?? defaultLanguage;
                         string? now = SystemSignals.CurrentLanguage();
                         // Unknown (no window in front, locked screen): keep what was shown.
-                        if (now is not null && main is not null) otherLanguage = !string.Equals(now, main, StringComparison.OrdinalIgnoreCase);
+                        if (now is not null && main is not null)
+                        {
+                            otherLanguage = !string.Equals(now, main, StringComparison.OrdinalIgnoreCase);
+                            currentLanguage = now;
+                        }
                     }
                     if (otherLanguage)
                     {
                         EnsureBase(colors);
-                        foreach (var k in _keys.Where(k => switchKeys.Contains(k.Code))) colors[k.Led] = LanguagePink;
+                        var langColor = ColorOr(LanguageColorFor(cfg, currentLanguage), LanguagePink);
+                        foreach (var k in _keys.Where(k => switchKeys.Contains(k.Code))) colors[k.Led] = langColor;
                         alert = true;
                     }
                 }
@@ -386,12 +403,6 @@ public sealed class LiveEngine : IDisposable
                         colors[k.Led] = Amber;
                     alert = true;
                 }
-                if (cfg.PrivacyAlert && SystemSignals.MicOrCameraInUse())
-                {
-                    EnsureBase(colors);
-                    foreach (var k in _keys.Where(k => k.Code == 0x29)) colors[k.Led] = PrivacyRed; // Esc
-                    alert = true;
-                }
                 if (cfg.ShortcutHelper)
                 {
                     var group = SystemSignals.HeldModifiers();
@@ -405,13 +416,15 @@ public sealed class LiveEngine : IDisposable
                     {
                         // The shortcut keys bright on a dimmed keyboard, the held modifiers white.
                         EnsureBase(colors);
-                        foreach (var k in _keys) colors[k.Led] = colors[k.Led] * 0.2;
-                        var keys = Shortcuts.Groups[group].Select(s => s.Code).ToHashSet();
+                        double dim = Math.Clamp(cfg.ShortcutDim, 0, 60) / 100.0;
+                        foreach (var k in _keys) colors[k.Led] = colors[k.Led] * dim;
+                        var keys = Shortcuts.Shown(group, cfg.HiddenShortcuts).Select(s => s.Code).ToHashSet();
+                        Rgb keyColor = ColorOr(cfg.ShortcutColor, ShortcutGreen), heldColor = ColorOr(cfg.HeldKeyColor, Rgb.White);
                         var mods = Shortcuts.ModifierKeys(group);
                         foreach (var k in _keys)
                         {
-                            if (keys.Contains(k.Code)) colors[k.Led] = ShortcutGreen;
-                            else if (mods.Contains(k.Code)) colors[k.Led] = Rgb.White;
+                            if (keys.Contains(k.Code)) colors[k.Led] = keyColor;
+                            else if (mods.Contains(k.Code)) colors[k.Led] = heldColor;
                         }
                         alert = true;
                     }
@@ -422,7 +435,7 @@ public sealed class LiveEngine : IDisposable
                     {
                         EnsureBase(colors);
                         double fade = (copied - DateTime.Now).TotalSeconds / ClipboardFlash;
-                        foreach (var k in _keys.Where(k => k.Code == 0x06)) colors[k.Led] = Rgb.Lerp(colors[k.Led], ClipboardGreen, fade); // C
+                        foreach (var k in _keys.Where(k => k.Code == 0x06)) colors[k.Led] = Rgb.Lerp(colors[k.Led], ColorOr(cfg.ClipboardColor, ClipboardGreen), fade); // C
                         alert = true;
                     }
                     else _clipboardUntil = null;
@@ -444,10 +457,10 @@ public sealed class LiveEngine : IDisposable
                 }
                 if (cfg.LockedGlow && _locked)
                 {
-                    // Windows is locked: only a slow, dim breathing of the keyboard's own colors (every 6 s).
+                    // Windows is locked: only the keyboard's own colors, dimmed.
                     colors.Clear();
                     EnsureBase(colors);
-                    double glow = 0.06 + 0.24 * (0.5 - 0.5 * Math.Cos(t * Math.PI / 3));
+                    double glow = Math.Clamp(cfg.LockedLevel, 5, 60) / 100.0;
                     foreach (var k in _keys) colors[k.Led] = colors[k.Led] * glow;
                     alert = true;
                 }
@@ -588,6 +601,13 @@ public sealed class LiveEngine : IDisposable
     }
 
     private DateTime _nextOwnRead = DateTime.MinValue;
+
+    private static Rgb ColorOr(string? hex, Rgb fallback) =>
+        hex is not null && KeyboardSetup.TryParseColor(hex, out _) ? Rgb.Parse(hex) : fallback;
+
+    /// <summary>The language-switch keys' color while typing in <paramref name="culture"/>.</summary>
+    internal static string? LanguageColorFor(LiveSettings s, string? culture) =>
+        (culture is null ? null : s.LanguageColors?.FirstOrDefault(kv => string.Equals(kv.Key, culture, StringComparison.OrdinalIgnoreCase)).Value) ?? s.LanguageColor;
 
     /// <summary>
     /// Alerts drawn without an effect start from what the keyboard shows on its own: the colors read from it, or the

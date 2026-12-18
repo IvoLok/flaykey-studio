@@ -29,7 +29,6 @@ internal static class AppTests
         ("live: CPU load meter fills with the load", CpuMeterFill),
         ("alerts: held modifiers pick the right shortcuts", ShortcutGroups),
         ("alerts: language switch keys follow the Windows setting", LanguageKeys),
-        ("alerts: mic and camera use counts only since boot", PrivacyEntries),
         ("alerts: app colors and old settings files", AlertSettings),
         ("profiles: app names are normalized", AppNames),
         ("music: bars follow pitch (low left, high right)", SpectrumPitch),
@@ -387,18 +386,6 @@ internal static class AppTests
         Check.True(SystemSignals.LanguageSwitchKeys("4").Contains(0x35), "4: the ` key");
     }
 
-    private static void PrivacyEntries()
-    {
-        var boot = new DateTime(2026, 12, 18, 8, 0, 0);
-        long after = boot.AddHours(1).ToFileTime(), before = boot.AddDays(-30).ToFileTime();
-        Check.True(SystemSignals.Active(0L, after, boot), "started this boot, not stopped: in use");
-        Check.True(!SystemSignals.Active(after + 1000, after, boot), "stopped: not in use");
-        Check.True(!SystemSignals.Active(0L, before, boot), "left over from an earlier boot: ignored");
-        Check.True(!SystemSignals.Active(0L, 0L, boot), "never used");
-        Check.True(!SystemSignals.Active(null, null, boot), "no values");
-        Check.True(!SystemSignals.Active(0, after, boot), "wrong value type (not a QWORD)");
-    }
-
     private static void AlertSettings()
     {
         var s = new LiveSettings { AttentionColors = new(StringComparer.OrdinalIgnoreCase) { ["discord"] = "#5865F2" } };
@@ -412,11 +399,22 @@ internal static class AppTests
         var old = System.Text.Json.JsonSerializer.Deserialize<LiveSettings>("""{"Speed":3,"CapsLockAlert":true}""")!;
         Check.True(old.CapsLockAlert && !old.ShortcutHelper && !old.LockedGlow && old.MainLanguage is null, "old file: new alerts off");
         Check.True(old.AttentionColors.ContainsKey("discord"), "old file: default app colors");
-        var json = System.Text.Json.JsonSerializer.Serialize(s with { PrivacyAlert = true, MainLanguage = "bg-BG" });
+        var json = System.Text.Json.JsonSerializer.Serialize(s with { NumLockAlert = true, MainLanguage = "bg-BG" });
         Check.True(!json.Contains("AnyAlert"), "the computed flag isn't saved");
         var back = System.Text.Json.JsonSerializer.Deserialize<LiveSettings>(json)!;
-        Check.True(back.PrivacyAlert && back.MainLanguage == "bg-BG" && back.AttentionColors.Count == 1, "round trip");
+        Check.True(back.NumLockAlert && back.MainLanguage == "bg-BG" && back.AttentionColors.Count == 1, "round trip");
         Check.Eq("#5865F2", AttentionWatcher.ColorFor(back, "DISCORD"), "loaded colors match any case");
+
+        // Chosen shortcuts, language colors, old files get the defaults.
+        var hidden = new List<string> { Shortcuts.Id(ModifierGroup.Ctrl, Shortcuts.Groups[ModifierGroup.Ctrl][0]) };
+        Check.True(Shortcuts.Shown(ModifierGroup.Ctrl, hidden).All(sc => sc.Key != "C") && Shortcuts.Shown(ModifierGroup.Ctrl, hidden).Any(sc => sc.Key == "V"), "a hidden shortcut doesn't light up, the others do");
+        Check.Eq(Shortcuts.Groups[ModifierGroup.Win].Count, Shortcuts.Shown(ModifierGroup.Win, hidden).Count(), "hiding Ctrl+C leaves Win alone");
+        Check.Eq(0, Shortcuts.Shown(ModifierGroup.None, null).Count(), "nothing held, nothing shown");
+        var langs = new LiveSettings { LanguageColors = new() { ["bg-BG"] = "#00FF00" }, LanguageColor = "#FF00FF" };
+        Check.Eq("#00FF00", LiveEngine.LanguageColorFor(langs, "BG-bg"), "a language's own color");
+        Check.Eq("#FF00FF", LiveEngine.LanguageColorFor(langs, "de-DE"), "other languages");
+        Check.Eq("#FF00FF", LiveEngine.LanguageColorFor(langs, null), "unknown language");
+        Check.True(old.HiddenShortcuts.Count == 0 && old.ShortcutDim == 8 && old.LockedLevel == 15 && old.NumLockColor == "#FF9E00", "old file: default colors and levels");
     }
 
     // ------------------------------------------------------------ music visualizer

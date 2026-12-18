@@ -225,6 +225,7 @@ public sealed class SonixKeyboard : IDisposable
             bool complete = false;
             // The stock app raises the timer resolution around each frame (timeBeginPeriod(1) at 0x434230); without it
             // Sleep(2) lasts a whole 15.6 ms tick and the burst runs past the 100 ms limit.
+            Native.KeepTimerResolution();
             Native.timeBeginPeriod(1);
             try
             {

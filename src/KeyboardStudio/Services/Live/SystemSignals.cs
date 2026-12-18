@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -17,82 +16,6 @@ internal static class SystemSignals
         Shortcuts.Group(ctrl: Down(0x11), shift: Down(0x10), alt: Down(0x12), win: Down(0x5B) || Down(0x5C));
 
     public static bool NumLockOn() => (GetKeyState(0x90) & 1) != 0;
-
-    // ------------------------------------------------------------------ microphone and camera
-
-    private const string ConsentStore = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
-    private static DateTime _privacyChecked = DateTime.MinValue;
-    private static bool _privacyInUse;
-
-    /// <summary>
-    /// Whether an app is using the microphone or the camera now (checked at most once a second). Windows records each
-    /// use in the registry (what its own tray icon shows): LastUsedTimeStop is 0 while in use. Entries left behind by an
-    /// app that crashed or by an earlier boot keep a 0 forever, so an entry only counts if it started since this boot
-    /// and, for desktop apps, that program is running.
-    /// </summary>
-    public static bool MicOrCameraInUse()
-    {
-        if (DateTime.Now - _privacyChecked < TimeSpan.FromSeconds(1)) return _privacyInUse;
-        _privacyChecked = DateTime.Now;
-        try
-        {
-            var boot = DateTime.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
-            _privacyInUse = InUse("microphone", boot) || InUse("webcam", boot);
-        }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
-        {
-            _privacyInUse = false;
-        }
-        return _privacyInUse;
-    }
-
-    private static bool InUse(string capability, DateTime boot)
-    {
-        using var root = Registry.CurrentUser.OpenSubKey($@"{ConsentStore}\{capability}");
-        if (root is null) return false;
-        foreach (var name in root.GetSubKeyNames())
-        {
-            if (name == "NonPackaged") continue;
-            using var app = root.OpenSubKey(name);
-            if (app is not null && Active(app.GetValue("LastUsedTimeStop"), app.GetValue("LastUsedTimeStart"), boot)) return true;
-        }
-        using var desktop = root.OpenSubKey("NonPackaged");
-        if (desktop is null) return false;
-        foreach (var name in desktop.GetSubKeyNames())
-        {
-            using var app = desktop.OpenSubKey(name);
-            if (app is null || !Active(app.GetValue("LastUsedTimeStop"), app.GetValue("LastUsedTimeStart"), boot)) continue;
-            if (IsRunning(name.Replace('#', '\\'))) return true;
-        }
-        return false;
-    }
-
-    /// <summary>An entry counts as in use if it has started since <paramref name="boot"/> and not stopped.</summary>
-    internal static bool Active(object? stopValue, object? startValue, DateTime boot) =>
-        stopValue is long stop && stop == 0
-        && startValue is long start && start > 0
-        && DateTime.FromFileTime(start) > boot;
-
-    private static bool IsRunning(string path)
-    {
-        var name = System.IO.Path.GetFileNameWithoutExtension(path);
-        foreach (var p in Process.GetProcessesByName(name))
-        {
-            using (p)
-            {
-                try
-                {
-                    if (string.Equals(p.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase)) return true;
-                }
-                catch (Exception)
-                {
-                    // Another user's or an elevated process: the name matches, which is good enough.
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
 
     // ------------------------------------------------------------------ input language
 

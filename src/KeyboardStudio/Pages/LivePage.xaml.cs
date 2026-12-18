@@ -73,11 +73,16 @@ public partial class LivePage : UserControl
         AttentionBox.IsChecked = s.AttentionAlert;
         ShortcutBox.IsChecked = s.ShortcutHelper;
         LanguageBox.IsChecked = s.LanguageAlert;
-        PrivacyBox.IsChecked = s.PrivacyAlert;
         ClipboardBox.IsChecked = s.ClipboardAlert;
         NumLockBox.IsChecked = s.NumLockAlert;
         LockedBox.IsChecked = s.LockedGlow;
         FillLanguages(s.MainLanguage);
+        ShortcutColorButton.Color = ThemeManager.ParseColor(s.ShortcutColor, Colors.LightGreen);
+        HeldColorButton.Color = ThemeManager.ParseColor(s.HeldKeyColor, Colors.White);
+        ShortcutDimSlider.Value = s.ShortcutDim;
+        ClipboardColorButton.Color = ThemeManager.ParseColor(s.ClipboardColor, Colors.LimeGreen);
+        NumLockColorButton.Color = ThemeManager.ParseColor(s.NumLockColor, Colors.Orange);
+        LockedSlider.Value = s.LockedLevel;
         TimerSlider.Value = 25;
         _loading = false;
         UpdateControls();
@@ -144,10 +149,15 @@ public partial class LivePage : UserControl
         ShortcutHelper = ShortcutBox.IsChecked == true,
         LanguageAlert = LanguageBox.IsChecked == true,
         MainLanguage = (LanguageCombo.SelectedItem as LanguageChoice)?.Culture,
-        PrivacyAlert = PrivacyBox.IsChecked == true,
         ClipboardAlert = ClipboardBox.IsChecked == true,
         NumLockAlert = NumLockBox.IsChecked == true,
         LockedGlow = LockedBox.IsChecked == true,
+        ShortcutColor = Hex(ShortcutColorButton.Color),
+        HeldKeyColor = Hex(HeldColorButton.Color),
+        ShortcutDim = (int)ShortcutDimSlider.Value,
+        ClipboardColor = Hex(ClipboardColorButton.Color),
+        NumLockColor = Hex(NumLockColorButton.Color),
+        LockedLevel = (int)LockedSlider.Value,
     };
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -234,7 +244,29 @@ public partial class LivePage : UserControl
         if (_engine is not null) _engine.Settings = s;
     }
 
-    private void ShortcutList_Click(object sender, RoutedEventArgs e) => ShortcutLegendWindow.Show(Window.GetWindow(this));
+    private void ShortcutList_Click(object sender, RoutedEventArgs e) =>
+        ShortcutLegendWindow.Show(Window.GetWindow(this), _device.Settings.Live.HiddenShortcuts ?? [], (id, shown) =>
+        {
+            var hidden = (_device.Settings.Live.HiddenShortcuts ?? []).Where(h => h != id).ToList();
+            if (!shown) hidden.Add(id);
+            SaveLive(_device.Settings.Live with { HiddenShortcuts = hidden });
+        });
+
+    private void LanguageColors_Click(object sender, RoutedEventArgs e)
+    {
+        var s = _device.Settings.Live;
+        string? main = s.MainLanguage ?? SystemSignals.DefaultLanguage();
+        if (LanguageColorsDialog.Ask(Window.GetWindow(this), SystemSignals.InstalledLanguages(), main, s.LanguageColors ?? new(), s.LanguageColor) is not { } result) return;
+        SaveLive(_device.Settings.Live with { LanguageColors = result.Colors, LanguageColor = result.Default });
+    }
+
+    /// <summary>Saves live settings changed outside the page's own controls (dialogs) and hands them to the engine.</summary>
+    private void SaveLive(LiveSettings s)
+    {
+        _device.Settings.Live = s;
+        _device.Settings.Save();
+        if (_engine is not null) _engine.Settings = s;
+    }
 
     /// <summary>A main-language choice: null culture means Windows' default input language.</summary>
     public sealed record LanguageChoice(string? Culture, string Name)

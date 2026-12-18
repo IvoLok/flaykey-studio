@@ -114,4 +114,33 @@ internal static class Native
 
     [DllImport("winmm.dll")]
     public static extern uint timeEndPeriod(uint periodMs);
+
+    /// <summary>
+    /// Windows 11 ignores timeBeginPeriod for a process whose windows are hidden, minimized or covered (in the tray, or
+    /// on the lock screen): Sleep(2) then lasts a whole 15.6 ms tick and a live frame runs past the keyboard's 100 ms
+    /// limit. This opts the process out of that (PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, state off), so its
+    /// requests are honored as before. Measured on Windows 11: Sleep(2) from a minimized window 15.5 ms → 2.9 ms.
+    /// Harmless on older Windows (the call fails and nothing changes).
+    /// </summary>
+    public static void KeepTimerResolution()
+    {
+        if (_timerResolutionKept) return;
+        _timerResolutionKept = true;
+        var state = new PowerThrottlingState { Version = 1, ControlMask = 0x4, StateMask = 0 };
+        SetProcessInformation(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, ref state, Marshal.SizeOf<PowerThrottlingState>());
+    }
+
+    private static bool _timerResolutionKept;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PowerThrottlingState
+    {
+        public uint Version, ControlMask, StateMask;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetProcessInformation(IntPtr process, int infoClass, ref PowerThrottlingState info, int size);
 }
