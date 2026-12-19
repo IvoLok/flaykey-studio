@@ -34,6 +34,9 @@ public sealed class AppSettings
     /// <summary>Count key presses per key and day for the Typing stats page (<see cref="KeyStats"/>). Off until turned on there.</summary>
     public bool CountKeys { get; set; }
 
+    /// <summary>Software layers (Layers page): layer key, Fn + 1–5, tap/hold keys.</summary>
+    public KeyboardStudio.Services.Layers.LayerSettings Layers { get; set; } = new();
+
     /// <summary><see cref="KeyboardModel.Id"/> of the keyboard shown last.</summary>
     public string? LastDevice { get; set; }
 

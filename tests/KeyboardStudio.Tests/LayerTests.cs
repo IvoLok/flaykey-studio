@@ -1,0 +1,258 @@
+using System.Text.Json;
+using KeyboardStudio.Services;
+using KeyboardStudio.Services.Layers;
+using Sonix.Keyboard;
+
+namespace KeyboardStudio.Tests;
+
+/// <summary>The software layers' state machine (no hook, no SendInput).</summary>
+internal static class LayerTests
+{
+    public static IEnumerable<(string, Action)> All() =>
+    [
+        ("Layers: holding the layer key gives its layer; release undoes the output", HoldLayerKey),
+        ("Layers: layer key then a number locks a layer; double-tap goes back", TapThenNumber),
+        ("Layers: an armed layer key gives up on other keys and after 2 s", ArmCancel),
+        ("Layers: Shift + layer key is the key itself", ShiftPassesLayerKey),
+        ("Layers: Fn + 1–5 (F13–F17) switch and toggle, only when chosen", FnNumbers),
+        ("Layers: tap/hold key: tap, hold by time, hold by another key", TapHold),
+        ("Layers: a key's release follows its press across layer changes", ReleaseFollowsPress),
+        ("Layers: AltGr's fake Ctrl is kept away while Right Alt is the layer key", FakeCtrl),
+        ("Layers: keys a layer doesn't change fall back to the normal layer", Fallback),
+        ("Layers: held remapped keys repeat; ReleaseAll lets go", RepeatAndReleaseAll),
+        ("Layers: settings survive settings.json", SettingsRoundTrip),
+    ];
+
+    private const int Menu = 0x65, CapsLock = 0x39, A = 0x04, C = 0x06, J = 0x0D, Esc = 0x29;
+    private static readonly KeyAction Left = new() { Kind = KeyActionKind.Key, Code = 0x50 };
+    private static readonly KeyAction EscKey = new() { Kind = KeyActionKind.Key, Code = Esc };
+    private static readonly KeyAction Ctrl = new() { Kind = KeyActionKind.Key, Code = 0xE0 };
+
+    private static uint _t;
+
+    private static LayerKeyEvent Ev(int code, bool down, int vk = 0, int scan = 0) => new(vk == 0 ? code : vk, scan, false, down, code, _t += 10);
+
+    private static LayerSettings Cfg(Action<LayerSettings>? change = null)
+    {
+        var s = new LayerSettings { Enabled = true };
+        s.Normalize();
+        s.Layers[1].Keys[J] = new SoftKey { Tap = Left };
+        change?.Invoke(s);
+        return s;
+    }
+
+    private static void Swallowed(LayerDecision d, string what) => Check.True(d.Swallow, what + " is kept from Windows");
+    private static void Passed(LayerDecision d, string what)
+    {
+        Check.True(!d.Swallow, what + " goes through");
+        Check.Eq(0, d.Outputs.Count, what + " sends nothing extra");
+    }
+
+    private static void Outputs(LayerDecision d, string what, params LayerOutput[] expected) => Outputs(d.Outputs, what, expected);
+
+    private static void Outputs(IReadOnlyList<LayerOutput> actual, string what, params LayerOutput[] expected)
+    {
+        Check.Eq(string.Join(", ", expected.Select(Show)), string.Join(", ", actual.Select(Show)), what);
+    }
+
+    private static string Show(LayerOutput o) => o switch
+    {
+        ActionKey a => $"{a.Action.Describe()} {(a.Down ? "down" : "up")}",
+        RawKey r => $"raw {r.Vk:X2} {(r.Down ? "down" : "up")}",
+        _ => "?",
+    };
+
+    private static void HoldLayerKey()
+    {
+        var core = new LayerCore(Cfg());
+        Swallowed(core.OnKey(Ev(Menu, true)), "Menu");
+        Check.Eq(1, core.ActiveLayer, "layer while Menu is held");
+        var d = core.OnKey(Ev(J, true));
+        Swallowed(d, "J on layer 1");
+        Outputs(d, "J on layer 1", new ActionKey(Left, true));
+        Outputs(core.OnKey(Ev(J, false)), "J released", new ActionKey(Left, false));
+        Swallowed(core.OnKey(Ev(Menu, false)), "Menu release");
+        Check.Eq(0, core.ActiveLayer, "back to normal after letting go");
+        Check.True(!core.Armed, "a used layer key doesn't arm");
+        Passed(core.OnKey(Ev(J, true)), "J on normal");
+        Passed(core.OnKey(Ev(J, false)), "J release on normal");
+    }
+
+    private static void TapThenNumber()
+    {
+        var core = new LayerCore(Cfg());
+        core.OnKey(Ev(Menu, true));
+        core.OnKey(Ev(Menu, false));
+        Check.True(core.Armed, "tapping Menu alone arms it");
+        Swallowed(core.OnKey(Ev(0x1F, true)), "2 after Menu");
+        Swallowed(core.OnKey(Ev(0x1F, false)), "release of that 2");
+        Check.Eq(2, core.LockedLayer, "Menu then 2 locks layer 2");
+        Check.Eq(2, core.ActiveLayer, "layer 2 is on");
+        Passed(core.OnKey(Ev(0x1F, true)), "a later 2");
+        core.OnKey(Ev(0x1F, false));
+        // Double-tap: tap arms, the second press goes back.
+        core.OnKey(Ev(Menu, true));
+        core.OnKey(Ev(Menu, false));
+        Swallowed(core.OnKey(Ev(Menu, true)), "second tap");
+        core.OnKey(Ev(Menu, false));
+        Check.Eq(0, core.LockedLayer, "double-tap goes back to normal");
+        // Menu then Num 4, then Menu then Esc.
+        core.OnKey(Ev(Menu, true)); core.OnKey(Ev(Menu, false));
+        core.OnKey(Ev(0x5C, true)); core.OnKey(Ev(0x5C, false));
+        Check.Eq(4, core.LockedLayer, "Menu then Num 4");
+        core.OnKey(Ev(Menu, true)); core.OnKey(Ev(Menu, false));
+        Swallowed(core.OnKey(Ev(Esc, true)), "Esc after Menu");
+        core.OnKey(Ev(Esc, false));
+        Check.Eq(0, core.LockedLayer, "Menu then Esc goes back");
+    }
+
+    private static void ArmCancel()
+    {
+        var core = new LayerCore(Cfg());
+        core.OnKey(Ev(Menu, true));
+        core.OnKey(Ev(Menu, false));
+        Passed(core.OnKey(Ev(A, true)), "A after Menu");
+        core.OnKey(Ev(A, false));
+        Check.True(!core.Armed, "another key disarms");
+        Check.Eq(0, core.LockedLayer, "no layer");
+        core.OnKey(Ev(Menu, true));
+        core.OnKey(Ev(Menu, false));
+        Check.Eq(_t + LayerCore.ArmMs, core.TimerDue ?? 0, "timer set for the arm");
+        core.OnTimer(_t + LayerCore.ArmMs + 1);
+        Check.True(!core.Armed, "gives up after 2 s");
+        Passed(core.OnKey(Ev(0x1F, true)), "2 after the timeout");
+    }
+
+    private static void ShiftPassesLayerKey()
+    {
+        var core = new LayerCore(Cfg(s => s.LayerKey = CapsLock));
+        Passed(core.OnKey(Ev(0xE1, true)), "Shift");
+        Passed(core.OnKey(Ev(CapsLock, true)), "Shift + Caps Lock");
+        Passed(core.OnKey(Ev(CapsLock, false)), "its release");
+        core.OnKey(Ev(0xE1, false));
+        Swallowed(core.OnKey(Ev(CapsLock, true)), "Caps Lock alone");
+        Check.Eq(1, core.ActiveLayer, "Caps Lock gives layer 1");
+    }
+
+    private static void FnNumbers()
+    {
+        var core = new LayerCore(Cfg());
+        Passed(core.OnKey(Ev(0x69, true)), "F14 when only the layer key is chosen");
+        core.OnKey(Ev(0x69, false));
+        core.Settings = Cfg(s => s.Switch = LayerSwitch.FnNumbers);
+        Swallowed(core.OnKey(Ev(0x69, true)), "F14 (Fn + 2)");
+        Swallowed(core.OnKey(Ev(0x69, false)), "its release");
+        Check.Eq(2, core.LockedLayer, "Fn + 2 = layer 2");
+        core.OnKey(Ev(0x6C, true)); core.OnKey(Ev(0x6C, false));
+        Check.Eq(5, core.LockedLayer, "Fn + 5 = layer 5");
+        core.OnKey(Ev(0x6C, true)); core.OnKey(Ev(0x6C, false));
+        Check.Eq(0, core.LockedLayer, "Fn + 5 again = normal");
+        Passed(core.OnKey(Ev(0x6D, true)), "F18 isn't a layer");
+        Passed(core.OnKey(Ev(Menu, true)), "Menu when only Fn is chosen");
+    }
+
+    private static void TapHold()
+    {
+        var core = new LayerCore(Cfg(s => s.Layers[0].Keys[CapsLock] = new SoftKey { Tap = EscKey, Hold = Ctrl }));
+        // Tap.
+        Swallowed(core.OnKey(Ev(CapsLock, true)), "Caps Lock down");
+        Outputs(core.OnKey(Ev(CapsLock, false)), "Caps Lock tapped", new ActionKey(EscKey, true), new ActionKey(EscKey, false));
+        // Hold by time.
+        core.OnKey(Ev(CapsLock, true));
+        Check.Eq(_t + 200, core.TimerDue ?? 0, "hold timer");
+        Outputs(core.OnTimer(_t + 150), "before the hold time");
+        Outputs(core.OnTimer(_t + 200), "held long enough", new ActionKey(Ctrl, true));
+        Passed(core.OnKey(Ev(C, true)), "C while Ctrl is held");
+        core.OnKey(Ev(C, false));
+        Outputs(core.OnKey(Ev(CapsLock, false)), "Caps Lock released", new ActionKey(Ctrl, false));
+        // Hold by another key: Ctrl first, then C, in that order.
+        core.OnKey(Ev(CapsLock, true));
+        var d = core.OnKey(Ev(C, true));
+        Swallowed(d, "C (sent again after Ctrl)");
+        Outputs(d, "Caps Lock + C", new ActionKey(Ctrl, true), new RawKey(C, 0, false, true));
+        Passed(core.OnKey(Ev(C, false)), "C release");
+        Outputs(core.OnKey(Ev(CapsLock, false)), "Caps Lock release", new ActionKey(Ctrl, false));
+        // A tap/hold key without a tap job sends the key itself.
+        core.Settings = Cfg(s => s.Layers[0].Keys[A] = new SoftKey { HoldLayer = 3 });
+        core.OnKey(Ev(A, true));
+        Outputs(core.OnKey(Ev(A, false)), "A tapped", new RawKey(A, 0, false, true), new RawKey(A, 0, false, false));
+        core.OnKey(Ev(A, true));
+        core.OnTimer(_t + 500);
+        Check.Eq(3, core.ActiveLayer, "A held = layer 3");
+        core.OnKey(Ev(A, false));
+        Check.Eq(0, core.ActiveLayer, "A released");
+    }
+
+    private static void ReleaseFollowsPress()
+    {
+        var core = new LayerCore(Cfg());
+        core.OnKey(Ev(Menu, true));
+        Outputs(core.OnKey(Ev(J, true)), "J on layer 1", new ActionKey(Left, true));
+        core.OnKey(Ev(Menu, false));
+        Check.Eq(0, core.ActiveLayer, "Menu let go first");
+        Outputs(core.OnKey(Ev(J, false)), "J let go on normal", new ActionKey(Left, false));
+        // And the other way: J pressed on normal, released on layer 1.
+        Passed(core.OnKey(Ev(J, true)), "J on normal");
+        core.OnKey(Ev(Menu, true));
+        Passed(core.OnKey(Ev(J, false)), "J let go on layer 1");
+    }
+
+    private static void FakeCtrl()
+    {
+        var core = new LayerCore(Cfg(s => s.LayerKey = 0xE6));
+        Swallowed(core.OnKey(Ev(0xE0, true, vk: 0xA2, scan: 0x21D)), "fake Ctrl");
+        Swallowed(core.OnKey(Ev(0xE6, true, vk: 0xA5)), "Right Alt");
+        Outputs(core.OnKey(Ev(J, true)), "J on layer 1 (no Ctrl)", new ActionKey(Left, true));
+        core.OnKey(Ev(J, false));
+        Swallowed(core.OnKey(Ev(0xE0, false, vk: 0xA2, scan: 0x21D)), "fake Ctrl release");
+        core.OnKey(Ev(0xE6, false, vk: 0xA5));
+        var menu = new LayerCore(Cfg());
+        Passed(menu.OnKey(Ev(0xE0, true, vk: 0xA2, scan: 0x21D)), "fake Ctrl when Menu is the layer key");
+    }
+
+    private static void Fallback()
+    {
+        var core = new LayerCore(Cfg(s => s.Layers[0].Keys[CapsLock] = new SoftKey { Tap = EscKey }));
+        core.OnKey(Ev(Menu, true));
+        Outputs(core.OnKey(Ev(CapsLock, true)), "Caps Lock on layer 1 = its normal-layer job", new ActionKey(EscKey, true));
+        core.OnKey(Ev(CapsLock, false));
+        Passed(core.OnKey(Ev(A, true)), "A, changed nowhere");
+    }
+
+    private static void RepeatAndReleaseAll()
+    {
+        var core = new LayerCore(Cfg());
+        core.OnKey(Ev(Menu, true));
+        core.OnKey(Ev(J, true));
+        Outputs(core.OnKey(Ev(J, true)), "J auto-repeat", new ActionKey(Left, true));
+        Swallowed(core.OnKey(Ev(Menu, true)), "Menu auto-repeat");
+        Check.Eq(1, core.ActiveLayer, "still layer 1");
+        Outputs(core.ReleaseAll(), "turned off with J held", new ActionKey(Left, false));
+        Check.Eq(0, core.ActiveLayer, "nothing held");
+        Passed(core.OnKey(Ev(J, false)), "J's release after that");
+    }
+
+    private static void SettingsRoundTrip()
+    {
+        var s = new AppSettings();
+        s.Layers.Enabled = true;
+        s.Layers.Switch = LayerSwitch.Both;
+        s.Layers.LayerKey = CapsLock;
+        s.Layers.Layers[0].Keys[CapsLock] = new SoftKey { Tap = EscKey, Hold = Ctrl };
+        s.Layers.Layers[3].Name = "Gaming";
+        s.Layers.Layers[3].Keys[A] = new SoftKey { TapLayer = 0 };
+        var back = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s, AppSettings.Json), AppSettings.Json)!;
+        back.Layers.Normalize();
+        Check.Eq(LayerSwitch.Both, back.Layers.Switch, "switch");
+        Check.Eq(CapsLock, back.Layers.LayerKey, "layer key");
+        Check.Eq(new SoftKey { Tap = EscKey, Hold = Ctrl }, back.Layers.Layers[0].Keys[CapsLock], "tap/hold key");
+        Check.Eq("Gaming", back.Layers.LayerName(3), "layer name");
+        Check.Eq(0, back.Layers.Layers[3].Keys[A].TapLayer ?? -1, "switch-to-normal key");
+        Check.Eq(LayerSettings.Count + 1, back.Layers.Layers.Count, "layer count");
+        // An old settings file without layers gets the defaults.
+        var old = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":\"Dark\"}", AppSettings.Json)!;
+        old.Layers.Normalize();
+        Check.True(!old.Layers.Enabled, "off by default");
+        Check.Eq(LayerSettings.Count + 1, old.Layers.Layers.Count, "default layers");
+    }
+}

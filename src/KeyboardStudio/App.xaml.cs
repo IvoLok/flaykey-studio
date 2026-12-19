@@ -117,6 +117,7 @@ public partial class App : Application
         Services.Live.DiscordPings.Start();
         Services.Live.TypingWatcher.Start();
         Services.Live.EffectHotkeys.Update();
+        Services.Layers.SoftLayers.Start();
         UpdateTrayText();
     }
 
@@ -157,6 +158,7 @@ public partial class App : Application
         Settings.Save();
         Services.KeyStats.Save();
         Services.Live.AttentionWatcher.Stop();
+        Services.Layers.SoftLayers.Stop();
         foreach (var d in Devices)
         {
             d.Settings.Save();

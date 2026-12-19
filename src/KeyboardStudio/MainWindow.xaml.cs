@@ -220,6 +220,7 @@ public partial class MainWindow : Window
                 "macros" => new MacrosPage(),
                 "tester" => new TesterPage(),
                 "stats" => new StatsPage(),
+                "layers" => new LayersPage(),
                 "keyboard" => new KeyboardPage(),
                 "live" => new LivePage(),
                 "profiles" => new ProfilesPage(),
