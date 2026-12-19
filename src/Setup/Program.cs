@@ -1,4 +1,7 @@
+using System;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -31,6 +34,9 @@ internal static class Program
     private static string Shortcut => Path.Combine(MenuDir, AppName + ".lnk");
     /// <summary>The shortcut's name before the app was renamed to KeyGlow Studio.</summary>
     private static string OldShortcut => Path.Combine(MenuDir, "Keyboard Studio.lnk");
+
+    private static string LicenseFile => Path.Combine(InstallDir, "LICENSE.txt");
+    private static string SelfPath => Application.ExecutablePath;
 
     private static string Env(string name, string fallback) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : fallback;
@@ -84,11 +90,17 @@ internal static class Program
         {
             string tmp = AppExe + ".new";
             using (var dst = File.Create(tmp)) src.CopyTo(dst);
-            File.Move(tmp, AppExe, overwrite: true);
+            if (File.Exists(AppExe)) File.Delete(AppExe);
+            File.Move(tmp, AppExe);
         }
 
+        // The MIT license (donglover69's and IvoLok's copyright notice) goes with every copy of the program.
+        using (var lic = Assembly.GetExecutingAssembly().GetManifestResourceStream("LICENSE.txt"))
+        using (var dst = File.Create(LicenseFile))
+            lic?.CopyTo(dst);
+
         // This setup, kept as the uninstaller (unless it's already running from there).
-        string self = Environment.ProcessPath!;
+        string self = SelfPath;
         if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(UninstallExe), StringComparison.OrdinalIgnoreCase))
             File.Copy(self, UninstallExe, overwrite: true);
 
@@ -142,16 +154,17 @@ internal static class Program
         if (TouchAutostart)
         {
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (run?.GetValue(RunValue) is string v && v.Contains(AppExe, StringComparison.OrdinalIgnoreCase))
+            if (run?.GetValue(RunValue) is string v && v.IndexOf(AppExe, StringComparison.OrdinalIgnoreCase) >= 0)
                 run.DeleteValue(RunValue);
         }
         if (File.Exists(Shortcut)) File.Delete(Shortcut);
         if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         if (File.Exists(AppExe)) File.Delete(AppExe);
+        if (File.Exists(LicenseFile)) File.Delete(LicenseFile);
 
         // This uninstaller can't delete itself while it runs: a hidden command removes the folder once it has exited.
-        bool runningFromInstallDir = string.Equals(Path.GetDirectoryName(Path.GetFullPath(Environment.ProcessPath!)),
+        bool runningFromInstallDir = string.Equals(Path.GetDirectoryName(Path.GetFullPath(SelfPath)),
             Path.GetFullPath(InstallDir), StringComparison.OrdinalIgnoreCase);
         if (runningFromInstallDir)
             Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"{InstallDir}\"")

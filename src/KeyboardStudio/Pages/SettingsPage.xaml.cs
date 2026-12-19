@@ -104,12 +104,11 @@ public partial class SettingsPage : UserControl
     private async void ShowUpdateState()
     {
         var folder = Updater.SourceFolder;
-        if (folder is null)
-        {
-            UpdateTitle.Text = "Install update";
-            UpdateHint.Text = "Builds KeyGlow Studio from its project folder and installs it. Pick the folder first (the one with scripts\\install.cmd in it).";
-            return;
-        }
+        // Updates are built from the project folder, so the section only shows where that folder is known
+        // (installed with install.cmd, or picked before). Copies installed from the setup file don't have it.
+        var shown = folder is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdatesHeader.Visibility = UpdatesRow.Visibility = shown;
+        if (folder is null) return;
         UpdateHint.Text = $"From {folder}. Checking for changes…";
         var installed = Updater.InstalledAt;
         var newest = await Task.Run(() => Updater.NewestSource(folder));

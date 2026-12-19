@@ -2,8 +2,7 @@
 setlocal
 rem Makes publish\KeyboardStudio-Setup.exe: one file that installs KeyGlow Studio for the current user (no admin
 rem rights), with a Start menu shortcut and an entry under Settings > Apps to uninstall it. Runs the tests first.
-rem The PC it's installed on needs the .NET 8 Desktop Runtime (part of the .NET 8 SDK):
-rem https://dotnet.microsoft.com/download/dotnet/8.0
+rem The app is published self-contained and the setup runs on .NET Framework 4.8, so the PC needs nothing installed.
 
 cd /d "%~dp0.."
 set "PUB=%TEMP%\KeyboardStudio-setup-build"
@@ -24,14 +23,16 @@ if errorlevel 1 (
 
 echo Building the program...
 if exist "%PUB%" rmdir /s /q "%PUB%"
-dotnet publish src\KeyboardStudio -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o "%PUB%\app" -nologo -v q
+rem Self-contained (the .NET runtime is inside), so the PCs it's shared to need nothing else installed.
+dotnet publish src\KeyboardStudio -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o "%PUB%\app" -nologo -v q
 if errorlevel 1 (
     echo The build failed, so no setup was made.
     exit /b 1
 )
 
 echo Building the setup...
-dotnet publish src\Setup -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none "-p:AppExe=%PUB%\app\KeyboardStudio.exe" -o "%PUB%\setup" -nologo -v q
+rem The setup itself targets .NET Framework 4.8 (in every Windows 10/11), so it is a plain build.
+dotnet build src\Setup -c Release -p:DebugType=none "-p:AppExe=%PUB%\app\KeyboardStudio.exe" -o "%PUB%\setup" -nologo -v q
 if errorlevel 1 (
     echo The setup build failed.
     exit /b 1

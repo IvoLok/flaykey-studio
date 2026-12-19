@@ -1,19 +1,28 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- KeyboardStudio-Setup.exe: installs the published KeyboardStudio.exe (embedded) for the current user.
-       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published KeyboardStudio.exe>. -->
+       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published KeyboardStudio.exe>.
+       It targets .NET Framework 4.8, which every Windows 10/11 PC has, so the setup runs without installing anything;
+       the embedded app is published self-contained for the same reason. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <ImplicitUsings>disable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>KeyboardStudio-Setup</AssemblyName>
     <Product>KeyGlow Studio Setup</Product>
     <ApplicationIcon>..\KeyboardStudio\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>2.0.0</Version>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE.txt" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(AppExe)' != ''">
     <EmbeddedResource Include="$(AppExe)" LogicalName="KeyboardStudio.exe" />
