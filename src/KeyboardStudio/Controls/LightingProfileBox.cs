@@ -17,15 +17,20 @@ public sealed class LightingProfileBox : Border
     private readonly Button _save = new() { Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _undo = new() { Content = "Undo changes", Margin = new Thickness(0, 0, 6, 6) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _uses = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private bool _loading;
 
     /// <summary>The lighting in the settings changed (switch, undo, new): the page shows it again.</summary>
     public event Action? Reloaded;
 
+    /// <summary>On the Per-key colors page (else the Effects page): says when editing here changes what the profile uses.</summary>
+    public bool ForPerKey { get; set; }
+
     public LightingProfileBox()
     {
         SetResourceReference(StyleProperty, "Card");
         _status.SetResourceReference(StyleProperty, "Hint");
+        _uses.SetResourceReference(StyleProperty, "Hint");
         _save.SetResourceReference(StyleProperty, "Primary");
         AutomationProperties.SetName(_box, "Lighting profile being edited");
         AutomationProperties.SetAutomationId(_save, "lighting-save");
@@ -42,14 +47,18 @@ public sealed class LightingProfileBox : Border
         };
         hint.SetResourceReference(StyleProperty, "Hint");
         var panel = new StackPanel();
-        foreach (var e in new UIElement[] { title, _box, _state, _save, buttons, _status, hint }) panel.Children.Add(e);
+        foreach (var e in new UIElement[] { title, _box, _uses, _state, _save, buttons, _status, hint }) panel.Children.Add(e);
         Child = panel;
 
         _box.SelectionChanged += async (_, _) => await PickAsync();
         _save.Click += async (_, _) => await SaveAsync();
-        _undo.Click += (_, _) => Undo();
+        _undo.Click += async (_, _) => await UndoAsync();
         newButton.Click += (_, _) => New();
         IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); };
+        // Saved anywhere (the other lighting page, the Profiles page, a switch): show it here too.
+        void OnSaved(DeviceSettings s) { if (s == S) Dispatcher.BeginInvoke(Refresh); }
+        Loaded += (_, _) => DeviceSettings.Saved += OnSaved;
+        Unloaded += (_, _) => DeviceSettings.Saved -= OnSaved;
         Refresh();
     }
 
@@ -65,6 +74,13 @@ public sealed class LightingProfileBox : Border
         if (_box.Items.Count == 0) _box.Items.Add(new ComboBoxItem { Content = "(no profile yet: press New profile…)", Tag = null, IsEnabled = false });
         _box.SelectedItem = _box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == S.ActiveLightingProfile);
         _loading = false;
+
+        // One lighting profile holds either per-key colors or an effect: say which, and what editing here does.
+        bool perKey = S.ActiveLighting == LightingKind.PerKey;
+        string effect = Sonix.Keyboard.LightMode.For(App.Model).FirstOrDefault(m => m.Id == S.Light.Mode)?.Name ?? "an effect";
+        _uses.Text = (perKey ? "Uses per-key colors." : $"Uses the effect: {effect}.")
+                     + (ForPerKey && !perKey ? " Painting here switches it to per-key colors."
+                        : !ForPerKey && perKey ? " Picking an effect here switches it from per-key colors to that effect." : "");
 
         bool unsaved = S.Unsaved(SetupSection.Lighting);
         bool onKeyboard = S.StateOf(SetupSection.Lighting) == SectionState.Sent;
@@ -92,13 +108,21 @@ public sealed class LightingProfileBox : Border
         Refresh();
     }
 
-    private void Undo()
+    private async Task UndoAsync()
     {
         if (MessageBox.Show(Window.GetWindow(this), "Undo every lighting change since the last Save?", "KeyGlow Studio",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         S.UndoSection(SetupSection.Lighting);
-        _status.Text = "Back to the saved lighting.";
         Reloaded?.Invoke();
+        // Changes that were already written (Apply changes instantly): the saved lighting goes back on the keyboard too.
+        if (S.StateOf(SetupSection.Lighting) == SectionState.NotSent && App.Keyboard.IsConnected)
+        {
+            _status.Text = "Back to the saved lighting. Putting it back on the keyboard…";
+            Refresh();
+            bool ok = await App.Keyboard.SendSetupAsync(Profile.Part(S.CurrentSetup(), ProfileKind.Lighting), "Lighting");
+            _status.Text = ok ? "Back to the saved lighting, on the keyboard too." : App.Keyboard.Status;
+        }
+        else _status.Text = "Back to the saved lighting.";
         Refresh();
     }
 

@@ -58,7 +58,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Margin="16,0,0,0">
-                    <c:LightingProfileBox x:Name="ProfileBox" Margin="0,0,0,16"/>
+                    <c:LightingProfileBox x:Name="ProfileBox" ForPerKey="True" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,12">

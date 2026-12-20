@@ -122,6 +122,7 @@ public partial class LightingPage : UserControl
     private void Setting_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        var before = _light;
         var c = Picker.Color;
         int dir = DirectionPanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as int? ?? 0;
         _light = _light with
@@ -132,6 +133,9 @@ public partial class LightingPage : UserControl
             R = c.R, G = c.G, B = c.B,
             Direction = dir,
         };
+        // Events that change nothing (a control settling after the page reloads) are no edit: they must not switch
+        // a per-key profile to an effect.
+        if (_light == before) return;
         UpdateEnabled();
         Changed();
     }
