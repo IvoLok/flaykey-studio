@@ -251,10 +251,17 @@
                                         <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Alert}" Foreground="{DynamicResource Fg1}"/>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowTitle}" Text="App wants attention"/>
-                                            <TextBlock Style="{StaticResource RowHint}" Text="A pulse in the app's color when its taskbar button blinks"/>
+                                            <TextBlock Style="{StaticResource RowHint}" Text="A pulse in the app's color when its taskbar button blinks (or Discord pings), repeated until you open the app"/>
                                         </StackPanel>
                                     </DockPanel>
                                     <StackPanel Style="{StaticResource RowOptions}" Orientation="Horizontal" Visibility="{Binding IsChecked, ElementName=AttentionBox, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Repeat until opened" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox x:Name="AttentionRepeatBox" Width="110" Margin="0,0,12,0" SelectionChanged="Setting_Changed" AutomationProperties.Name="Repeat the pulse until the app is opened">
+                                            <ComboBoxItem Content="Off" Tag="0"/>
+                                            <ComboBoxItem Content="Every 15 s" Tag="15"/>
+                                            <ComboBoxItem Content="Every 30 s" Tag="30"/>
+                                            <ComboBoxItem Content="Every minute" Tag="60"/>
+                                        </ComboBox>
                                         <Button Content="App colors…" Margin="0,0,8,0" Click="AttentionColors_Click" AutomationProperties.AutomationId="live-attention-colors"/>
                                         <Button Content="Test" Click="Attention_Click" AutomationProperties.AutomationId="live-attention"/>
                                     </StackPanel>

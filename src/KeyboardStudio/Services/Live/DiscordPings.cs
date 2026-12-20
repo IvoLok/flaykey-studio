@@ -174,6 +174,7 @@ public static class DiscordPings
         foreach (var d in App.Devices)
             if (d.Live is { } live && d.Settings.Live.DiscordSoundAlert)
                 live.Attention(AttentionWatcher.ColorFor(d.Settings.Live, "discord"));
+        AttentionWatcher.Remind("discord", discord: true);
     }
 
     internal static bool IsDiscordAudioHelper(uint pid) => KindOf(pid) == Kind.Pings;

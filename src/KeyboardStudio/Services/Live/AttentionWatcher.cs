@@ -104,12 +104,77 @@ public static class AttentionWatcher
         LastPulse[window] = now;
         foreach (var stale in LastPulse.Where(kv => now - kv.Value > TimeSpan.FromMinutes(5)).Select(kv => kv.Key).ToList()) LastPulse.Remove(stale);
         string? app = AppName(pid);
-        foreach (var d in App.Devices)
-        {
-            if (d.Live is not { } live || !d.Settings.Live.AttentionAlert) continue;
-            live.Attention(ColorFor(d.Settings.Live, app));
-        }
+        PulseFor(app, discord: false);
+        Remind(app, discord: false);
     }
+
+
+    // ------------------------------------------------------------ reminders
+
+    /// <summary>An app that asked for attention and wasn't opened yet: its pulse repeats (AttentionRepeatSeconds).</summary>
+    private sealed record Reminder(string? App, bool Discord, DateTime Since)
+    {
+        public DateTime Last { get; set; } = Since;
+    }
+
+    private static readonly Dictionary<string, Reminder> Reminders = new();
+    private static System.Windows.Threading.DispatcherTimer? _reminderTimer;
+
+    /// <summary>Reminders give up after this long without the app being opened.</summary>
+    private static readonly TimeSpan RemindFor = TimeSpan.FromMinutes(30);
+
+    private static void PulseFor(string? app, bool discord)
+    {
+        foreach (var d in App.Devices)
+            if (d.Live is { } live && (discord ? d.Settings.Live.DiscordSoundAlert : d.Settings.Live.AttentionAlert))
+                live.Attention(ColorFor(d.Settings.Live, discord ? "discord" : app));
+    }
+
+    /// <summary>Starts (or restarts) the reminder for an app that just asked for attention (UI thread).</summary>
+    internal static void Remind(string? app, bool discord)
+    {
+        if (Repeat(discord) is null) return;
+        string key = discord ? "discord" : app ?? "?";
+        Reminders[key] = new Reminder(app, discord, DateTime.Now);
+        if (_reminderTimer is null)
+        {
+            _reminderTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _reminderTimer.Tick += (_, _) => RemindTick();
+        }
+        _reminderTimer.Start();
+    }
+
+    /// <summary>The shortest repeat time among keyboards with that alert on, or null when none repeats.</summary>
+    private static TimeSpan? Repeat(bool discord)
+    {
+        var seconds = App.Devices.Where(d => d.Live is not null && (discord ? d.Settings.Live.DiscordSoundAlert : d.Settings.Live.AttentionAlert))
+            .Select(d => d.Settings.Live.AttentionRepeatSeconds).Where(s => s > 0).DefaultIfEmpty(0).Min();
+        return seconds > 0 ? TimeSpan.FromSeconds(Math.Max(seconds, 5)) : null;
+    }
+
+    private static void RemindTick()
+    {
+        var now = DateTime.Now;
+        GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
+        string? front = pid == 0 ? null : AppName(pid);
+        foreach (var (key, r) in Reminders.ToList())
+        {
+            // Opened (seen), turned off, or forgotten: no more reminding.
+            bool opened = front is not null && (r.Discord ? front.StartsWith("discord") : front == r.App);
+            if (opened || Repeat(r.Discord) is not { } every || now - r.Since > RemindFor)
+            {
+                Reminders.Remove(key);
+                continue;
+            }
+            if (now - r.Last < every) continue;
+            r.Last = now;
+            PulseFor(r.App, r.Discord);
+        }
+        if (Reminders.Count == 0) _reminderTimer?.Stop();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     /// <summary>The pulse color for an app (by program name), or null for the default color.</summary>
     internal static string? ColorFor(LiveSettings s, string? app) =>

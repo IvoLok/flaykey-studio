@@ -80,6 +80,8 @@ public sealed record LiveSettings
     /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → pulse color; others pulse <see cref="AttentionColor"/>.</summary>
     public Dictionary<string, string> AttentionColors { get; init; } = DefaultAttentionColors();
     public string AttentionColor { get; init; } = "#2659FF";
+    /// <summary>Pulse again this often (seconds) until the app is opened; 0 pulses once.</summary>
+    public int AttentionRepeatSeconds { get; init; } = 30;
     /// <summary>Discord's message sound pulses the keyboard in Discord's attention color (Discord doesn't blink its taskbar button in games).</summary>
     public bool DiscordSoundAlert { get; init; }
     /// <summary>Holding Ctrl, Win or Alt (Ctrl+Shift too) lights the keys of common shortcuts, see <see cref="Shortcuts"/>.</summary>

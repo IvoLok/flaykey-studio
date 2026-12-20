@@ -114,6 +114,7 @@ public partial class LivePage : UserControl
         CapsBox.IsChecked = s.CapsLockAlert;
         RemapBox.IsChecked = s.RemapHighlight;
         AttentionBox.IsChecked = s.AttentionAlert;
+        AttentionRepeatBox.SelectedItem = AttentionRepeatBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => int.Parse((string)i.Tag) == s.AttentionRepeatSeconds) ?? AttentionRepeatBox.Items[2];
         DiscordSoundBox.IsChecked = s.DiscordSoundAlert;
         ShortcutBox.IsChecked = s.ShortcutHelper;
         LanguageBox.IsChecked = s.LanguageAlert;
@@ -273,6 +274,7 @@ public partial class LivePage : UserControl
         CapsLockAlert = CapsBox.IsChecked == true,
         RemapHighlight = RemapBox.IsChecked == true,
         AttentionAlert = AttentionBox.IsChecked == true,
+        AttentionRepeatSeconds = AttentionRepeatBox.SelectedItem is ComboBoxItem { Tag: string rep } ? int.Parse(rep) : 30,
         DiscordSoundAlert = DiscordSoundBox.IsChecked == true,
         ShortcutHelper = ShortcutBox.IsChecked == true,
         LanguageAlert = LanguageBox.IsChecked == true,

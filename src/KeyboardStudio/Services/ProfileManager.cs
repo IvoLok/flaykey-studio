@@ -174,9 +174,9 @@ public static class AutoSwitcher
         {
             _candidate = app;
             _since = DateTime.Now;
-            return;
         }
-        if (DateTime.Now - _since < Settle) return;
+        // Switches that write wait until the app has stayed in front; ones drawn live (nothing written) go at once.
+        bool settled = DateTime.Now - _since >= Settle;
 
         foreach (var d in App.Devices)
         {
@@ -201,6 +201,8 @@ public static class AutoSwitcher
                 }
             }
             else continue; // the user's own pick stays
+            bool instant = match is not null ? d.Live?.CoversKeyboard == true || CanShowLive(d, match) : HeldLighting.Contains(id);
+            if (!settled && !instant) continue;
 
             // Already showing them: never push edits the user hasn't sent yet on their behalf.
             if (s.IsActive(target))
