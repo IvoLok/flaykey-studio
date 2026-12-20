@@ -1,4 +1,5 @@
 using KeyboardStudio.Services;
+using Sonix.Keyboard.Layout;
 using Sonix.Keyboard;
 
 namespace KeyboardStudio.Tests;
@@ -13,6 +14,7 @@ internal static class ProfileTests
         ("Profiles: old general profiles split into lighting + shared keys, apps go to the lighting", Split),
         ("Profiles: macros go into their keys profile only on Save; Undo brings the saved ones back", MacroSave),
         ("Profiles: lighting goes into its profile only on Save; Undo brings it back", LightingSave),
+        ("Palettes: gradients blend all colors, WASD gets the accent, zones and scatter use the palette", PalettePatterns),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
     ];
@@ -52,6 +54,26 @@ internal static class ProfileTests
         Check.Eq("All", s.ActiveProfile, "a lighting switch keeps the general profile");
         Check.Eq("WoW", s.ActiveLightingProfile, "lighting switched");
         Check.Eq("Mine", s.ActiveKeyProfile, "keys untouched");
+    }
+
+    private static void PalettePatterns()
+    {
+        Check.Eq("#FF0000", Palettes.Blend(["#FF0000", "#0000FF"], 0), "gradient start");
+        Check.Eq("#800080", Palettes.Blend(["#FF0000", "#0000FF"], 0.5), "gradient middle");
+        Check.Eq("#00FF00", Palettes.Blend(["#FF0000", "#00FF00", "#0000FF"], 0.5), "three colors: the middle one");
+        LayoutKey[] keys = [new("W", 1, 0x1A, 100, 100, 40, 40), new("Q", 2, 0x14, 50, 100, 40, 40), new("1", 3, 0x1E, 50, 50, 40, 40), new("F1", 4, 0x3A, 50, 0, 40, 40)];
+        string[] pal = ["#111111", "#222222", "#333333"];
+        var hi = Palettes.Paint(keys, pal, Palettes.Pattern.Highlight);
+        Check.Eq("#222222", hi[1], "W gets the accent");
+        Check.Eq("#111111", hi[2], "Q gets the base");
+        var zones = Palettes.Paint(keys, pal, Palettes.Pattern.Zones);
+        Check.Eq("#111111", zones[4], "F-row: zone 0");
+        Check.Eq("#222222", zones[2], "letters: zone 1");
+        Check.Eq("#333333", zones[3], "number row: zone 2");
+        Check.True(Palettes.Paint(keys, pal, Palettes.Pattern.Scatter, 5).Values.All(pal.Contains), "scatter only uses the palette");
+        Check.Eq(Palettes.BuiltIn.Count, Palettes.BuiltIn.Select(p => p.Name).Distinct().Count(), "built-in names are unique");
+        Check.True(Palettes.BuiltIn.All(p => p.Colors.Count >= 5 && p.Colors.All(c => KeyboardSetup.TryParseColor(c, out _))), "built-in colors are valid");
+        Check.Eq("#00FF00", Palettes.FromKeys(["#00ff00", "#000000", "#00FF00", "#FF0000"])[0], "custom palette: most used first, black left out");
     }
 
     private static void LightingSave()

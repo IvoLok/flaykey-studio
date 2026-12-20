@@ -45,6 +45,8 @@ public sealed class DeviceSettings
     public Dictionary<int, string> PerKeyColors { get; set; } = new();
     public int PerKeyBrightness { get; set; } = LightSettings.MaxLevel;
     public List<PerKeyPreset> PerKeyPresets { get; set; } = new();
+    /// <summary>Your own color palettes for the per-key patterns (the built-in ones are in <see cref="Palettes"/>).</summary>
+    public List<ColorPalette> CustomPalettes { get; set; } = new();
 
     // Firmware options (Keyboard page)
     public KeyboardOptions KeyboardOptions { get; set; } = new();

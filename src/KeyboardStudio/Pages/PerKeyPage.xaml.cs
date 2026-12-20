@@ -31,6 +31,7 @@ public partial class PerKeyPage : UserControl
             _colors[led] = ThemeManager.ParseColor(hex, Colors.Black);
         BuildKeys();
         RefreshLayouts();
+        RefreshPalettes();
         // Brightness is part of the profile too: it shows live and counts as a change.
         BrightnessSlider.ValueChanged += (_, _) => { if (!_reloading) Persist(); };
         ProfileBox.Reloaded += Reload;
@@ -270,5 +271,71 @@ public partial class PerKeyPage : UserControl
         Redraw();
         Persist();
         Status.Text = $"Loaded \"{layout.Name}\". Press Save to keep it in {(App.Device.ActiveLightingProfile is { } n ? $"\"{n}\"" : "your lighting")} and write it to the keyboard.";
+    }
+
+    // ------------------------------------------------------------------ color palettes
+
+    private int _scatterSeed = Environment.TickCount;
+
+    private IEnumerable<ColorPalette> AllPalettes => Palettes.BuiltIn.Concat(App.Device.CustomPalettes);
+
+    private ColorPalette? Palette => (PaletteBox.SelectedItem as ComboBoxItem)?.Tag as ColorPalette;
+
+    private void RefreshPalettes(string? select = null)
+    {
+        string? keep = select ?? Palette?.Name;
+        PaletteBox.Items.Clear();
+        foreach (var p in App.Device.CustomPalettes) PaletteBox.Items.Add(new ComboBoxItem { Content = $"{p.Name} (yours)", Tag = p });
+        foreach (var p in Palettes.BuiltIn) PaletteBox.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p });
+        PaletteBox.SelectedItem = PaletteBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ((ColorPalette)i.Tag).Name == keep) ?? PaletteBox.Items[0];
+    }
+
+    private void Palette_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        PaletteSwatches.Children.Clear();
+        if (Palette is not { } p) return;
+        foreach (var hex in p.Colors)
+            PaletteSwatches.Children.Add(new Border
+            {
+                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 6, 0),
+                Background = new SolidColorBrush(ThemeManager.ParseColor(hex, Colors.Black)), ToolTip = hex,
+            });
+        DeletePaletteButton.IsEnabled = App.Device.CustomPalettes.Contains(p);
+    }
+
+    private void Pattern_Click(object sender, RoutedEventArgs e)
+    {
+        if (Palette is not { } p || sender is not Button { Tag: string name }) return;
+        var pattern = Enum.Parse<Palettes.Pattern>(name);
+        if (pattern == Palettes.Pattern.Scatter) _scatterSeed++;
+        var painted = Palettes.Paint(_keys.Select(k => k.Def).ToList(), p.Colors, pattern, _scatterSeed);
+        Fill(k => painted.TryGetValue(k.Led, out var hex) ? ThemeManager.ParseColor(hex, Colors.Black) : Colors.Black);
+        Status.Text = $"{p.Name}: {((Button)sender).Content}. Press Save to keep it.";
+    }
+
+    private void SavePalette_Click(object sender, RoutedEventArgs e)
+    {
+        var colors = Palettes.FromKeys(CurrentHex().Values);
+        if (colors.Count == 0)
+        {
+            Status.Text = "The keyboard above is all black: paint some colors first.";
+            return;
+        }
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for the palette", $"My palette {App.Device.CustomPalettes.Count + 1}")?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        App.Device.CustomPalettes.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        App.Device.CustomPalettes.Add(new ColorPalette(name, colors));
+        App.Device.Save();
+        RefreshPalettes(name);
+        Status.Text = $"Saved the palette \"{name}\" ({colors.Count} colors, most used first: the first is the base, the second the accent).";
+    }
+
+    private void DeletePalette_Click(object sender, RoutedEventArgs e)
+    {
+        if (Palette is not { } p || !App.Device.CustomPalettes.Contains(p)) return;
+        if (MessageBox.Show(Window.GetWindow(this), $"Delete the palette \"{p.Name}\"?", "KeyGlow Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        App.Device.CustomPalettes.Remove(p);
+        App.Device.Save();
+        RefreshPalettes();
     }
 }
