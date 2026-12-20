@@ -133,6 +133,13 @@ public static class AttentionWatcher
     /// <summary>Starts (or restarts) the reminder for an app that just asked for attention (UI thread).</summary>
     internal static void Remind(string? app, bool discord)
     {
+        // Discord pings are heard on a background thread: the timer only ticks on the UI thread.
+        var ui = System.Windows.Application.Current?.Dispatcher;
+        if (ui is not null && !ui.CheckAccess())
+        {
+            ui.BeginInvoke(() => Remind(app, discord));
+            return;
+        }
         if (Repeat(discord) is null) return;
         string key = discord ? "discord" : app ?? "?";
         Reminders[key] = new Reminder(app, discord, DateTime.Now);

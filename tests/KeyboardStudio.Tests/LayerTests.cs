@@ -156,6 +156,9 @@ internal static class LayerTests
         foreach (int no in new[] { 0x1E, 0x22, 0x27, 0x29, 0x59, 0x62, 0xE1, 0xE5 }) Check.True(!LayerSettings.CanBeLayerKey(no), $"not allowed {no:X2}");
         Check.True(LayerSettings.QuietKey(0xE4), "Right Ctrl is a quiet pick");
         Check.True(!LayerSettings.QuietKey(0x2B), "Tab gets a warning");
+        // What the "Press any key…" window turns these keys into must be the quiet codes.
+        foreach (var key in new[] { System.Windows.Input.Key.RightCtrl, System.Windows.Input.Key.RightAlt, System.Windows.Input.Key.Apps, System.Windows.Input.Key.CapsLock, System.Windows.Input.Key.Oem3, System.Windows.Input.Key.Scroll, System.Windows.Input.Key.Pause, System.Windows.Input.Key.Insert, System.Windows.Input.Key.RWin })
+            Check.True(LayerSettings.QuietKey(Sonix.Keyboard.HidKeys.FromVirtualKey(System.Windows.Input.KeyInterop.VirtualKeyFromKey(key))), $"no warning for {key}");
         var s = new LayerSettings { LayerKey = 0x1F };
         s.Normalize();
         Check.Eq(0x65, s.LayerKey, "a digit falls back to Menu");
