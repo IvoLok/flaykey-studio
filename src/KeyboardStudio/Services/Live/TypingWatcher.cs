@@ -3,9 +3,9 @@ using System.Windows.Threading;
 namespace KeyboardStudio.Services.Live;
 
 /// <summary>
-/// Feeds key presses to the typing effects and the typing stats. The keyboard hook is installed only while a typing
-/// effect plays or key counting is on, and removed right after; it passes every key on to Windows untouched and
-/// reports only which key went down (never text). Lives on the UI thread, which the hook needs.
+/// Feeds key presses to the typing effects and the typing stats, and the volume keys to the volume alert. The keyboard
+/// hook is installed only while a typing effect plays, key counting is on or the volume alert is on, and removed right after;
+/// it passes every key on to Windows untouched and reports only which key went down (never text). Lives on the UI thread, which the hook needs.
 /// </summary>
 public static class TypingWatcher
 {
@@ -27,7 +27,7 @@ public static class TypingWatcher
     /// <summary>Installs or removes the hook to match what needs it; also called when settings change.</summary>
     public static void Check()
     {
-        bool wanted = App.Settings.CountKeys || App.Devices.Any(d => d.Live?.WantsTyping == true);
+        bool wanted = App.Settings.CountKeys || App.Devices.Any(d => d.Live is { } l && (l.WantsTyping || l.WantsVolumeKeys));
         if (wanted && _hook is null)
         {
             try
@@ -56,6 +56,9 @@ public static class TypingWatcher
             return;
         }
         if (!Held.Add(vk)) return; // Windows repeats key-down while a key is held
+        if (vk is 0xAE or 0xAF) // Volume down / up
+            foreach (var d in App.Devices)
+                if (d.Live is { WantsVolumeKeys: true } l) l.VolumeKey(vk == 0xAF);
         int code = KeyTester.CodeFromHook(vk, scan, extended);
         if (code == 0) return;
         if (App.Settings.CountKeys) KeyStats.Add(code, DateTime.Now);

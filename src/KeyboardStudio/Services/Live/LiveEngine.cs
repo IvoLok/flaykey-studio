@@ -239,6 +239,17 @@ public sealed partial class LiveEngine : IDisposable
         set => _effectOn = value;
     }
 
+    /// <summary>Whether the volume alert wants to hear the volume keys (to flash when they hit the end of the scale).</summary>
+    public bool WantsVolumeKeys => _running && _cfg.VolumeAlert;
+
+    /// <summary>
+    /// A volume key went down (from the UI thread). At 100% or 0% Windows doesn't change the volume, so there is nothing
+    /// to see from the level alone: this lets the number row flash white (already at max) or red (already at 0).
+    /// </summary>
+    public void VolumeKey(bool up) => _volumeKey = up ? 1 : -1;
+
+    private volatile int _volumeKey;
+
     public DateTime? TimerEnd => _timerEnd;
 
     public void StartTimer(TimeSpan length)
@@ -271,7 +282,7 @@ public sealed partial class LiveEngine : IDisposable
     private DateTime? _steamTestStart;
     private DateTime? _rowFlashUntil;
     private Rgb _rowFlashColor;
-    private DateTime _volumeMaxUntil = DateTime.MinValue;
+    private DateTime _volumeMaxUntil = DateTime.MinValue, _volumeMinUntil = DateTime.MinValue;
     private readonly SteamDownloads _steam = new();
     private static readonly TimeSpan SteamTestLength = TimeSpan.FromSeconds(4);
     /// <summary>When a timer and a download both show, the F row switches between them this often.</summary>
@@ -524,11 +535,21 @@ public sealed partial class LiveEngine : IDisposable
                 }
                 if (cfg.VolumeAlert && levels.Speakers() is var (level, muted))
                 {
+                    // A volume key at the end of the scale: Windows leaves the level as it is, so show it here.
+                    int key = Interlocked.Exchange(ref _volumeKey, 0);
+                    if (key == 1 && !muted && level >= 0.995 || key == -1 && level <= 0.005)
+                    {
+                        volumeShownUntil = DateTime.Now.AddSeconds(1.5);
+                        if (key == 1) _volumeMaxUntil = DateTime.Now.AddSeconds(0.6);
+                        else _volumeMinUntil = DateTime.Now.AddSeconds(0.6);
+                    }
                     if (lastVolume is { } lv && (Math.Abs(lv - level) > 0.005 || lastSpeakerMute != muted))
                     {
                         volumeShownUntil = DateTime.Now.AddSeconds(1.5);
                         // Turned all the way up: the number row flashes white twice.
                         if (!muted && level >= 0.995) _volumeMaxUntil = DateTime.Now.AddSeconds(0.6);
+                        // Turned all the way down: it flashes red twice.
+                        if (!muted && level <= 0.005) _volumeMinUntil = DateTime.Now.AddSeconds(0.6);
                     }
                     lastVolume = level;
                     lastSpeakerMute = muted;
@@ -538,6 +559,8 @@ public sealed partial class LiveEngine : IDisposable
                         DrawVolume(colors, level, muted);
                         if (DateTime.Now < _volumeMaxUntil && (_volumeMaxUntil - DateTime.Now).TotalSeconds % 0.3 > 0.15)
                             foreach (var k in NumberRow()) colors[k.Led] = Rgb.White;
+                        if (DateTime.Now < _volumeMinUntil && (_volumeMinUntil - DateTime.Now).TotalSeconds % 0.3 > 0.15)
+                            foreach (var k in NumberRow()) colors[k.Led] = new Rgb(1, 0, 0);
                         alert = true;
                     }
                 }
