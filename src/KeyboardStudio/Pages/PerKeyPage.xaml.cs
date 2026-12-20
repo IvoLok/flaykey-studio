@@ -140,29 +140,6 @@ public partial class PerKeyPage : UserControl
 
     private void Clear_Click(object sender, RoutedEventArgs e) => Fill(_ => Colors.Black);
 
-    private void RainbowX_Click(object sender, RoutedEventArgs e) =>
-        Fill(k => ColorPicker.FromHsv((k.X + k.W / 2.0) / 800.0 * 330, 1, 1));
-
-    private void RainbowY_Click(object sender, RoutedEventArgs e) =>
-        Fill(k => ColorPicker.FromHsv((k.Y - 40) / 240.0 * 300, 1, 1));
-
-    private void Gradient_Click(object sender, RoutedEventArgs e)
-    {
-        Color a = Brush.Color, b = SecondColor.Color;
-        Fill(k =>
-        {
-            double t = Math.Clamp((k.X + k.W / 2.0 - 24) / 752.0, 0, 1);
-            return Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
-        });
-    }
-
-    private void Gaming_Click(object sender, RoutedEventArgs e)
-    {
-        // By HID code (layout names differ between keyboards): W A S D, arrows, Space, left Shift, left Ctrl, Esc.
-        var hot = new HashSet<int> { 0x1A, 0x04, 0x16, 0x07, 0x52, 0x51, 0x50, 0x4F, 0x2C, 0xE1, 0xE0, 0x29 };
-        Fill(k => hot.Contains(k.Code) ? Brush.Color : SecondColor.Color);
-    }
-
     private void Persist()
     {
         App.Device.PerKeyColors = _colors.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
@@ -176,59 +153,56 @@ public partial class PerKeyPage : UserControl
     // ------------------------------------------------------------------ saved layouts
 
     private static List<PerKeyPreset> Layouts => App.Device.PerKeyPresets;
+    private bool _layoutsLoading;
 
     private Dictionary<int, string> CurrentHex() =>
         _colors.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
 
-    private void RefreshLayouts()
-    {
-        LayoutPanel.Children.Clear();
-        for (int i = 0; i < Layouts.Count; i++)
-        {
-            var layout = Layouts[i];
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            // Its most used colors, so layouts are easy to tell apart.
-            foreach (var hex in layout.Colors.Values.GroupBy(h => h, StringComparer.OrdinalIgnoreCase)
-                         .OrderByDescending(g => g.Count()).Take(5).Select(g => g.Key))
-                content.Children.Add(new Border
-                {
-                    Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 0, 3, 0),
-                    Background = new SolidColorBrush(ThemeManager.ParseColor(hex, Colors.Black)),
-                });
-            content.Children.Add(new TextBlock { Text = layout.Name, Margin = new Thickness(5, 0, 0, 0) });
-            var btn = new Button
-            {
-                Content = content, Margin = new Thickness(0, 0, 8, 8),
-                ToolTip = "Click to load these colors into your lighting profile (then Save). Right-click to update, rename or delete.",
-            };
-            System.Windows.Automation.AutomationProperties.SetAutomationId(btn, $"perkey-layout-{i}");
-            System.Windows.Automation.AutomationProperties.SetName(btn, layout.Name);
-            btn.Click += (_, _) => UseLayout(layout);
+    private PerKeyPreset? SelectedLayout => (LayoutBox.SelectedItem as ComboBoxItem)?.Tag as PerKeyPreset;
 
-            var menu = new ContextMenu();
-            var update = new MenuItem { Header = "Replace with the current colors" };
-            update.Click += (_, _) => ReplaceLayout(layout, layout with { Colors = CurrentHex(), Brightness = (int)BrightnessSlider.Value });
-            var rename = new MenuItem { Header = "Rename…" };
-            rename.Click += (_, _) =>
-            {
-                var name = Prompt.Ask(Window.GetWindow(this), "Layout name", layout.Name)?.Trim();
-                if (!string.IsNullOrEmpty(name)) ReplaceLayout(layout, layout with { Name = name });
-            };
-            var delete = new MenuItem { Header = "Delete" };
-            delete.Click += (_, _) =>
-            {
-                Layouts.Remove(layout);
-                App.Device.Save();
-                RefreshLayouts();
-            };
-            menu.Items.Add(update);
-            menu.Items.Add(rename);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(delete);
-            btn.ContextMenu = menu;
-            LayoutPanel.Children.Add(btn);
-        }
-        NoLayouts.Visibility = Layouts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void RefreshLayouts(string? select = null)
+    {
+        _layoutsLoading = true;
+        LayoutBox.Items.Clear();
+        LayoutBox.Items.Add(new ComboBoxItem { Content = Layouts.Count == 0 ? "(none saved yet)" : "(pick one to load)", Tag = null });
+        foreach (var l in Layouts) LayoutBox.Items.Add(new ComboBoxItem { Content = l.Name, Tag = l });
+        LayoutBox.SelectedItem = LayoutBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as PerKeyPreset)?.Name == select) ?? LayoutBox.Items[0];
+        LayoutMenuButton.IsEnabled = SelectedLayout is not null;
+        _layoutsLoading = false;
+    }
+
+    private void Layout_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_layoutsLoading) return;
+        LayoutMenuButton.IsEnabled = SelectedLayout is not null;
+        if (SelectedLayout is { } layout) UseLayout(layout);
+    }
+
+    private void LayoutMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedLayout is not { } layout) return;
+        var menu = new ContextMenu { PlacementTarget = LayoutMenuButton };
+        var update = new MenuItem { Header = "Replace with the current colors" };
+        update.Click += (_, _) => ReplaceLayout(layout, layout with { Colors = CurrentHex(), Brightness = (int)BrightnessSlider.Value });
+        var rename = new MenuItem { Header = "Rename…" };
+        rename.Click += (_, _) =>
+        {
+            var name = Prompt.Ask(Window.GetWindow(this), "Layout name", layout.Name)?.Trim();
+            if (!string.IsNullOrEmpty(name)) ReplaceLayout(layout, layout with { Name = name });
+        };
+        var delete = new MenuItem { Header = "Delete" };
+        delete.Click += (_, _) =>
+        {
+            Layouts.Remove(layout);
+            App.Device.Save();
+            RefreshLayouts();
+            Status.Text = $"Deleted the layout \"{layout.Name}\".";
+        };
+        menu.Items.Add(update);
+        menu.Items.Add(rename);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(delete);
+        menu.IsOpen = true;
     }
 
     private void ReplaceLayout(PerKeyPreset old, PerKeyPreset updated)
@@ -237,13 +211,13 @@ public partial class PerKeyPage : UserControl
         if (i < 0) return;
         Layouts[i] = updated;
         App.Device.Save();
-        RefreshLayouts();
+        RefreshLayouts(updated.Name);
         Status.Text = $"Saved \"{updated.Name}\".";
     }
 
     private void SaveLayout_Click(object sender, RoutedEventArgs e)
     {
-        var name = Prompt.Ask(Window.GetWindow(this), "Name for these colors", $"Layout {Layouts.Count + 1}")?.Trim();
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for this layout", $"Layout {Layouts.Count + 1}")?.Trim();
         if (string.IsNullOrEmpty(name)) return;
         var layout = new PerKeyPreset(name, CurrentHex(), (int)BrightnessSlider.Value);
         var same = Layouts.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -256,8 +230,8 @@ public partial class PerKeyPage : UserControl
         }
         Layouts.Add(layout);
         App.Device.Save();
-        RefreshLayouts();
-        Status.Text = $"Saved the layout \"{name}\". Click it any time to load these colors again.";
+        RefreshLayouts(name);
+        Status.Text = $"Saved the layout \"{name}\". Pick it under Layouts any time to load these colors again.";
     }
 
     /// <summary>Loads a saved layout into the lighting profile being edited (shown live; Save keeps it).</summary>
@@ -273,52 +247,117 @@ public partial class PerKeyPage : UserControl
         Status.Text = $"Loaded \"{layout.Name}\". Press Save to keep it in {(App.Device.ActiveLightingProfile is { } n ? $"\"{n}\"" : "your lighting")} and write it to the keyboard.";
     }
 
-    // ------------------------------------------------------------------ color palettes
+    // ------------------------------------------------------------------ fill & palettes
 
     private int _scatterSeed = Environment.TickCount;
 
-    private IEnumerable<ColorPalette> AllPalettes => Palettes.BuiltIn.Concat(App.Device.CustomPalettes);
+    /// <summary>The colors of the picked palette, in the order you put them (swaps change this copy).</summary>
+    private List<string> _working = new();
+
+    /// <summary>The swatch clicked first, waiting for the one to swap with.</summary>
+    private int _swapFrom = -1;
+
+    private static readonly ColorPalette BrushPalette = new("Brush + 2nd color", []);
 
     private ColorPalette? Palette => (PaletteBox.SelectedItem as ComboBoxItem)?.Tag as ColorPalette;
 
+    private Palettes.ZoneStyle ZoneStyle => ZoneStyleBox.SelectedItem is ComboBoxItem { Tag: Palettes.ZoneStyle z } ? z : Palettes.ZoneStyle.Classic;
+
     private void RefreshPalettes(string? select = null)
     {
+        if (ZoneStyleBox.Items.Count == 0)
+        {
+            foreach (var (style, name) in Palettes.ZoneStyles) ZoneStyleBox.Items.Add(new ComboBoxItem { Content = name, Tag = style });
+            ZoneStyleBox.SelectedIndex = 0;
+        }
         string? keep = select ?? Palette?.Name;
         PaletteBox.Items.Clear();
+        PaletteBox.Items.Add(new ComboBoxItem { Content = BrushPalette.Name, Tag = BrushPalette });
+        PaletteBox.Items.Add(new ComboBoxItem { Content = Palettes.Rainbow.Name, Tag = Palettes.Rainbow });
         foreach (var p in App.Device.CustomPalettes) PaletteBox.Items.Add(new ComboBoxItem { Content = $"{p.Name} (yours)", Tag = p });
         foreach (var p in Palettes.BuiltIn) PaletteBox.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p });
         PaletteBox.SelectedItem = PaletteBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ((ColorPalette)i.Tag).Name == keep) ?? PaletteBox.Items[0];
     }
 
+    private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
     private void Palette_Changed(object sender, SelectionChangedEventArgs e)
     {
-        PaletteSwatches.Children.Clear();
         if (Palette is not { } p) return;
-        foreach (var hex in p.Colors)
-            PaletteSwatches.Children.Add(new Border
+        _working = p == BrushPalette ? [Hex(Brush.Color), Hex(SecondColor.Color)] : [.. p.Colors];
+        _swapFrom = -1;
+        DeletePaletteButton.Visibility = App.Device.CustomPalettes.Contains(p) ? Visibility.Visible : Visibility.Collapsed;
+        SecondColorRow.Visibility = p == BrushPalette ? Visibility.Visible : Visibility.Collapsed;
+        ShowSwatches();
+    }
+
+    private void ZoneStyle_Changed(object sender, SelectionChangedEventArgs e) => ShowSwatches();
+
+    /// <summary>The palette's colors; under each, the zones it paints in the chosen zone style. Click two to swap them.</summary>
+    private void ShowSwatches()
+    {
+        PaletteSwatches.Children.Clear();
+        if (_working.Count == 0) return;
+        var zones = Palettes.ZoneNames(ZoneStyle);
+        for (int i = 0; i < _working.Count; i++)
+        {
+            int at = i;
+            var label = string.Join(", ", zones.Where((_, z) => z % _working.Count == at));
+            var swatch = new Border
             {
-                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 6, 0),
-                Background = new SolidColorBrush(ThemeManager.ParseColor(hex, Colors.Black)), ToolTip = hex,
-            });
-        DeletePaletteButton.IsEnabled = App.Device.CustomPalettes.Contains(p);
+                Width = 26, Height = 26, CornerRadius = new CornerRadius(13), HorizontalAlignment = HorizontalAlignment.Center,
+                Background = new SolidColorBrush(ThemeManager.ParseColor(_working[i], Colors.Black)),
+                BorderThickness = new Thickness(_swapFrom == i ? 3 : 1),
+            };
+            swatch.SetResourceReference(Border.BorderBrushProperty, _swapFrom == i ? "Accent" : "Line");
+            var cell = new StackPanel { Width = 74, Margin = new Thickness(0, 0, 4, 4), Cursor = Cursors.Hand, ToolTip = $"{_working[i]}: click, then another color to swap them" };
+            cell.Children.Add(swatch);
+            cell.Children.Add(new TextBlock { Text = i == 0 ? (label.Length > 0 ? label : "base") : label.Length > 0 ? label : i == 1 ? "accent" : "", FontSize = 10.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 3, 0, 0) });
+            cell.MouseLeftButtonUp += (_, _) => SwatchClicked(at);
+            PaletteSwatches.Children.Add(cell);
+        }
+    }
+
+    private void SwatchClicked(int i)
+    {
+        if (_swapFrom < 0 || _swapFrom == i)
+        {
+            _swapFrom = _swapFrom == i ? -1 : i;
+            ShowSwatches();
+            return;
+        }
+        (_working[_swapFrom], _working[i]) = (_working[i], _working[_swapFrom]);
+        _swapFrom = -1;
+        // Your own palettes keep the new order; the built-in ones only for now.
+        if (Palette is { } p && App.Device.CustomPalettes.IndexOf(p) is var c and >= 0)
+        {
+            App.Device.CustomPalettes[c] = p with { Colors = [.. _working] };
+            App.Device.Save();
+            RefreshPalettes(p.Name);
+            Status.Text = $"Swapped two colors in \"{p.Name}\".";
+        }
+        else ShowSwatches();
     }
 
     private void Pattern_Click(object sender, RoutedEventArgs e)
     {
         if (Palette is not { } p || sender is not Button { Tag: string name }) return;
+        if (p == BrushPalette && _working.Count == 2 && _swapFrom < 0)
+            _working = [Hex(Brush.Color), Hex(SecondColor.Color)]; // the pickers may have changed meanwhile
         var pattern = Enum.Parse<Palettes.Pattern>(name);
         if (pattern == Palettes.Pattern.Scatter) _scatterSeed++;
-        var painted = Palettes.Paint(_keys.Select(k => k.Def).ToList(), p.Colors, pattern, _scatterSeed);
+        var painted = Palettes.Paint(_keys.Select(k => k.Def).ToList(), _working, pattern, _scatterSeed, ZoneStyle);
         Fill(k => painted.TryGetValue(k.Led, out var hex) ? ThemeManager.ParseColor(hex, Colors.Black) : Colors.Black);
+        ShowSwatches();
         Status.Text = $"{p.Name}: {((Button)sender).Content}. Press Save to keep it.";
     }
 
     private void SavePalette_Click(object sender, RoutedEventArgs e)
     {
-        var colors = Palettes.FromKeys(CurrentHex().Values);
+        var colors = Palettes.FromKeys(_keys.Select(k => k.Def).ToList(), CurrentHex());
         if (colors.Count == 0)
         {
-            Status.Text = "The keyboard above is all black: paint some colors first.";
+            Status.Text = "The keyboard is all black: paint some colors first.";
             return;
         }
         var name = Prompt.Ask(Window.GetWindow(this), "Name for the palette", $"My palette {App.Device.CustomPalettes.Count + 1}")?.Trim();
@@ -327,7 +366,7 @@ public partial class PerKeyPage : UserControl
         App.Device.CustomPalettes.Add(new ColorPalette(name, colors));
         App.Device.Save();
         RefreshPalettes(name);
-        Status.Text = $"Saved the palette \"{name}\" ({colors.Count} colors, most used first: the first is the base, the second the accent).";
+        Status.Text = $"Saved the palette \"{name}\": one color per zone, so Zones (Classic) paints them back where they were.";
     }
 
     private void DeletePalette_Click(object sender, RoutedEventArgs e)

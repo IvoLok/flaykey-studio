@@ -15,70 +15,57 @@
 
                 <StackPanel>
                     <Border Style="{StaticResource Card}">
-                        <Viewbox Stretch="Uniform" MaxHeight="360">
-                            <Canvas x:Name="KeyCanvas" Width="800" Height="300" Background="Transparent"
-                                    MouseLeftButtonDown="Canvas_MouseDown" MouseMove="Canvas_MouseMove" MouseLeftButtonUp="Canvas_MouseUp"/>
-                        </Viewbox>
-                    </Border>
-
-                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.PaintBucket}"/>
-                                <TextBlock Text="Quick fills" Style="{StaticResource CardTitle}"/>
+                            <!-- Layouts and saving, right above the keys they save -->
+                            <DockPanel Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="Save layout…" Margin="8,0,0,0" Click="SaveLayout_Click" AutomationProperties.AutomationId="perkey-save-layout"
+                                            ToolTip="Keep every key's color under a name, to load again later"/>
+                                    <Button Content="Save colors as palette…" Margin="8,0,0,0" Click="SavePalette_Click"
+                                            ToolTip="A palette from these colors (one per zone), to paint patterns with"/>
+                                </StackPanel>
+                                <TextBlock Text="Layouts" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
+                                <ComboBox x:Name="LayoutBox" Width="200" SelectionChanged="Layout_Changed" AutomationProperties.Name="Saved layouts"/>
+                                <Button x:Name="LayoutMenuButton" Content="⋯" Width="32" Margin="6,0,0,0" Click="LayoutMenu_Click" ToolTip="Replace, rename or delete this layout"
+                                        AutomationProperties.Name="Layout options" HorizontalAlignment="Left"/>
                             </DockPanel>
-                            <WrapPanel>
-                                <Button Content="Fill all" Margin="0,0,8,8" Click="FillAll_Click"/>
-                                <Button Content="All off" Margin="0,0,8,8" Click="Clear_Click"/>
-                                <Button Content="Rainbow ←→" Margin="0,0,8,8" Click="RainbowX_Click"/>
-                                <Button Content="Rainbow ↑↓" Margin="0,0,8,8" Click="RainbowY_Click"/>
-                                <Button Content="Gradient to 2nd color" Margin="0,0,8,8" Click="Gradient_Click"/>
-                                <Button Content="Highlight WASD + arrows" Margin="0,0,8,8" Click="Gaming_Click"/>
-                            </WrapPanel>
-                            <DockPanel Margin="0,6,0,0">
-                                <TextBlock Text="2nd color" VerticalAlignment="Center" Foreground="{DynamicResource Fg1}" Margin="0,0,12,0"/>
-                                <c:ColorButton x:Name="SecondColor" HorizontalAlignment="Left"/>
-                            </DockPanel>
+                            <Viewbox Stretch="Uniform" MaxHeight="360">
+                                <Canvas x:Name="KeyCanvas" Width="800" Height="300" Background="Transparent"
+                                        MouseLeftButtonDown="Canvas_MouseDown" MouseMove="Canvas_MouseMove" MouseLeftButtonUp="Canvas_MouseUp"/>
+                            </Viewbox>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
-                                <Button DockPanel.Dock="Right" Content="Save colors as palette…" Click="SavePalette_Click"
-                                        ToolTip="A new palette from the colors on the keyboard above"/>
-                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Color}"/>
-                                <TextBlock Text="Color palettes" Style="{StaticResource CardTitle}"/>
+                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.PaintBucket}"/>
+                                <TextBlock Text="Fill &amp; palettes" Style="{StaticResource CardTitle}"/>
                             </DockPanel>
-                            <DockPanel>
-                                <Button x:Name="DeletePaletteButton" DockPanel.Dock="Right" Content="Delete" Margin="8,0,0,0" Click="DeletePalette_Click"/>
-                                <ComboBox x:Name="PaletteBox" Width="220" HorizontalAlignment="Left" SelectionChanged="Palette_Changed" AutomationProperties.Name="Color palette"/>
-                            </DockPanel>
-                            <WrapPanel x:Name="PaletteSwatches" Margin="0,10,0,0"/>
-                            <WrapPanel Margin="0,10,0,0">
+                            <WrapPanel>
+                                <TextBlock Text="Palette" VerticalAlignment="Center" Margin="0,0,8,6" Foreground="{DynamicResource Fg1}"/>
+                                <ComboBox x:Name="PaletteBox" Width="210" Margin="0,0,6,6" SelectionChanged="Palette_Changed" AutomationProperties.Name="Color palette"/>
+                                <Button x:Name="DeletePaletteButton" Content="Delete" Margin="0,0,16,6" Click="DeletePalette_Click"/>
+                                <StackPanel x:Name="SecondColorRow" Orientation="Horizontal" Margin="0,0,16,6">
+                                    <TextBlock Text="2nd color" VerticalAlignment="Center" Foreground="{DynamicResource Fg1}" Margin="0,0,8,0"/>
+                                    <c:ColorButton x:Name="SecondColor"/>
+                                </StackPanel>
+                                <TextBlock Text="Zone style" VerticalAlignment="Center" Margin="0,0,8,6" Foreground="{DynamicResource Fg1}"/>
+                                <ComboBox x:Name="ZoneStyleBox" Width="140" Margin="0,0,0,6" SelectionChanged="ZoneStyle_Changed" AutomationProperties.Name="Zone style"/>
+                            </WrapPanel>
+                            <WrapPanel x:Name="PaletteSwatches" Margin="0,8,0,0"/>
+                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,8"
+                                       Text="Click two colors to swap them. Under each: the zone it paints."/>
+                            <WrapPanel>
+                                <Button Content="Fill all (brush)" Margin="0,0,8,8" Click="FillAll_Click"/>
+                                <Button Content="All off" Margin="0,0,8,8" Click="Clear_Click"/>
                                 <Button Content="Gradient ←→" Margin="0,0,8,8" Click="Pattern_Click" Tag="GradientX"/>
                                 <Button Content="Gradient ↑↓" Margin="0,0,8,8" Click="Pattern_Click" Tag="GradientY"/>
                                 <Button Content="Highlight WASD + arrows" Margin="0,0,8,8" Click="Pattern_Click" Tag="Highlight"/>
-                                <Button Content="Zones" Margin="0,0,8,8" Click="Pattern_Click" Tag="Zones" ToolTip="F-row, letters, numbers, modifiers, arrows and number pad each in their own color"/>
+                                <Button Content="Zones" Margin="0,0,8,8" Click="Pattern_Click" Tag="Zones"/>
                                 <Button Content="Rows" Margin="0,0,8,8" Click="Pattern_Click" Tag="Rows"/>
                                 <Button Content="Scatter (again for a new mix)" Margin="0,0,8,8" Click="Pattern_Click" Tag="Scatter"/>
                             </WrapPanel>
-                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                       Text="Pick a palette, then a pattern: the keyboard shows it right away. Save on the right keeps it in your lighting profile."/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Save current colors…" Click="SaveLayout_Click"
-                                        AutomationProperties.AutomationId="perkey-save-layout"/>
-                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Bookmark}"/>
-                                <TextBlock Text="Saved layouts" Style="{StaticResource CardTitle}"/>
-                            </DockPanel>
-                            <TextBlock x:Name="NoLayouts" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
-                                       Text="None yet. Save the colors above under a name; click a layout later to load it into your lighting profile."/>
-                            <WrapPanel x:Name="LayoutPanel" Margin="0,10,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

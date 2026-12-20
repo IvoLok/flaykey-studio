@@ -30,14 +30,37 @@ public static class Palettes
 
     public enum Pattern { GradientX, GradientY, Highlight, Zones, Rows, Scatter }
 
+    /// <summary>Ways to split the keyboard into zones for <see cref="Pattern.Zones"/>.</summary>
+    public enum ZoneStyle { Classic, Gaming, TouchTyping, Halves, HomeRow }
+
+    public static readonly IReadOnlyList<(ZoneStyle Style, string Name)> ZoneStyles =
+    [
+        (ZoneStyle.Classic, "Classic"), (ZoneStyle.Gaming, "Gaming"), (ZoneStyle.TouchTyping, "Touch typing"),
+        (ZoneStyle.Halves, "Halves"), (ZoneStyle.HomeRow, "Home row"),
+    ];
+
+    /// <summary>What each zone of a style is called, in order (shown under the palette colors).</summary>
+    public static IReadOnlyList<string> ZoneNames(ZoneStyle style) => style switch
+    {
+        ZoneStyle.Gaming => ["WASD + arrows", "Around WASD", "1–5", "Everything else"],
+        ZoneStyle.TouchTyping => ["Left pinky", "Left ring", "Left middle", "Left index", "Right index", "Right middle", "Right ring", "Right pinky", "Thumbs", "Other"],
+        ZoneStyle.Halves => ["Left half", "Right half", "Navigation", "Number pad"],
+        ZoneStyle.HomeRow => ["Home row", "Other letters", "Everything else"],
+        _ => ["F-row", "Letters", "Numbers + symbols", "Modifiers", "Navigation", "Number pad"],
+    };
+
+    /// <summary>A rainbow as a palette (the gradient patterns blend through it).</summary>
+    public static readonly ColorPalette Rainbow = new("Rainbow", ["#FF0000", "#FF8000", "#FFFF00", "#00FF00", "#00FFFF", "#0000FF", "#8000FF", "#FF00FF"]);
+
     /// <summary>W A S D, the arrows, Space, left Shift, left Ctrl, Esc (by HID code, as the quick fill).</summary>
     internal static readonly HashSet<int> HotKeys = [0x1A, 0x04, 0x16, 0x07, 0x52, 0x51, 0x50, 0x4F, 0x2C, 0xE1, 0xE0, 0x29];
 
     /// <summary>Colors for every key (by LED): <paramref name="colors"/> as "#RRGGBB", painted in <paramref name="pattern"/>.</summary>
-    public static Dictionary<int, string> Paint(IReadOnlyList<LayoutKey> keys, IReadOnlyList<string> colors, Pattern pattern, int seed = 0)
+    public static Dictionary<int, string> Paint(IReadOnlyList<LayoutKey> keys, IReadOnlyList<string> colors, Pattern pattern, int seed = 0, ZoneStyle zones = ZoneStyle.Classic)
     {
         var c = colors.Count > 0 ? colors : ["#FFFFFF"];
         var rows = keys.Select(k => (k.Y + k.H / 2) / 20).Distinct().OrderBy(y => y).ToList();
+        double split = Split(keys);
         var random = new Random(seed);
         var result = new Dictionary<int, string>();
         foreach (var k in keys)
@@ -46,12 +69,58 @@ public static class Palettes
                 Pattern.GradientX => Blend(c, Math.Clamp((k.X + k.W / 2.0 - 24) / 752.0, 0, 1)),
                 Pattern.GradientY => Blend(c, Math.Clamp((k.Y + k.H / 2.0 - 40) / 240.0, 0, 1)),
                 Pattern.Highlight => HotKeys.Contains(k.Code) ? c[Math.Min(1, c.Count - 1)] : c[0],
-                Pattern.Zones => c[Zone(k.Code) % c.Count],
+                Pattern.Zones => c[ZoneOf(zones, k, split) % c.Count],
                 Pattern.Rows => c[rows.IndexOf((k.Y + k.H / 2) / 20) % c.Count],
                 _ => c[random.Next(c.Count)],
             };
         return result;
     }
+
+    /// <summary>Where the left half ends: between G and H (or a guess for layouts without them).</summary>
+    private static double Split(IReadOnlyList<LayoutKey> keys)
+    {
+        var g = keys.FirstOrDefault(k => k.Code == 0x0A);
+        var h = keys.FirstOrDefault(k => k.Code == 0x0B);
+        return g is not null && h is not null ? (g.X + g.W + h.X) / 2.0 : 300;
+    }
+
+    /// <summary>The zone a key is in for a style (see <see cref="ZoneNames"/>).</summary>
+    internal static int ZoneOf(ZoneStyle style, LayoutKey k, double split) => style switch
+    {
+        ZoneStyle.Gaming => k.Code switch
+        {
+            0x1A or 0x04 or 0x16 or 0x07 or (>= 0x4F and <= 0x52) => 0,
+            0x14 or 0x08 or 0x15 or 0x09 or 0x1D or 0x1B or 0x06 or 0xE1 or 0xE0 or 0xE2 or 0x2C or 0x2B => 1,
+            >= 0x1E and <= 0x22 => 2,
+            _ => 3,
+        },
+        ZoneStyle.TouchTyping => k.Code switch
+        {
+            0x35 or 0x1E or 0x14 or 0x04 or 0x1D or 0x2B or 0x39 or 0xE1 or 0xE0 => 0,
+            0x1F or 0x1A or 0x16 or 0x1B => 1,
+            0x20 or 0x08 or 0x07 or 0x06 => 2,
+            0x21 or 0x22 or 0x15 or 0x17 or 0x09 or 0x0A or 0x19 or 0x05 => 3,
+            0x23 or 0x24 or 0x1C or 0x18 or 0x0B or 0x0D or 0x11 or 0x10 => 4,
+            0x25 or 0x0C or 0x0E or 0x36 => 5,
+            0x26 or 0x12 or 0x0F or 0x37 => 6,
+            0x27 or 0x2D or 0x2E or 0x13 or 0x2F or 0x30 or 0x31 or 0x33 or 0x34 or 0x38 or 0x28 or 0x2A or 0xE5 => 7,
+            0x2C or 0xE2 or 0xE6 => 8,
+            _ => 9,
+        },
+        ZoneStyle.Halves => k.Code switch
+        {
+            (>= 0x46 and <= 0x52) => 2,
+            (>= 0x53 and <= 0x63) => 3,
+            _ => k.X + k.W / 2.0 < split ? 0 : 1,
+        },
+        ZoneStyle.HomeRow => k.Code switch
+        {
+            0x04 or 0x16 or 0x07 or 0x09 or 0x0D or 0x0E or 0x0F or 0x33 => 0,
+            >= 0x04 and <= 0x1D => 1,
+            _ => 2,
+        },
+        _ => Zone(k.Code),
+    };
 
     /// <summary>Key groups: 0 F-row and Esc, 1 letters, 2 number row and symbols, 3 modifiers and big keys, 4 navigation and arrows, 5 number pad.</summary>
     internal static int Zone(int code) => code switch
@@ -79,8 +148,23 @@ public static class Palettes
     private static (int R, int G, int B) Parse(string hex) =>
         KeyboardSetup.TryParseColor(hex, out var c) ? (c.R, c.G, c.B) : (255, 255, 255);
 
-    /// <summary>A palette from colors on the keyboard: its most used ones (not black), up to eight.</summary>
-    public static List<string> FromKeys(IEnumerable<string> colors) =>
-        colors.Select(h => h.ToUpperInvariant()).Where(h => h != "#000000")
-            .GroupBy(h => h).OrderByDescending(g => g.Count()).Take(8).Select(g => g.Key).ToList();
+    /// <summary>
+    /// A palette from colors on the keyboard, in zone order (Classic): the color most used in each zone, so Zones puts
+    /// every color back where it was; then other often used colors, up to eight. Black is left out.
+    /// </summary>
+    public static List<string> FromKeys(IReadOnlyList<LayoutKey> keys, IReadOnlyDictionary<int, string> colors)
+    {
+        static string? Top(IEnumerable<string> hexes) =>
+            hexes.Select(h => h.ToUpperInvariant()).Where(h => h != "#000000").GroupBy(h => h)
+                .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        var list = new List<string>();
+        int zones = ZoneNames(ZoneStyle.Classic).Count;
+        for (int z = 0; z < zones; z++)
+            if (Top(keys.Where(k => Zone(k.Code) == z && colors.ContainsKey(k.Led)).Select(k => colors[k.Led])) is { } hex && !list.Contains(hex))
+                list.Add(hex);
+        foreach (var hex in colors.Values.Select(h => h.ToUpperInvariant()).Where(h => h != "#000000")
+                     .GroupBy(h => h).OrderByDescending(g => g.Count()).Select(g => g.Key))
+            if (list.Count < 8 && !list.Contains(hex)) list.Add(hex);
+        return list;
+    }
 }

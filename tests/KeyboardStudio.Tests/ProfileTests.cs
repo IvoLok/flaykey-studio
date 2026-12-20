@@ -73,7 +73,14 @@ internal static class ProfileTests
         Check.True(Palettes.Paint(keys, pal, Palettes.Pattern.Scatter, 5).Values.All(pal.Contains), "scatter only uses the palette");
         Check.Eq(Palettes.BuiltIn.Count, Palettes.BuiltIn.Select(p => p.Name).Distinct().Count(), "built-in names are unique");
         Check.True(Palettes.BuiltIn.All(p => p.Colors.Count >= 5 && p.Colors.All(c => KeyboardSetup.TryParseColor(c, out _))), "built-in colors are valid");
-        Check.Eq("#00FF00", Palettes.FromKeys(["#00ff00", "#000000", "#00FF00", "#FF0000"])[0], "custom palette: most used first, black left out");
+        // From the keyboard: one color per zone in zone order (F1 is F-row, W and Q letters, 1 numbers), so Zones puts them back.
+        var fromKeys = Palettes.FromKeys(keys, new Dictionary<int, string> { [1] = "#00ff00", [2] = "#00FF00", [3] = "#0000FF", [4] = "#FF0000" });
+        Check.Eq("#FF0000,#00FF00,#0000FF", string.Join(",", fromKeys), "zone order, black left out");
+        var back = Palettes.Paint(keys, fromKeys, Palettes.Pattern.Zones);
+        Check.True(back[4] == "#FF0000" && back[1] == "#00FF00" && back[3] == "#0000FF", "Zones paints a keyboard palette back where it was");
+        var gaming = Palettes.Paint(keys, pal, Palettes.Pattern.Zones, 0, Palettes.ZoneStyle.Gaming);
+        Check.True(gaming[1] == "#111111" && gaming[2] == "#222222" && gaming[3] == "#333333", "gaming zones: WASD, around it (Q), 1–5");
+        Check.Eq("#111111", Palettes.Paint(keys, pal, Palettes.Pattern.Zones, 0, Palettes.ZoneStyle.HomeRow)[2] == "#222222" ? "#111111" : "x", "home row: Q is another letter");
     }
 
     private static void LightingSave()
