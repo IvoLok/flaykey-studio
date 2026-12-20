@@ -69,16 +69,57 @@ public sealed class DeviceSettings
     /// <summary>What the app last wrote successfully, per section (null sections: not known). Kept up to date by <see cref="KeyboardService"/>.</summary>
     public KeyboardSetup OnKeyboard { get; set; } = new();
 
-    // Profiles: the active one always mirrors the current setup (see Save).
+    // Profiles: the active ones always mirror the current setup (see Save). A general profile is active on its own;
+    // otherwise a lighting profile and a keys profile can be active together.
     public List<Profile> Profiles { get; set; } = new();
+    /// <summary>The active general profile.</summary>
     public string? ActiveProfile { get; set; }
+    public string? ActiveLightingProfile { get; set; }
+    public string? ActiveKeyProfile { get; set; }
     public bool AutoSwitchProfiles { get; set; }
 
     /// <summary>Live lighting choices (not part of profiles: nothing of it is stored on the keyboard).</summary>
     public KeyboardStudio.Services.Live.LiveSettings Live { get; set; } = new();
 
+    /// <summary>The active general profile.</summary>
     [JsonIgnore]
-    public Profile? Active => Profiles.FirstOrDefault(p => p.Name == ActiveProfile);
+    public Profile? Active => ActiveOf(ProfileKind.General);
+
+    public IEnumerable<Profile> ProfilesOf(ProfileKind kind) => Profiles.Where(p => p.Kind == kind);
+
+    public string? ActiveName(ProfileKind kind) => kind switch
+    {
+        ProfileKind.Lighting => ActiveLightingProfile,
+        ProfileKind.Keys => ActiveKeyProfile,
+        _ => ActiveProfile,
+    };
+
+    public Profile? ActiveOf(ProfileKind kind) => ActiveName(kind) is { } name ? ProfilesOf(kind).FirstOrDefault(p => p.Name == name) : null;
+
+    public bool IsActive(Profile p) => ActiveOf(p.Kind) == p;
+
+    /// <summary>
+    /// Makes <paramref name="p"/> (or no profile of that kind, if null) the active one. A general profile holds
+    /// everything, so it replaces the lighting and keys profiles; either of those ends the general one.
+    /// </summary>
+    public void Activate(ProfileKind kind, string? name)
+    {
+        switch (kind)
+        {
+            case ProfileKind.Lighting:
+                ActiveLightingProfile = name;
+                if (name is not null) ActiveProfile = null;
+                break;
+            case ProfileKind.Keys:
+                ActiveKeyProfile = name;
+                if (name is not null) ActiveProfile = null;
+                break;
+            default:
+                ActiveProfile = name;
+                if (name is not null) ActiveLightingProfile = ActiveKeyProfile = null;
+                break;
+        }
+    }
 
     /// <summary>Raised after any device's settings were saved, so the sidebar can update its "not sent" marker.</summary>
     public static event Action<DeviceSettings>? Saved;
@@ -138,7 +179,8 @@ public sealed class DeviceSettings
             s.OnKeyboard.CopySection(s.CurrentSetup(), SetupSection.Macros);
             save = true;
         }
-        if (s.ActiveProfile is not null && s.Active is null) s.ActiveProfile = null;
+        foreach (var kind in Enum.GetValues<ProfileKind>())
+            if (s.ActiveName(kind) is not null && s.ActiveOf(kind) is null) s.Activate(kind, null);
 
         if (save) s.Save();
         return s;
@@ -220,7 +262,8 @@ public sealed class DeviceSettings
 
     public void Save()
     {
-        if (Active is { } profile) profile.Setup = CurrentSetup();
+        foreach (var kind in Enum.GetValues<ProfileKind>())
+            if (ActiveOf(kind) is { } profile) profile.Setup = Profile.Part(CurrentSetup(), kind);
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, AppSettings.Json));
         Saved?.Invoke(this);

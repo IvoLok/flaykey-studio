@@ -124,40 +124,64 @@ public partial class ProfilesPage : UserControl
 
     // ------------------------------------------------------------ profiles
 
+    private static readonly (ProfileKind Kind, string Title, string Hint, string New)[] Groups =
+    [
+        (ProfileKind.General, "General profiles", "Everything: lighting, keys, macros and options.", "New general profile from current setup"),
+        (ProfileKind.Lighting, "Lighting profiles", "Only the lighting. Switching one leaves your keys and macros alone, and it's quick.", "New lighting profile from current colors"),
+        (ProfileKind.Keys, "Keys & macros profiles", "Only key remaps, macros and keyboard options. Switching one leaves the lighting alone.", "New keys profile from current keys"),
+    ];
+
     private void RefreshProfiles()
     {
         ProfileList.Children.Clear();
-        NoProfiles.Visibility = Settings.Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var p in Settings.Profiles)
+        foreach (var (kind, title, hint, newText) in Groups)
         {
-            var profile = p;
-            bool active = p.Name == Settings.ActiveProfile;
-            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            info.Children.Add(new TextBlock { Text = p.Name, FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal });
-            var detail = new TextBlock
-            {
-                Style = (Style)FindResource("Hint"), TextWrapping = TextWrapping.Wrap,
-                Text = (active ? "Active · " : "") + (p.Apps.Count == 0 ? "no apps" : "apps: " + string.Join(", ", p.Apps)),
-            };
-            info.Children.Add(detail);
-
-            var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            buttons.Children.Add(MakeButton(active ? "Active" : "Switch", async () => await Switch(profile), !active, primary: !active, id: $"profile-switch-{p.Name}"));
-            buttons.Children.Add(MakeButton("Apps…", () => EditApps(profile)));
-            buttons.Children.Add(MakeButton("Rename", () => Rename(profile)));
-            buttons.Children.Add(MakeButton("Export…", () => ExportProfile(profile)));
-            buttons.Children.Add(MakeButton("Delete", () => Delete(profile)));
-
-            var dock = new DockPanel();
-            DockPanel.SetDock(buttons, Dock.Right);
-            dock.Children.Add(buttons);
-            dock.Children.Add(info);
-            var card = new Border { Padding = new Thickness(12, 8, 8, 8), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = dock };
-            card.SetResourceReference(Border.BackgroundProperty, "Bg2");
-            card.SetResourceReference(Border.BorderBrushProperty, active ? "Accent" : "Line");
-            AutomationProperties.SetName(card, $"Profile {p.Name}");
-            ProfileList.Children.Add(card);
+            var group = new StackPanel { Margin = new Thickness(0, 6, 0, 8) };
+            group.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
+            group.Children.Add(new TextBlock { Text = hint, Style = (Style)FindResource("Hint"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            foreach (var p in Settings.ProfilesOf(kind)) group.Children.Add(ProfileCard(p));
+            var add = MakeButton(newText, () => NewProfile(kind), id: $"profile-new-{kind.ToString().ToLowerInvariant()}");
+            add.HorizontalAlignment = HorizontalAlignment.Left;
+            add.Margin = new Thickness(0, 2, 0, 0);
+            group.Children.Add(add);
+            ProfileList.Children.Add(group);
         }
+    }
+
+    private Border ProfileCard(Profile p)
+    {
+        var profile = p;
+        bool active = Settings.IsActive(p);
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        info.Children.Add(new TextBlock { Text = p.Name, FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal });
+        info.Children.Add(new TextBlock
+        {
+            Style = (Style)FindResource("Hint"), TextWrapping = TextWrapping.Wrap,
+            Text = (active ? "Active · " : "") + (p.Apps.Count == 0 ? "no apps" : "apps: " + string.Join(", ", p.Apps)),
+        });
+
+        var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(MakeButton(active ? "Active" : "Switch", async () => await Switch(profile), !active, primary: !active, id: $"profile-switch-{p.Name}"));
+        buttons.Children.Add(MakeButton("Apps…", () => EditApps(profile)));
+        if (p.Kind == ProfileKind.General)
+        {
+            var only = MakeButton("Lighting only", () => MakeLightingOnly(profile));
+            only.ToolTip = "Turn this into a lighting profile: it keeps its colors and apps, and switching to it leaves your keys and macros alone.";
+            buttons.Children.Add(only);
+        }
+        buttons.Children.Add(MakeButton("Rename", () => Rename(profile)));
+        buttons.Children.Add(MakeButton("Export…", () => ExportProfile(profile)));
+        buttons.Children.Add(MakeButton("Delete", () => Delete(profile)));
+
+        var dock = new DockPanel();
+        DockPanel.SetDock(buttons, Dock.Right);
+        dock.Children.Add(buttons);
+        dock.Children.Add(info);
+        var card = new Border { Padding = new Thickness(12, 8, 8, 8), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = dock };
+        card.SetResourceReference(Border.BackgroundProperty, "Bg2");
+        card.SetResourceReference(Border.BorderBrushProperty, active ? "Accent" : "Line");
+        AutomationProperties.SetName(card, $"Profile {p.Name}");
+        return card;
     }
 
     private Button MakeButton(string text, Action click, bool enabled = true, bool primary = false, string? id = null)
@@ -173,33 +197,60 @@ public partial class ProfilesPage : UserControl
     {
         if (Keyboard.IsConnected)
         {
-            var preview = p.Setup.Clone();
-            var sections = Keyboard.SectionsToSend(preview);
+            var sections = Keyboard.SectionsToSend(Profile.Part(p.Setup, p.Kind));
             ProfileStatus.Text = sections.Count == 0 ? $"Switching to \"{p.Name}\"…" : $"Switching to \"{p.Name}\": writing {List(sections)}…";
         }
         ProfileStatus.Text = (await ProfileManager.SwitchAsync(_device, p)).Message;
     }
 
-    private void NewProfile_Click(object sender, RoutedEventArgs e)
+    private void NewProfile(ProfileKind kind)
     {
-        var name = Prompt.Ask(Window.GetWindow(this), "Name for the new profile", Settings.Profiles.Count == 0 ? "Default" : $"Profile {Settings.Profiles.Count + 1}");
+        int n = Settings.ProfilesOf(kind).Count();
+        string suggested = kind switch
+        {
+            ProfileKind.Lighting => n == 0 ? "My colors" : $"Colors {n + 1}",
+            ProfileKind.Keys => n == 0 ? "My keys" : $"Keys {n + 1}",
+            _ => n == 0 ? "Default" : $"Profile {n + 1}",
+        };
+        var name = Prompt.Ask(Window.GetWindow(this), $"Name for the new {Profile.KindName(kind)} profile", suggested);
         if (string.IsNullOrWhiteSpace(name)) return;
-        Settings.Save(); // keep the current edits in the profile being left
-        var p = new Profile { Name = ProfileManager.UniqueName(Settings, name), Setup = Settings.CurrentSetup() };
+        Settings.Save(); // keep the current edits in the profiles being left
+        var p = new Profile { Name = ProfileManager.UniqueName(Settings, name, kind), Kind = kind, Setup = Profile.Part(Settings.CurrentSetup(), kind) };
         Settings.Profiles.Add(p);
         // It is a copy of what the pages show, so making it active changes nothing on the keyboard.
-        Settings.ActiveProfile = p.Name;
-        AutoSwitcher.NoteManual(_device, p);
+        Settings.Activate(kind, p.Name);
+        AutoSwitcher.NoteManual(_device);
         Settings.Save();
         ProfileStatus.Text = $"Saved \"{p.Name}\". It's active now: edits on the other pages go into it.";
+    }
+
+    private void MakeLightingOnly(Profile p)
+    {
+        if (!Confirm($"Make \"{p.Name}\" a lighting profile?\n\nIt keeps its colors and its apps, and drops its keys, macros and options. " +
+                     "Switching to it then changes only the lighting, so your keys and macros stay as they are.\n\nNothing on the keyboard changes now.")) return;
+        bool active = Settings.IsActive(p);
+        Settings.Save();
+        p.Setup = Profile.Part(p.Setup, ProfileKind.Lighting);
+        p.Name = ProfileManager.UniqueName(Settings, p.Name, ProfileKind.Lighting, except: p);
+        p.Kind = ProfileKind.Lighting;
+        // Its apps can't pick a general profile and a lighting one at the same time.
+        foreach (var other in Settings.ProfilesOf(ProfileKind.Lighting).Where(o => o != p)) other.Apps.RemoveAll(p.Apps.Contains);
+        if (active)
+        {
+            Settings.ActiveProfile = null;
+            Settings.Activate(ProfileKind.Lighting, p.Name);
+        }
+        AutoSwitcher.NoteManual(_device);
+        Settings.Save();
+        ProfileStatus.Text = $"\"{p.Name}\" is a lighting profile now.";
     }
 
     private void EditApps(Profile p)
     {
         var result = AppListDialog.Ask(Window.GetWindow(this), p.Name, p.Apps);
         if (result is null) return;
-        // An app can only pick one profile.
-        foreach (var other in Settings.Profiles.Where(o => o != p))
+        // An app picks one profile of each kind, and either a general profile or lighting/keys ones (not both).
+        foreach (var other in Settings.Profiles.Where(o => o != p && (o.Kind == p.Kind || o.Kind == ProfileKind.General || p.Kind == ProfileKind.General)))
             other.Apps.RemoveAll(result.Contains);
         bool added = result.Except(p.Apps).Any();
         p.Apps = result;
@@ -210,7 +261,7 @@ public partial class ProfilesPage : UserControl
         {
             Settings.AutoSwitchProfiles = true;
             AutoSwitchBox.IsChecked = true;
-            if (Settings.Active is { } active) AutoSwitcher.NoteManual(_device, active);
+            AutoSwitcher.NoteManual(_device);
         }
         Settings.Save();
         ProfileStatus.Text = result.Count == 0 ? $"\"{p.Name}\" has no apps." : $"\"{p.Name}\" is picked for: {string.Join(", ", result)}.";
@@ -222,12 +273,12 @@ public partial class ProfilesPage : UserControl
     {
         var name = Prompt.Ask(Window.GetWindow(this), "Rename profile", p.Name);
         if (string.IsNullOrWhiteSpace(name)) return;
-        bool active = p.Name == Settings.ActiveProfile;
-        p.Name = ProfileManager.UniqueName(Settings, name, except: p);
+        bool active = Settings.IsActive(p);
+        p.Name = ProfileManager.UniqueName(Settings, name, p.Kind, except: p);
         if (active)
         {
-            Settings.ActiveProfile = p.Name;
-            AutoSwitcher.NoteManual(_device, p);
+            Settings.Activate(p.Kind, p.Name);
+            AutoSwitcher.NoteManual(_device);
         }
         Settings.Save();
     }
@@ -235,8 +286,9 @@ public partial class ProfilesPage : UserControl
     private void Delete(Profile p)
     {
         if (!Confirm($"Delete the profile \"{p.Name}\"?\n\nNothing on the keyboard changes.")) return;
+        bool active = Settings.IsActive(p);
         Settings.Profiles.Remove(p);
-        if (Settings.ActiveProfile == p.Name) Settings.ActiveProfile = null;
+        if (active) Settings.Activate(p.Kind, null);
         Settings.Save();
         ProfileStatus.Text = $"Deleted \"{p.Name}\".";
     }
@@ -249,13 +301,19 @@ public partial class ProfilesPage : UserControl
         {
             var f = SetupFile.Read(dlg.FileName, _device.Model);
             var name = string.IsNullOrWhiteSpace(f.Name) ? Path.GetFileNameWithoutExtension(dlg.FileName) : f.Name;
+            // A file with only lighting (or only keys) becomes that kind of profile.
+            var sections = f.Setup.Sections.ToList();
+            var kind = sections.Count > 0 && sections.All(Profile.SectionsOf(ProfileKind.Lighting).Contains) ? ProfileKind.Lighting
+                : sections.Count > 0 && sections.All(Profile.SectionsOf(ProfileKind.Keys).Contains) ? ProfileKind.Keys
+                : ProfileKind.General;
             var apps = f.Apps.Select(AutoSwitcher.NormalizeApp).Where(a => a.Length > 0).Distinct().ToList();
-            foreach (var other in Settings.Profiles) other.Apps.RemoveAll(apps.Contains);
-            var p = new Profile { Name = ProfileManager.UniqueName(Settings, name), Setup = f.Setup, Apps = apps };
+            foreach (var other in Settings.Profiles.Where(o => o.Kind == kind || o.Kind == ProfileKind.General || kind == ProfileKind.General))
+                other.Apps.RemoveAll(apps.Contains);
+            var p = new Profile { Name = ProfileManager.UniqueName(Settings, name, kind), Kind = kind, Setup = f.Setup, Apps = apps };
             Settings.Profiles.Add(p);
             Settings.Save();
-            var missing = KeyboardSetup.AllSections.Where(s => !f.Setup.Has(s)).ToList();
-            ProfileStatus.Text = $"Imported as \"{p.Name}\". Nothing was sent; press Switch to use it."
+            var missing = Profile.SectionsOf(kind).Where(s => !f.Setup.Has(s)).ToList();
+            ProfileStatus.Text = $"Imported as {Profile.KindName(kind)} profile \"{p.Name}\". Nothing was sent; press Switch to use it."
                                  + (missing.Count > 0 ? $" It doesn't include {List(missing)}, so switching keeps the current ones." : "");
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -264,7 +322,8 @@ public partial class ProfilesPage : UserControl
         }
     }
 
-    private void ExportProfile(Profile p) => Export(p.Name, p.Name == Settings.ActiveProfile ? Settings.CurrentSetup() : p.Setup, p.Apps, ProfileStatus);
+    private void ExportProfile(Profile p) =>
+        Export(p.Name, Settings.IsActive(p) ? Profile.Part(Settings.CurrentSetup(), p.Kind) : p.Setup, p.Apps, ProfileStatus);
 
     private void Export_Click(object sender, RoutedEventArgs e) =>
         Export(Settings.ActiveProfile ?? $"{_device.Model.ShortName} setup", Settings.CurrentSetup(), Settings.Active?.Apps ?? new(), BackupStatus);
@@ -292,7 +351,7 @@ public partial class ProfilesPage : UserControl
     private void AutoSwitch_Click(object sender, RoutedEventArgs e)
     {
         Settings.AutoSwitchProfiles = AutoSwitchBox.IsChecked == true;
-        if (Settings.AutoSwitchProfiles && Settings.Active is { } p) AutoSwitcher.NoteManual(_device, p);
+        if (Settings.AutoSwitchProfiles) AutoSwitcher.NoteManual(_device);
         Settings.Save();
         if (Settings.AutoSwitchProfiles && !Settings.Profiles.Any(x => x.Apps.Count > 0))
             ProfileStatus.Text = "On. Use \"Apps…\" on a profile to pick the apps that switch to it.";
@@ -347,7 +406,8 @@ public partial class ProfilesPage : UserControl
             ? sections.Count > 0 ? $"\n\nThis writes {List(sections)} to the keyboard. What's on it now is backed up first, so you can undo this too." : "\n\nThe keyboard already has it."
             : "\n\nThe keyboard isn't connected by USB, so it's only loaded into the app for now.";
         if (unsent.Count > 0) msg += $"\n\nYour unsent changes to {List(unsent)} will be replaced.";
-        if (Settings.Active is { } active) msg += $"\n\nThe active profile \"{active.Name}\" will hold this setup.";
+        var actives = Enum.GetValues<ProfileKind>().Select(Settings.ActiveOf).OfType<Profile>().Select(p => $"\"{p.Name}\"").ToList();
+        if (actives.Count > 0) msg += $"\n\nThe active profile{(actives.Count > 1 ? "s" : "")} {string.Join(" and ", actives)} will hold this setup.";
         if (!Confirm(msg)) return;
 
         BackupStatus.Text = "Restoring…";

@@ -7,7 +7,7 @@ Directory.CreateDirectory(home);
 Environment.SetEnvironmentVariable("KEYBOARDSTUDIO_HOME", home);
 
 int failed = 0, passed = 0;
-foreach (var (group, tests) in new[] { ("Protocol", ProtocolTests.All()), ("App", AppTests.All()), ("Layers", LayerTests.All()) })
+foreach (var (group, tests) in new[] { ("Protocol", ProtocolTests.All()), ("App", AppTests.All()), ("Layers", LayerTests.All()), ("Profiles", ProfileTests.All()) })
 {
     Console.WriteLine($"\n{group}");
     foreach (var (name, run) in tests)

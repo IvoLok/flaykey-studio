@@ -206,10 +206,43 @@ public sealed class KeyboardSetup
     }
 }
 
-/// <summary>A named setup the user can switch to, optionally picked automatically when one of <see cref="Apps"/> is in front.</summary>
+/// <summary>What a profile holds: everything, only the lighting, or only the keys (remaps, macros and keyboard options).</summary>
+public enum ProfileKind
+{
+    /// <summary>Everything: lighting, keys, macros and options (the only kind before the split).</summary>
+    General,
+    Lighting,
+    Keys,
+}
+
+/// <summary>
+/// A named setup the user can switch to, optionally picked automatically when one of <see cref="Apps"/> is in front.
+/// Switching a lighting profile never touches the keys, and a keys profile never touches the lighting.
+/// </summary>
 public sealed class Profile
 {
     public string Name { get; set; } = "Profile";
+    /// <summary>Missing in older settings: those profiles are general ones.</summary>
+    public ProfileKind Kind { get; set; }
+
+    public static IReadOnlyList<SetupSection> SectionsOf(ProfileKind kind) =>
+        kind switch
+        {
+            ProfileKind.Lighting => [SetupSection.Lighting],
+            ProfileKind.Keys => [SetupSection.Keys, SetupSection.Macros, SetupSection.Options],
+            _ => KeyboardSetup.AllSections,
+        };
+
+    /// <summary>Only the sections of <paramref name="full"/> that a profile of <paramref name="kind"/> holds.</summary>
+    public static KeyboardSetup Part(KeyboardSetup full, ProfileKind kind)
+    {
+        var part = new KeyboardSetup();
+        foreach (var s in SectionsOf(kind))
+            if (full.Has(s)) part.CopySection(full, s);
+        return part;
+    }
+
+    public static string KindName(ProfileKind kind) => kind switch { ProfileKind.Lighting => "lighting", ProfileKind.Keys => "keys & macros", _ => "general" };
     public KeyboardSetup Setup { get; set; } = new();
     /// <summary>Process names (without .exe, any case) that switch to this profile when auto-switching is on.</summary>
     public List<string> Apps { get; set; } = new();

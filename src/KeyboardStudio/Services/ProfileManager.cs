@@ -7,6 +7,7 @@ namespace KeyboardStudio.Services;
 /// <summary>
 /// Switches a keyboard between profiles, and optionally picks the profile from the app in the foreground.
 /// A switch only rewrites the parts of the keyboard's configuration that differ, and each one is backed up first.
+/// General profiles hold everything; lighting profiles only the lighting, keys profiles only keys, macros and options.
 /// </summary>
 public static class ProfileManager
 {
@@ -15,35 +16,36 @@ public static class ProfileManager
 
     public static void NotifyReplaced(DeviceContext d) => DataReplaced?.Invoke(d);
 
-    /// <summary>Profile names are unique per keyboard; returns <paramref name="name"/> or "name (2)", "name (3)"...</summary>
-    public static string UniqueName(DeviceSettings s, string name, Profile? except = null)
+    /// <summary>Profile names are unique per keyboard and kind; returns <paramref name="name"/> or "name (2)", "name (3)"...</summary>
+    public static string UniqueName(DeviceSettings s, string name, ProfileKind kind = ProfileKind.General, Profile? except = null)
     {
         name = string.IsNullOrWhiteSpace(name) ? "Profile" : name.Trim();
         string candidate = name;
-        for (int i = 2; s.Profiles.Any(p => p != except && string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)); i++)
+        for (int i = 2; s.ProfilesOf(kind).Any(p => p != except && string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)); i++)
             candidate = $"{name} ({i})";
         return candidate;
     }
 
     /// <summary>
-    /// Makes <paramref name="target"/> the active profile: the current edits are kept in the old profile, the pages show
-    /// the new one, and if the keyboard is connected the parts that differ are written. Returns a status line.
+    /// Makes <paramref name="target"/> the active profile of its kind: the current edits are kept in the profiles being
+    /// left, the pages show the new one, and if the keyboard is connected the parts of its kind that differ are written.
     /// </summary>
     public static async Task<SwitchResult> SwitchAsync(DeviceContext d, Profile target, bool automatic = false)
     {
         var s = d.Settings;
-        if (!automatic) AutoSwitcher.NoteManual(d, target);
-        if (s.ActiveProfile != target.Name)
+        if (!automatic) AutoSwitcher.NoteManual(d);
+        if (!s.IsActive(target))
         {
-            s.Save(); // stores the current edits in the profile being left
+            s.Save(); // stores the current edits in the profiles being left
             s.LoadSetup(target.Setup);
-            s.ActiveProfile = target.Name;
+            s.Activate(target.Kind, target.Name);
             s.Save();
             NotifyReplaced(d);
         }
         if (!d.Service.IsConnected)
             return new(false, $"Switched to \"{target.Name}\". Connect the keyboard by USB and press \"Send\" to put it on the keyboard.");
-        bool ok = await d.Service.SendSetupAsync(s.CurrentSetup(), $"Profile: {target.Name}");
+        // Only this kind's parts: a lighting switch never sends key edits that weren't sent yet, and the other way round.
+        bool ok = await d.Service.SendSetupAsync(Profile.Part(s.CurrentSetup(), target.Kind), $"Profile: {target.Name}");
         return new(ok, ok ? $"\"{target.Name}\" is on the keyboard." : d.Service.Status);
     }
 
@@ -62,8 +64,9 @@ public static class ProfileManager
 }
 
 /// <summary>
-/// Watches the foreground window and switches each keyboard (with auto-switch on) to the profile that lists that app;
-/// when no profile lists it, goes back to the profile picked by hand. Only process names are read.
+/// Watches the foreground window and switches each keyboard (with auto-switch on) to the profiles that list that app
+/// (a general one, a lighting one and a keys one can each list it); when none lists it, goes back to the profiles that
+/// were active before. Only process names are read.
 /// </summary>
 public static class AutoSwitcher
 {
@@ -71,12 +74,15 @@ public static class AutoSwitcher
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
 
     private static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private static readonly Dictionary<string, string?> Manual = new();
-    private static readonly HashSet<string> SwitchedAutomatically = new();
+
+    /// <summary>Per keyboard: the active profiles (general, lighting, keys) before an app switched them, to go back to.</summary>
+    private static readonly Dictionary<string, (string? General, string? Lighting, string? Keys)> Home = new();
     private static readonly HashSet<string> Running = new();
     private static string? _candidate;
     private static DateTime _since;
     private static readonly int OwnPid = Environment.ProcessId;
+
+    private static readonly ProfileKind[] Order = [ProfileKind.General, ProfileKind.Lighting, ProfileKind.Keys];
 
     public static void Start()
     {
@@ -84,14 +90,10 @@ public static class AutoSwitcher
         Timer.Start();
     }
 
-    /// <summary>The profile picked by hand, which auto-switching returns to.</summary>
-    public static void NoteManual(DeviceContext d, Profile p)
-    {
-        Manual[d.Model.Id] = p.Name;
-        SwitchedAutomatically.Remove(d.Model.Id);
-    }
+    /// <summary>A profile picked by hand (or auto-switching just turned on): that is what to come back to from now on.</summary>
+    public static void NoteManual(DeviceContext d) => Home.Remove(d.Model.Id);
 
-    /// <summary>Normalizes what the user typed: "Game.exe " -> "game".</summary>
+    /// <summary>"wow.exe", "C:\Games\Wow.exe" → "wow": how apps are named in profiles.</summary>
     public static string NormalizeApp(string name)
     {
         name = name.Trim().Trim('"');
@@ -136,32 +138,34 @@ public static class AutoSwitcher
             string id = d.Model.Id;
             if (!s.AutoSwitchProfiles || s.Profiles.Count == 0 || !d.Service.IsConnected || d.Service.IsBusy || Running.Contains(id)) continue;
 
-            var match = s.Profiles.FirstOrDefault(p => p.Apps.Contains(app));
-            Profile? target;
-            if (match is not null)
+            var targets = new List<Profile>();
+            var matches = Order.Select(k => s.ProfilesOf(k).FirstOrDefault(p => p.Apps.Contains(app))).OfType<Profile>().ToList();
+            if (matches.Count > 0)
             {
-                if (!SwitchedAutomatically.Contains(id)) Manual[id] = s.ActiveProfile;
-                target = match;
+                if (!Home.ContainsKey(id)) Home[id] = (s.ActiveProfile, s.ActiveLightingProfile, s.ActiveKeyProfile);
+                targets.AddRange(matches);
             }
-            else
+            else if (Home.TryGetValue(id, out var home))
             {
-                if (!SwitchedAutomatically.Contains(id)) continue; // the user's own pick stays
-                target = s.Profiles.FirstOrDefault(p => p.Name == Manual.GetValueOrDefault(id));
-                if (target is null) continue;
+                // Back to what was active before: the general profile first (it holds everything), then the others.
+                foreach (var (kind, name) in new[] { (ProfileKind.General, home.General), (ProfileKind.Lighting, home.Lighting), (ProfileKind.Keys, home.Keys) })
+                    if (name is not null && s.ProfilesOf(kind).FirstOrDefault(p => p.Name == name) is { } p) targets.Add(p);
             }
-            if (target.Name == s.ActiveProfile)
+            else continue; // the user's own pick stays
+
+            // Already showing them: never push edits the user hasn't sent yet on their behalf.
+            if (targets.All(s.IsActive))
             {
-                // Already showing it; never push edits the user hasn't sent yet on their behalf.
-                if (match is null) SwitchedAutomatically.Remove(id);
+                if (matches.Count == 0) Home.Remove(id);
                 continue;
             }
 
             Running.Add(id);
             try
             {
-                await ProfileManager.SwitchAsync(d, target, automatic: true);
-                if (match is not null) SwitchedAutomatically.Add(id);
-                else SwitchedAutomatically.Remove(id);
+                foreach (var target in targets)
+                    if (!s.IsActive(target)) await ProfileManager.SwitchAsync(d, target, automatic: true);
+                if (matches.Count == 0) Home.Remove(id);
             }
             finally
             {

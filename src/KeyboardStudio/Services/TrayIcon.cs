@@ -40,10 +40,11 @@ public sealed class TrayIcon : IDisposable
             if (d.Settings.Profiles.Count > 0)
             {
                 var sub = new Forms.ToolStripMenuItem($"{d.Model.ShortName} profile");
-                foreach (var p in d.Settings.Profiles)
+                foreach (var p in d.Settings.Profiles.OrderBy(p => p.Kind))
                 {
                     var profile = p;
-                    var item = new Forms.ToolStripMenuItem(p.Name) { Checked = p.Name == d.Settings.ActiveProfile };
+                    string label = p.Kind == ProfileKind.General ? p.Name : $"{p.Name} ({Profile.KindName(p.Kind)})";
+                    var item = new Forms.ToolStripMenuItem(label) { Checked = d.Settings.IsActive(p) };
                     item.Click += async (_, _) =>
                     {
                         var result = await ProfileManager.SwitchAsync(device, profile);
