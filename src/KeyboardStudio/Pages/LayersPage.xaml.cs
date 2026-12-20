@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using KeyboardStudio.Controls;
 using KeyboardStudio.Services.Layers;
 using Sonix.Keyboard;
@@ -9,7 +8,10 @@ using Sonix.Keyboard.Layout;
 
 namespace KeyboardStudio.Pages;
 
-/// <summary>Software layers: the tutorial, how layers are switched, and what each key does on each layer.</summary>
+/// <summary>
+/// Software layers, one tab per layer: (1) how you get to it (the keys you hold, the stay-on key, Fn + number) and
+/// (2) what keys do there. The stay-on key, Fn + 1–5 and timing are under More options; the guide is its own window.
+/// </summary>
 public partial class LayersPage : UserControl
 {
     private enum TapKind { Normal, Nothing, Key, Mouse, Media, Layer }
@@ -27,12 +29,29 @@ public partial class LayersPage : UserControl
         ("Win", HoldKind.Win), ("Another key…", HoldKind.Key), ("A layer, while held", HoldKind.Layer),
     ];
 
+    private static KeyAction K(byte code) => new() { Kind = KeyActionKind.Key, Code = code };
+    private static KeyAction Media(ushort usage) => new() { Kind = KeyActionKind.Media, Usage = usage };
+
+    /// <summary>Ready-made layers for an empty tab, by HID usage of the physical key.</summary>
+    private static readonly (string Name, string Hint, (int Key, KeyAction Does)[] Keys)[] Examples =
+    [
+        ("Arrows on I J K L", "I J K L = arrows, U/O = Home/End, Y/H = Page up/down",
+            [(0x0C, K(0x52)), (0x0D, K(0x50)), (0x0E, K(0x51)), (0x0F, K(0x4F)), (0x18, K(0x4A)), (0x12, K(0x4D)), (0x1C, K(0x4B)), (0x0B, K(0x4E))]),
+        ("Number pad", "7 8 9 / U I O / J K L / M = number pad 7–9, 4–6, 1–3, 0",
+            [(0x24, K(0x5F)), (0x25, K(0x60)), (0x26, K(0x61)), (0x18, K(0x5C)), (0x0C, K(0x5D)), (0x12, K(0x5E)),
+             (0x0D, K(0x59)), (0x0E, K(0x5A)), (0x0F, K(0x5B)), (0x10, K(0x62)), (0x36, K(0x63))]),
+        ("Media keys", "W/S = volume, A/D = previous/next track, Space = play/pause, Q = mute",
+            [(0x1A, Media(0xE9)), (0x16, Media(0xEA)), (0x04, Media(0xB6)), (0x07, Media(0xB5)), (0x2C, Media(0xCD)), (0x14, Media(0xE2))]),
+    ];
+
     private int _layer = 1;
     private LayoutKey? _key;
     private bool _loading;
     private bool _capturing;
+    private bool _picking;
     private byte _pendingModifier;
     private Button? _captureButton;
+    private Button? _pickButton;
 
     private static LayerSettings S => App.Settings.Layers;
 
@@ -41,24 +60,15 @@ public partial class LayersPage : UserControl
         InitializeComponent();
         _loading = true;
         S.Normalize();
-        BuildTutorial();
-        TutorialFold.IsExpanded = !S.TutorialHidden;
 
-        foreach (var (label, sw) in new[] { ("Layer key", LayerSwitch.LayerKey), ("Fn + 1–5", LayerSwitch.FnNumbers), ("Both", LayerSwitch.Both) })
-        {
-            var rb = new RadioButton { Content = label, GroupName = "layer-switch", Style = (Style)FindResource("Segment"), Tag = sw, IsChecked = S.Switch == sw };
-            System.Windows.Automation.AutomationProperties.SetName(rb, "Switch with " + label);
-            rb.Checked += (_, _) => { if (_loading) return; S.Switch = (LayerSwitch)rb.Tag; Changed(); BuildTutorial(); };
-            SwitchPanel.Children.Add(rb);
-        }
+        LayerKeyBox.Items.Add(new ComboBoxItem { Content = "None", Tag = -1 });
         foreach (var (name, code) in LayerSettings.LayerKeys) LayerKeyBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
-        LayerKeyBox.SelectedItem = LayerKeyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == S.LayerKey);
         EnabledBox.IsChecked = S.Enabled;
         HoldSlider.Value = S.HoldMs;
         AntiCheatBox.IsChecked = S.PauseForAntiCheat;
         PopupBox.IsChecked = S.ShowPopup;
+        ShowSwitchOptions();
         BuildLayerTabs();
-        FillHoldLayerBox();
         _loading = false;
 
         Board.KeyClicked += Select;
@@ -67,7 +77,7 @@ public partial class LayersPage : UserControl
         IsVisibleChanged += (_, _) => { if (IsVisible) { UpdateStatus(); UpdateFn(); } };
         UpdateStatus();
         UpdateFn();
-        RefreshBoard();
+        ShowLayer();
     }
 
     private void OnLayersChanged()
@@ -76,117 +86,45 @@ public partial class LayersPage : UserControl
         BuildLayerTabs();
     }
 
-    /// <summary>Saves and hands the settings to the running layers.</summary>
+    /// <summary>Saves and hands the settings to the running layers, then shows them again.</summary>
     private void Changed()
     {
         SoftLayers.Apply();
         UpdateStatus();
         UpdateFn();
+        BuildLayerTabs();
+        BuildReach();
+        BuildExamples();
         RefreshBoard();
     }
 
-    // ------------------------------------------------------------ tutorial
+    private void Guide_Click(object sender, RoutedEventArgs e) => LayersGuideWindow.Show(Window.GetWindow(this));
 
-    private static Border Cap(string text, bool accent = false)
-    {
-        var t = new TextBlock { Text = text, Style = (Style)Application.Current.FindResource("KbdText"), FontWeight = FontWeights.SemiBold };
-        var b = new Border { Style = (Style)Application.Current.FindResource("Kbd"), Child = t, Margin = new Thickness(0, 2, 6, 2), MinWidth = 30 };
-        if (accent)
-        {
-            b.SetResourceReference(Border.BorderBrushProperty, "Accent");
-            t.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-        }
-        return b;
-    }
+    private string KeyLabel(int code) =>
+        Board.Layout.Keys.FirstOrDefault(k => k.Code == code)?.Name ?? LayerSettings.KeyName(code);
 
-    private static TextBlock Word(string text) =>
-        new() { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 8, 0), Foreground = (Brush)Application.Current.FindResource("Fg1") };
-
-    /// <summary>One tutorial step: a number, a title, a row of keycaps and words, and a line of explanation.</summary>
-    private void Step(int n, string title, string text, params object[] picture)
-    {
-        var num = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 12, 0) };
-        num.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
-        var numText = new TextBlock { Text = n.ToString(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
-        numText.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-        num.Child = numText;
-
-        var body = new StackPanel();
-        body.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("RowTitle") });
-        if (picture.Length > 0)
-        {
-            var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
-            foreach (var p in picture) row.Children.Add(p as UIElement ?? Word(p.ToString()!));
-            body.Children.Add(row);
-        }
-        body.Children.Add(new TextBlock { Text = text, Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
-
-        var dock = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        DockPanel.SetDock(num, Dock.Left);
-        dock.Children.Add(num);
-        dock.Children.Add(body);
-        Tutorial.Children.Add(dock);
-    }
-
-    private void BuildTutorial()
-    {
-        Tutorial.Children.Clear();
-        string lk = LayerSettings.KeyName(S.LayerKey).Replace(" (APP)", "");
-        int n = 1;
-        Step(n++, "Pick how you switch layers",
-            "Under Settings below: a layer key (Menu, Right Alt, Win or Caps Lock), Fn + 1–5, or both. The layer key stops doing its usual job; Shift + it still does it (Shift + Caps Lock still turns caps on).",
-            Cap("Menu"), Cap("Right Alt"), Cap("Win"), Cap("Caps Lock"), "or", Cap("Fn"), "+", Cap("1"), "…", Cap("5"));
-        Step(n++, "Choose what keys do on a layer",
-            "Under 'Keys on each layer': pick a layer, click a key on the picture and give it a job: another key, a shortcut like Ctrl+C, a mouse button, a media key, or switching layers. Keys you leave alone keep their normal job.",
-            "Layer 1:", Cap("H"), "→", Cap("←", true), Cap("J"), "→", Cap("↓", true), Cap("K"), "→", Cap("↑", true), Cap("L"), "→", Cap("→", true));
-        Step(n++, "Hold the layer key for a quick layer",
-            $"While you hold {lk}, keys do what you gave them on the layer chosen under 'Holding it gives' (Layer 1 at first). Let go and you're back.",
-            Cap(lk, true), "held  +", Cap("H"), "=", Cap("←", true));
-        Step(n++, "Tap the layer key, then a number, to stay on a layer",
-            $"Tap {lk} on its own, then press 1–5 within two seconds. That layer stays on until you change it.",
-            Cap(lk, true), "then", Cap("2"), "= Layer 2 stays on");
-        Step(n++, "Back to normal",
-            $"Double-tap {lk}, or tap it and press 0 or Esc.",
-            Cap(lk, true), Cap(lk, true), "or", Cap(lk, true), "then", Cap("0"));
-        Step(n++, "Or use Fn + 1–5",
-            "Fn + a number switches to that layer; the same again goes back to normal. It needs a one-time setup on the keyboard (the 'Set up Fn + 1–5' button): the keyboard then sends the unused keys F13–F17 for Fn + 1–5, and this app turns them into layers.",
-            Cap("Fn"), "+", Cap("3", true), "= Layer 3", "    ", Cap("Fn"), "+", Cap("3", true), "again = Normal");
-        Step(n++, "Give a key two jobs: tap and hold",
-            "Every key can do one thing when tapped and another when held ('When held' in the key editor). Put it on the Normal layer to have it everywhere.",
-            Cap("Caps Lock"), "tap =", Cap("Esc", true), "  hold =", Cap("Ctrl", true), "     ", Cap("Space"), "hold = Layer 1");
-        Step(n++, "What about Fn on its own?",
-            "Holding Fn uses the keyboard's own Fn layer (Remap keys → While Fn is held). That one works even without this app, but the keyboard keeps Fn to itself and never tells Windows about it, so Fn alone can't switch these layers.",
-            Cap("Fn"), "held = the keyboard's own layer");
-        Step(n, "Good to know",
-            "A small popup at the bottom of the screen shows the layer you're on. Layers work while the app runs and a keyboard is connected, and pause by themselves while games with anti-cheat run, because the app sends key presses on your behalf.");
-    }
-
-    private void Tutorial_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        S.TutorialHidden = !TutorialFold.IsExpanded;
-        App.Settings.Save();
-    }
-
-    // ------------------------------------------------------------ settings
+    // ------------------------------------------------------------ status and options
 
     private void UpdateStatus()
     {
-        string state = SoftLayers.Status;
+        string state = !S.Enabled ? "Off. Set up your layers below, then switch this on to use them." : SoftLayers.Status;
         if (SoftLayers.Running) state += $" · now: {(SoftLayers.ActiveLayer == 0 ? "Normal" : $"{SoftLayers.ActiveLayer} · {S.LayerName(SoftLayers.ActiveLayer)}")}";
         StatusText.Text = state;
-        LayerKeyRow.Visibility = S.UsesLayerKey ? Visibility.Visible : Visibility.Collapsed;
-        FnRow.Visibility = S.UsesFn ? Visibility.Visible : Visibility.Collapsed;
         GoButton.IsEnabled = SoftLayers.Running;
     }
 
-    private void FillHoldLayerBox()
+    private void ShowSwitchOptions()
     {
         bool was = _loading;
         _loading = true;
+        int lk = S.UsesLayerKey ? S.LayerKey : -1;
+        LayerKeyBox.SelectedItem = LayerKeyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == lk);
         HoldLayerBox.Items.Clear();
         for (int i = 1; i <= LayerSettings.Count; i++) HoldLayerBox.Items.Add($"{i} · {S.LayerName(i)}");
         HoldLayerBox.SelectedIndex = S.HoldLayer - 1;
+        HoldLayerBox.IsEnabled = HoldLayerLabel.IsEnabled = S.UsesLayerKey;
+        FnBox.IsChecked = S.UsesFn;
+        FnRow.Visibility = S.UsesFn ? Visibility.Visible : Visibility.Collapsed;
         _loading = was;
     }
 
@@ -199,15 +137,35 @@ public partial class LayersPage : UserControl
     private void LayerKey_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || LayerKeyBox.SelectedItem is not ComboBoxItem item) return;
-        S.LayerKey = (int)item.Tag;
+        int code = (int)item.Tag;
+        if (code >= 0)
+        {
+            // A key that already takes you to a layer when held can't also be the stay-on key.
+            if (S.Layers[0].Keys.TryGetValue(code, out var k) && k.HoldLayer is int other)
+            {
+                MessageBox.Show(Window.GetWindow(this), $"{KeyLabel(code)} already takes you to {S.LayerName(other)} while held. Remove it there first (layer {other}, step 1).",
+                    "Stay-on key", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowSwitchOptions();
+                return;
+            }
+            S.LayerKey = code;
+        }
+        S.Switch = LayerSettings.SwitchFor(code >= 0, S.UsesFn);
+        ShowSwitchOptions();
         Changed();
-        BuildTutorial();
     }
 
     private void HoldLayer_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || HoldLayerBox.SelectedIndex < 0) return;
         S.HoldLayer = HoldLayerBox.SelectedIndex + 1;
+        Changed();
+    }
+
+    private void Fn_Click(object sender, RoutedEventArgs e)
+    {
+        S.Switch = LayerSettings.SwitchFor(S.UsesLayerKey, FnBox.IsChecked == true);
+        ShowSwitchOptions();
         Changed();
     }
 
@@ -235,6 +193,12 @@ public partial class LayersPage : UserControl
             if (Board.Layout.Keys.FirstOrDefault(k => k.Code == 0x1E + i) is { } key)
                 d[key.Index] = new KeyAction { Kind = KeyActionKind.Key, Code = (byte)(0x68 + i) };
         return d;
+    }
+
+    private bool FnReady()
+    {
+        var fn = App.Device.KeyMapFn;
+        return FnEntries().All(kv => fn.TryGetValue(kv.Key, out var a) && a == kv.Value) && App.Device.KeysHash() == App.Device.KeysAppliedHash;
     }
 
     private void UpdateFn()
@@ -274,6 +238,7 @@ public partial class LayersPage : UserControl
         bool ok = await App.Keyboard.SetKeyMapsAsync(App.Device.KeyMapTop, App.Device.KeyMapFn);
         FnSetupButton.IsEnabled = true;
         UpdateFn();
+        BuildReach();
         if (!ok) FnStatus.Text = "Not written: " + App.Keyboard.Status;
     }
 
@@ -299,10 +264,11 @@ public partial class LayersPage : UserControl
         FnStatus.Text = "Writing…";
         bool ok = await App.Keyboard.SetKeyMapsAsync(App.Device.KeyMapTop, App.Device.KeyMapFn);
         UpdateFn();
+        BuildReach();
         if (!ok) FnStatus.Text = "Not written: " + App.Keyboard.Status;
     }
 
-    // ------------------------------------------------------------ layers
+    // ------------------------------------------------------------ layer tabs
 
     private void BuildLayerTabs()
     {
@@ -312,7 +278,7 @@ public partial class LayersPage : UserControl
         for (int i = 0; i <= LayerSettings.Count; i++)
         {
             int layer = i;
-            int count = S.Layers[i].Keys.Count;
+            int count = S.Layers[i].Keys.Count(kv => i != 0 || kv.Value.HoldLayer is null || kv.Value.Tap is not null);
             string on = SoftLayers.Running && SoftLayers.ActiveLayer == i ? " ●" : "";
             var rb = new RadioButton
             {
@@ -324,23 +290,21 @@ public partial class LayersPage : UserControl
             LayerTabs.Children.Add(rb);
         }
         _loading = was;
-        ShowLayerHeader();
-    }
-
-    private void ShowLayerHeader()
-    {
-        bool was = _loading;
-        _loading = true;
-        NameBox.Text = _layer == 0 ? "Normal" : S.Layers[_layer].Name;
-        NameBox.IsEnabled = _layer != 0;
-        GoButton.Content = _layer == 0 ? "Back to normal now" : "Switch to it now";
-        _loading = was;
     }
 
     private void ShowLayer()
     {
         StopCapture();
-        ShowLayerHeader();
+        StopPicking();
+        ReachNote.Visibility = Visibility.Collapsed;
+        bool was = _loading;
+        _loading = true;
+        NameBox.Text = _layer == 0 ? "Normal" : S.Layers[_layer].Name;
+        _loading = was;
+        NameLabel.Visibility = NameBox.Visibility = _layer == 0 ? Visibility.Collapsed : Visibility.Visible;
+        GoButton.Content = _layer == 0 ? "Back to normal now" : "Switch to it now";
+        BuildReach();
+        BuildExamples();
         RefreshBoard();
         if (_key is not null) Select(_key);
     }
@@ -350,12 +314,10 @@ public partial class LayersPage : UserControl
         if (_loading || _layer == 0) return;
         S.Layers[_layer].Name = NameBox.Text;
         SoftLayers.Apply();
-        if (LayerTabs.Children[_layer] is RadioButton rb)
-        {
-            int count = S.Layers[_layer].Keys.Count;
-            rb.Content = $"{_layer} · {S.LayerName(_layer)}" + (count > 0 ? $" ({count})" : "");
-        }
-        FillHoldLayerBox();
+        BuildLayerTabs();
+        BuildReach();
+        RefreshBoard();
+        ShowSwitchOptions();
     }
 
     private void Go_Click(object sender, RoutedEventArgs e) => SoftLayers.Lock(_layer);
@@ -364,12 +326,171 @@ public partial class LayersPage : UserControl
     {
         var keys = S.Layers[_layer].Keys;
         if (keys.Count == 0) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"Clear all {keys.Count} key{(keys.Count == 1 ? "" : "s")} on {(_layer == 0 ? "the normal layer" : S.LayerName(_layer))}?",
+        if (MessageBox.Show(Window.GetWindow(this), $"Clear all {keys.Count} key{(keys.Count == 1 ? "" : "s")} on {(_layer == 0 ? "the normal layer" : S.LayerName(_layer))}?" +
+                (_layer == 0 && keys.Values.Any(k => k.HoldLayer is not null) ? "\n\nThis also removes the keys you hold to get to your layers." : ""),
                 "Layers", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         keys.Clear();
         Changed();
-        BuildLayerTabs();
         if (_key is not null) Select(_key);
+    }
+
+    // ------------------------------------------------------------ step 1: how to get to this layer
+
+    private static Border Chip(UIElement content, Action? remove, string? tip)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(content);
+        if (remove is not null)
+        {
+            var x = new Button { Content = "✕", Style = (Style)Application.Current.FindResource("Ghost"), Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(2, 0, -4, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Remove" };
+            System.Windows.Automation.AutomationProperties.SetName(x, "Remove");
+            x.Click += (_, _) => remove();
+            row.Children.Add(x);
+        }
+        var b = new Border { Child = row, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 8), ToolTip = tip };
+        b.SetResourceReference(Border.BackgroundProperty, "Bg2");
+        b.SetResourceReference(Border.BorderBrushProperty, "Line");
+        return b;
+    }
+
+    private static UIElement Words(params object[] parts)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var part in parts)
+            p.Children.Add(part as UIElement ?? new TextBlock { Text = part.ToString(), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        return p;
+    }
+
+    private void BuildReach()
+    {
+        ReachKeys.Children.Clear();
+        _pickButton = null;
+        if (_layer == 0)
+        {
+            ReachTitle.Text = "Normal: where you are when no other layer is on";
+            ReachHint.Text = "Keys you change here change everywhere (unless a layer gives them another job). Good for keys with two jobs, like Caps Lock: tap = Esc, hold = Ctrl. Click a key below to set it up.";
+            ReachKeys.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ReachKeys.Visibility = Visibility.Visible;
+        string name = S.LayerName(_layer);
+        ReachTitle.Text = $"1 · How to get to {name}";
+        var cap = LayersGuideWindow.Cap;
+        bool holdKey = false;
+
+        foreach (var (code, _) in S.Layers[0].Keys.Where(kv => kv.Value.HoldLayer == _layer).OrderBy(kv => kv.Key).ToList())
+        {
+            holdKey = true;
+            ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(code), true)), () => RemoveHoldKey(code), $"While you hold {KeyLabel(code)}, keys do their {name} jobs. Tapping it still types it."));
+        }
+        if (S.UsesLayerKey && S.HoldLayer == _layer)
+        {
+            holdKey = true;
+            ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(S.LayerKey), true)), null, "Your stay-on key (More options)."));
+        }
+        if (S.UsesLayerKey)
+            ReachKeys.Children.Add(Chip(Words("Tap", cap(KeyLabel(S.LayerKey)), "then", cap(_layer.ToString()), "to stay on it"), null, "The stay-on key (More options). Tap it twice to go back."));
+        if (S.UsesFn)
+            ReachKeys.Children.Add(Chip(Words(cap("Fn"), "+", cap(_layer.ToString()), FnReady() ? "" : "(set it up under More options)"), null, "Turns the layer on; the same again turns it off."));
+        for (int l = 0; l <= LayerSettings.Count; l++)
+            foreach (var (code, _) in S.Layers[l].Keys.Where(kv => kv.Value.TapLayer == _layer).ToList())
+                ReachKeys.Children.Add(Chip(Words("Press", cap(KeyLabel(code)), l == 0 ? "" : $"on {S.LayerName(l)}"), null, "Set on that key (click it on the picture to change it)."));
+
+        _pickButton = new Button { Content = "+ Add a key to hold", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 8, 8) };
+        if (!holdKey) _pickButton.Style = (Style)FindResource("Primary");
+        System.Windows.Automation.AutomationProperties.SetName(_pickButton, "Add a key to hold");
+        _pickButton.Click += (_, _) => { if (_picking) StopPicking(); else StartPicking(); };
+        ReachKeys.Children.Add(_pickButton);
+
+        ReachHint.Text = holdKey
+            ? $"While you hold one of these keys, the keys below do their {name} jobs. Let go and they're back to normal."
+            : $"Pick a key to hold (one you rarely type with, like ~, Caps Lock or Menu). While you hold it, the keys below do their {name} jobs.";
+    }
+
+    private void Note(string text)
+    {
+        ReachNote.Text = text;
+        ReachNote.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void StartPicking()
+    {
+        StopCapture();
+        _picking = true;
+        _pendingModifier = 0;
+        Note("");
+        if (_pickButton is not null) _pickButton.Content = "Press the key now, or click it on the picture (Esc: cancel)";
+        Focus();
+        Keyboard.Focus(this);
+    }
+
+    private void StopPicking()
+    {
+        _picking = false;
+        if (_pickButton is not null) _pickButton.Content = "+ Add a key to hold";
+    }
+
+    private void AddHoldKey(int code)
+    {
+        StopPicking();
+        if (code is 0 or 0xAF)
+        {
+            Note("The keyboard keeps Fn to itself, so it can't be used here. Pick another key.");
+            return;
+        }
+        string key = KeyLabel(code);
+        if (S.UsesLayerKey && code == S.LayerKey)
+        {
+            Note($"{key} is your stay-on key. Set what holding it gives under More options, or set the stay-on key to None to use {key} here.");
+            return;
+        }
+        var normal = S.Layers[0].Keys;
+        var cur = normal.GetValueOrDefault(code) ?? new SoftKey();
+        normal[code] = cur with { Hold = null, HoldLayer = _layer };
+        Changed();
+        Note(code is >= 0x04 and <= 0x27 or 0x2C
+            ? $"Added. Tip: letters, numbers and Space work, but when you type fast {key} can switch the layer by mistake; keys like ~, Caps Lock or Menu are safer."
+            : cur.HoldLayer is int was && was != _layer ? $"Added. {key} took you to {S.LayerName(was)} before; it now takes you here."
+            : cur.Hold is not null ? $"Added. {key} did {cur.Hold.Describe()} when held before; now it takes you here."
+            : $"Added. Now hold {key} and press keys you gave a job below (with 'Use layers' on).");
+    }
+
+    private void RemoveHoldKey(int code)
+    {
+        var normal = S.Layers[0].Keys;
+        if (!normal.TryGetValue(code, out var cur)) return;
+        var rest = cur with { HoldLayer = null };
+        if (rest.Tap is null && rest.TapLayer is null && !rest.IsTapHold) normal.Remove(code);
+        else normal[code] = rest;
+        Note("");
+        Changed();
+    }
+
+    // ------------------------------------------------------------ step 2: what keys do
+
+    private void BuildExamples()
+    {
+        ExamplesPanel.Children.Clear();
+        if (_layer == 0 || S.Layers[_layer].Keys.Count > 0)
+        {
+            ExamplesPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ExamplesPanel.Visibility = Visibility.Visible;
+        ExamplesPanel.Children.Add(new TextBlock { Text = "Start from an example:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        foreach (var (name, hint, keys) in Examples)
+        {
+            var b = new Button { Content = name, ToolTip = hint, Margin = new Thickness(0, 0, 8, 0) };
+            b.Click += (_, _) =>
+            {
+                var layer = S.Layers[_layer].Keys;
+                foreach (var (code, does) in keys) layer[code] = new SoftKey { Tap = does };
+                if (S.Layers[_layer].Name == $"Layer {_layer}") S.Layers[_layer].Name = name.Split(' ')[0] switch { "Arrows" => "Arrows", "Number" => "Numbers", _ => "Media" };
+                ShowLayer();
+                Changed();
+            };
+            ExamplesPanel.Children.Add(b);
+        }
     }
 
     private static string Describe(SoftKey k)
@@ -386,16 +507,22 @@ public partial class LayersPage : UserControl
         foreach (var k in Board.Layout.Keys)
         {
             if (S.UsesLayerKey && k.Code == S.LayerKey)
-                Board.SetDetail(k.Index, "layer key", $"{k.Name}: the layer key");
+                Board.SetDetail(k.Index, "stay-on", $"{k.Name}: the stay-on key");
+            else if (_layer != 0 && S.Layers[0].Keys.TryGetValue(k.Code, out var h) && h.HoldLayer == _layer)
+                Board.SetDetail(k.Index, "hold", $"{k.Name}: hold it to get here");
             else if (keys.TryGetValue(k.Code, out var sk))
                 Board.SetDetail(k.Index, Describe(sk), $"{k.Name} → {Describe(sk)}");
-            else if (_layer != 0 && S.Layers[0].Keys.TryGetValue(k.Code, out var normal))
+            else if (_layer != 0 && S.Layers[0].Keys.TryGetValue(k.Code, out var normal) && (normal.Tap is not null || normal.TapLayer is not null || normal.Hold is not null))
                 Board.SetDetail(k.Index, null, $"{k.Name}: as on Normal ({Describe(normal)})");
         }
         int count = keys.Count;
+        string name = S.LayerName(_layer);
+        JobsTitle.Text = _layer == 0 ? "What keys do normally" : $"2 · What keys do on {name}";
         LayerSummary.Text = _layer == 0
-            ? $"The normal layer: changes here apply all the time (and on every layer, unless a layer gives the key another job). {count} key{(count == 1 ? "" : "s")} changed."
-            : $"{S.LayerName(_layer)}: {count} key{(count == 1 ? "" : "s")} changed. Other keys work as on the normal layer.";
+            ? "Click a key to give it another job, or a second job when held."
+            : count == 0
+                ? "Click a key on the picture and choose what it does while this layer is on. Keys you leave alone work as usual."
+                : $"{count} key{(count == 1 ? "" : "s")} with a job here. Click a key to change it; keys you leave alone work as usual.";
     }
 
     // ------------------------------------------------------------ key editor
@@ -409,13 +536,19 @@ public partial class LayersPage : UserControl
         if (key is null || (key.Tap is null && key.TapLayer is null && !key.IsTapHold)) keys.Remove(_key.Code);
         else keys[_key.Code] = key;
         SoftLayers.Apply();
+        BuildLayerTabs();
+        BuildReach();
+        BuildExamples();
         RefreshBoard();
-        if (LayerTabs.Children[_layer] is RadioButton rb)
-            rb.Content = (_layer == 0 ? "Normal" : $"{_layer} · {S.LayerName(_layer)}") + (keys.Count > 0 ? $" ({keys.Count})" : "");
     }
 
     private void Select(LayoutKey key)
     {
+        if (_picking)
+        {
+            AddHoldKey(key.Code);
+            return;
+        }
         StopCapture();
         _key = key;
         Board.Selected = key.Index;
@@ -429,7 +562,12 @@ public partial class LayersPage : UserControl
         }
         if (S.UsesLayerKey && key.Code == S.LayerKey)
         {
-            KeyHint.Text = "This is your layer key. Pick another layer key under Settings to give this one a job.";
+            KeyHint.Text = "This is your stay-on key. Set it to None under More options to give this key a job.";
+            return;
+        }
+        if (_layer != 0 && S.Layers[0].Keys.TryGetValue(key.Code, out var h) && h.HoldLayer == _layer)
+        {
+            KeyHint.Text = $"You hold this key to get to {S.LayerName(_layer)}, so it has no job of its own here. Remove it in step 1 to free it.";
             return;
         }
         KeyHint.Text = _layer == 0 ? "What this key does all the time (and on layers that don't change it)." : "What this key does while this layer is on.";
@@ -619,6 +757,16 @@ public partial class LayersPage : UserControl
 
     private void Page_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_picking)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (e.Key == Key.Escape) { StopPicking(); return; }
+            byte held = HidKeys.FromVirtualKey(Vk(e));
+            if (held is >= 0xE0 and <= 0xE7) _pendingModifier = held; // chosen on release: Right Alt comes with a fake Ctrl
+            else if (held != 0) AddHoldKey(held);
+            return;
+        }
         if (!_capturing) return;
         e.Handled = true;
         if (e.IsRepeat) return;
@@ -637,6 +785,12 @@ public partial class LayersPage : UserControl
 
     private void Page_PreviewKeyUp(object sender, KeyEventArgs e)
     {
+        if (_picking)
+        {
+            e.Handled = true;
+            if (_pendingModifier != 0 && HidKeys.FromVirtualKey(Vk(e)) == _pendingModifier) AddHoldKey(_pendingModifier);
+            return;
+        }
         if (!_capturing) return;
         e.Handled = true;
         if (_pendingModifier != 0 && HidKeys.FromVirtualKey(Vk(e)) == _pendingModifier)

@@ -21,6 +21,7 @@ internal static class LayerTests
         ("Layers: keys a layer doesn't change fall back to the normal layer", Fallback),
         ("Layers: held remapped keys repeat; ReleaseAll lets go", RepeatAndReleaseAll),
         ("Layers: settings survive settings.json", SettingsRoundTrip),
+        ("Layers: hold keys work with no stay-on key and no Fn (None)", HoldKeysOnly),
     ];
 
     private const int Menu = 0x65, CapsLock = 0x39, A = 0x04, C = 0x06, J = 0x0D, Esc = 0x29;
@@ -132,6 +133,28 @@ internal static class LayerTests
         core.OnKey(Ev(0xE1, false));
         Swallowed(core.OnKey(Ev(CapsLock, true)), "Caps Lock alone");
         Check.Eq(1, core.ActiveLayer, "Caps Lock gives layer 1");
+    }
+
+    private static void HoldKeysOnly()
+    {
+        const int Tilde = 0x35;
+        Check.Eq(LayerSwitch.None, LayerSettings.SwitchFor(false, false), "neither chosen");
+        Check.Eq(LayerSwitch.Both, LayerSettings.SwitchFor(true, true), "both chosen");
+        Check.Eq(LayerSwitch.FnNumbers, LayerSettings.SwitchFor(false, true), "only Fn");
+        var core = new LayerCore(Cfg(s => { s.Switch = LayerSwitch.None; s.Layers[0].Keys[Tilde] = new SoftKey { HoldLayer = 1 }; }));
+        Passed(core.OnKey(Ev(Menu, true)), "Menu with no stay-on key");
+        Passed(core.OnKey(Ev(Menu, false)), "its release");
+        Passed(core.OnKey(Ev(0x68, true)), "F13 with Fn + 1–5 off");
+        Passed(core.OnKey(Ev(0x68, false)), "its release");
+        Swallowed(core.OnKey(Ev(Tilde, true)), "~ down");
+        var d = core.OnKey(Ev(J, true));
+        Outputs(d, "~ held + J", new ActionKey(Left, true));
+        Check.Eq(1, core.ActiveLayer, "layer 1 while ~ is held");
+        Outputs(core.OnKey(Ev(J, false)), "J up", new ActionKey(Left, false));
+        core.OnKey(Ev(Tilde, false));
+        Check.Eq(0, core.ActiveLayer, "normal after letting go of ~");
+        Swallowed(core.OnKey(Ev(Tilde, true)), "~ down again");
+        Outputs(core.OnKey(Ev(Tilde, false)), "~ tapped types ~", new RawKey(Tilde, 0, false, true), new RawKey(Tilde, 0, false, false));
     }
 
     private static void FnNumbers()

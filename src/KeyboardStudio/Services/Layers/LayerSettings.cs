@@ -10,6 +10,8 @@ public enum LayerSwitch
     /// <summary>Fn + 1…5: the keyboard's Fn layer sends F13…F17, which the app turns into layers.</summary>
     FnNumbers,
     Both,
+    /// <summary>Neither: only keys set to switch layers (held or tapped) do.</summary>
+    None,
 }
 
 /// <summary>
@@ -81,6 +83,9 @@ public sealed class LayerSettings
         layer <= 0 ? "Normal" : layer < Layers.Count && Layers[layer].Name.Trim().Length > 0 ? Layers[layer].Name.Trim() : $"Layer {layer}";
 
     public bool UsesLayerKey => Switch is LayerSwitch.LayerKey or LayerSwitch.Both;
+
+    public static LayerSwitch SwitchFor(bool layerKey, bool fn) =>
+        layerKey && fn ? LayerSwitch.Both : layerKey ? LayerSwitch.LayerKey : fn ? LayerSwitch.FnNumbers : LayerSwitch.None;
     public bool UsesFn => Switch is LayerSwitch.FnNumbers or LayerSwitch.Both;
 
     public static string KeyName(int code) => LayerKeys.FirstOrDefault(k => k.Code == code).Name ?? HidKeys.NameOf((byte)code);
