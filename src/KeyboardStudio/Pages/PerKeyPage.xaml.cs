@@ -31,6 +31,25 @@ public partial class PerKeyPage : UserControl
             _colors[led] = ThemeManager.ParseColor(hex, Colors.Black);
         BuildKeys();
         RefreshLayouts();
+        // Brightness is part of the profile too: it shows live and counts as a change.
+        BrightnessSlider.ValueChanged += (_, _) => { if (!_reloading) Persist(); };
+        ProfileBox.Reloaded += Reload;
+        // Back on the page: the profile may have been switched elsewhere meanwhile.
+        IsVisibleChanged += (_, _) => { if (IsVisible) Reload(); };
+    }
+
+    private bool _reloading;
+
+    /// <summary>Shows the per-key colors from the settings again (another profile, Undo).</summary>
+    private void Reload()
+    {
+        _reloading = true;
+        BrightnessSlider.Value = App.Device.PerKeyBrightness;
+        _reloading = false;
+        _colors.Clear();
+        foreach (var (led, hex) in App.Device.PerKeyColors) _colors[led] = ThemeManager.ParseColor(hex, Colors.Black);
+        Redraw();
+        ProfileBox.Refresh();
     }
 
     private void BuildKeys()
@@ -150,6 +169,7 @@ public partial class PerKeyPage : UserControl
         // Painting means the backlight should show these colors rather than the effect.
         App.Device.ActiveLighting = LightingKind.PerKey;
         App.Device.Save();
+        ProfileBox.Refresh();
     }
 
     // ------------------------------------------------------------------ saved layouts
@@ -178,7 +198,7 @@ public partial class PerKeyPage : UserControl
             var btn = new Button
             {
                 Content = content, Margin = new Thickness(0, 0, 8, 8),
-                ToolTip = "Click to put these colors on the keyboard. Right-click to update, rename or delete.",
+                ToolTip = "Click to load these colors into your lighting profile (then Save). Right-click to update, rename or delete.",
             };
             System.Windows.Automation.AutomationProperties.SetAutomationId(btn, $"perkey-layout-{i}");
             System.Windows.Automation.AutomationProperties.SetName(btn, layout.Name);
@@ -236,26 +256,19 @@ public partial class PerKeyPage : UserControl
         Layouts.Add(layout);
         App.Device.Save();
         RefreshLayouts();
-        Status.Text = $"Saved \"{name}\". Click it any time to switch back to these colors.";
+        Status.Text = $"Saved the layout \"{name}\". Click it any time to load these colors again.";
     }
 
-    private async void UseLayout(PerKeyPreset layout)
+    /// <summary>Loads a saved layout into the lighting profile being edited (shown live; Save keeps it).</summary>
+    private void UseLayout(PerKeyPreset layout)
     {
         foreach (var (def, _, _) in _keys)
             _colors[def.Led] = layout.Colors.TryGetValue(def.Led, out var hex) ? ThemeManager.ParseColor(hex, Colors.Black) : Colors.Black;
+        _reloading = true;
         BrightnessSlider.Value = layout.Brightness;
+        _reloading = false;
         Redraw();
         Persist();
-        Status.Text = $"Applying \"{layout.Name}\"...";
-        bool ok = await App.Keyboard.SetPerKeyColorsAsync(App.Device.PerKeyColors, App.Device.PerKeyBrightness);
-        Status.Text = ok ? $"\"{layout.Name}\" is on the keyboard." : App.Keyboard.Status;
-    }
-
-    private async void Apply_Click(object sender, RoutedEventArgs e)
-    {
-        Persist();
-        Status.Text = "Applying...";
-        bool ok = await App.Keyboard.SetPerKeyColorsAsync(App.Device.PerKeyColors, App.Device.PerKeyBrightness);
-        Status.Text = ok ? "Per-key colors are on the keyboard." : App.Keyboard.Status;
+        Status.Text = $"Loaded \"{layout.Name}\". Press Save to keep it in {(App.Device.ActiveLightingProfile is { } n ? $"\"{n}\"" : "your lighting")} and write it to the keyboard.";
     }
 }

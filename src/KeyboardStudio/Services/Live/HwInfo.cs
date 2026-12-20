@@ -71,10 +71,10 @@ public static class HwInfo
     }
 
     /// <summary>
-    /// The settings KeyGlow changes in HWiNFO64.INI: shared memory on. (How HWiNFO starts, sensors-only or
-    /// not, is left to its own start window.) Everything else in the file is kept.
+    /// The settings KeyGlow changes in HWiNFO64.INI: shared memory on, and start in the sensors window
+    /// (SensorsOnly, as HWiNFO saves it after a Sensors-only start). Everything else in the file is kept.
     /// </summary>
-    internal static readonly (string Key, string Value)[] IniChanges = [("SensorsSM", "1")];
+    internal static readonly (string Key, string Value)[] IniChanges = [("SensorsSM", "1"), ("SensorsOnly", "1")];
 
     /// <summary>Returns the INI text with <see cref="IniChanges"/> set in its [Settings] section (added if missing).</summary>
     internal static string WithSharing(string ini)

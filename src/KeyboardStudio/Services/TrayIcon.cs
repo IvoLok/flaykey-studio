@@ -49,6 +49,7 @@ public sealed class TrayIcon : IDisposable
                     {
                         // Macro changes not saved yet are kept in the profile being left rather than lost.
                         if (profile.Kind != ProfileKind.Lighting && device.Settings.MacrosUnsaved) device.Settings.SaveMacros();
+                        if (profile.Kind != ProfileKind.Keys && device.Settings.Unsaved(SetupSection.Lighting)) device.Settings.SaveSection(SetupSection.Lighting);
                         var result = await ProfileManager.SwitchAsync(device, profile);
                         if (!result.Sent)
                             Notify($"{device.Model.ShortName}: {profile.Name}", result.Message);

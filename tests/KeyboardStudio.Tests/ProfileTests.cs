@@ -12,6 +12,7 @@ internal static class ProfileTests
         ("Profiles: a general profile turns on its lighting and keys; those switch on their own too", Activation),
         ("Profiles: old general profiles split into lighting + shared keys, apps go to the lighting", Split),
         ("Profiles: macros go into their keys profile only on Save; Undo brings the saved ones back", MacroSave),
+        ("Profiles: lighting goes into its profile only on Save; Undo brings it back", LightingSave),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
     ];
@@ -51,6 +52,24 @@ internal static class ProfileTests
         Check.Eq("All", s.ActiveProfile, "a lighting switch keeps the general profile");
         Check.Eq("WoW", s.ActiveLightingProfile, "lighting switched");
         Check.Eq("Mine", s.ActiveKeyProfile, "keys untouched");
+    }
+
+    private static void LightingSave()
+    {
+        var s = Device();
+        s.Profiles.Add(new Profile { Name = "Mine", Kind = ProfileKind.Lighting, Setup = Profile.Part(s.CurrentSetup(), ProfileKind.Lighting) });
+        s.Activate(ProfileKind.Lighting, "Mine");
+        Check.True(!s.Unsaved(SetupSection.Lighting), "saved at first");
+        s.PerKeyColors = new() { [1] = "#00FF00" };
+        s.Save();
+        Check.True(s.Unsaved(SetupSection.Lighting), "painting is not saved into the profile by itself");
+        Check.Eq("#FF0000", s.Find(ProfileKind.Lighting, "Mine")!.Setup.PerKeyColors![1], "profile keeps the saved color");
+        s.UndoSection(SetupSection.Lighting);
+        Check.Eq("#FF0000", s.PerKeyColors[1], "undo");
+        s.PerKeyColors = new() { [1] = "#0000FF" };
+        s.SaveSection(SetupSection.Lighting);
+        Check.True(!s.Unsaved(SetupSection.Lighting), "saved");
+        Check.Eq("#0000FF", s.Find(ProfileKind.Lighting, "Mine")!.Setup.PerKeyColors![1], "profile has the new color");
     }
 
     private static void MacroSave()

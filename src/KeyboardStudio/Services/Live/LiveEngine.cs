@@ -475,7 +475,8 @@ public sealed partial class LiveEngine : IDisposable
                     // Holding Win shows the Windows shortcuts instead (the game has no Win bindings).
                     if (!SystemSignals.WinHeld())
                     {
-                        EnsureBase(colors);
+                        // Under the keybinds: WoW's own lighting profile right away, without waiting for the switcher.
+                        if (!WowProfileBase(colors)) EnsureBase(colors);
                         DrawWowKeys(cfg, colors, binds, SystemSignals.HeldWowMods());
                         alert = true;
                     }
@@ -746,7 +747,8 @@ public sealed partial class LiveEngine : IDisposable
                 }
                 // An app's lighting profile, drawn live (alerts above already drew on top of it).
                 bool appLit = false;
-                if (AppLighting && !effect && !alert && !away && _device.Settings.ActiveLighting == LightingKind.PerKey)
+                bool preview = !AppLighting && PreviewWanted();
+                if ((AppLighting || preview) && !effect && !alert && !away && _device.Settings.ActiveLighting == LightingKind.PerKey)
                 {
                     EnsureBase(colors);
                     alert = appLit = true;
@@ -806,7 +808,7 @@ public sealed partial class LiveEngine : IDisposable
                         bool sent = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor), out timing, out var error);
                         sendMs = clock.ElapsedMilliseconds - s0;
                         _lastStreamed = DateTime.Now;
-                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : dimmed ?? (wow ? "Showing your WoW keybinds" : appLit ? "Showing the app's lighting profile" : alert ? "Showing an alert" : "Back to your own colors")
+                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : dimmed ?? (wow ? "Showing your WoW keybinds" : appLit ? (preview ? "Showing your per-key colors (not written to the keyboard yet)" : "Showing the app's lighting profile") : alert ? "Showing an alert" : "Back to your own colors")
                             : "The keyboard didn't take the last frame; retrying.";
                         if (effect || alert) handoverUntil = DateTime.Now + Handover;
                         if (error is not null) LiveLog.Write($"send failed: {error}");
@@ -961,6 +963,56 @@ public sealed partial class LiveEngine : IDisposable
     /// </summary>
     /// <param name="onKeyboard">For handing back to the keyboard: its colors as read, as long as nothing was written since,
     /// even if the app's lighting changed meanwhile (an app profile whose colors were held back, see AutoSwitcher).</param>
+    /// <summary>
+    /// The per-key colors of the lighting profile that has WoW as its app, if automatic switching would turn it on and it
+    /// isn't active yet: so the keybinds come in on WoW's colors at once, not on yours until the switcher catches up.
+    /// </summary>
+    private bool WowProfileBase(Dictionary<int, Rgb> colors)
+    {
+        var s = _device.Settings;
+        if (colors.Count > 0 || !s.AutoSwitchProfiles) return false;
+        try
+        {
+            var p = s.ProfilesOf(ProfileKind.Lighting).FirstOrDefault(p => p.Apps.Any(a => a.StartsWith("wow", StringComparison.OrdinalIgnoreCase)));
+            if (p is null || s.IsActive(p)) return false; // active: the settings hold its colors already
+            var l = Profile.Part(s.SetupOf(p), ProfileKind.Lighting);
+            if (l.Lighting != LightingKind.PerKey || l.PerKeyColors is not { } perKey) return false;
+            double level = Math.Clamp(l.PerKeyBrightness ?? LightSettings.MaxLevel, 0, LightSettings.MaxLevel) / (double)LightSettings.MaxLevel;
+            foreach (var k in _keys)
+                colors[k.Led] = perKey.TryGetValue(k.Led, out var hex) && KeyboardSetup.TryParseColor(hex, out var c)
+                    ? new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0) * level
+                    : new Rgb(0.08, 0.08, 0.1);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false; // the profile list changed under us (UI thread); the next frame tries again
+        }
+    }
+
+    private DateTime _previewChecked = DateTime.MinValue;
+    private bool _preview;
+
+    /// <summary>
+    /// Per-key colors in the app that differ from what was written (being painted, a layout loaded, not saved yet):
+    /// drawn live so the keyboard shows them right away; Save writes them. Checked a few times a second.
+    /// </summary>
+    private bool PreviewWanted()
+    {
+        if (DateTime.Now - _previewChecked < TimeSpan.FromMilliseconds(250)) return _preview;
+        _previewChecked = DateTime.Now;
+        try
+        {
+            var s = _device.Settings;
+            _preview = s.ActiveLighting == LightingKind.PerKey && s.StateOf(SetupSection.Lighting) == SectionState.NotSent;
+        }
+        catch (InvalidOperationException)
+        {
+            // The colors were being replaced on the UI thread; the next check sees them.
+        }
+        return _preview;
+    }
+
     private void EnsureBase(Dictionary<int, Rgb> colors, bool onKeyboard = false)
     {
         if (colors.Count > 0) return;

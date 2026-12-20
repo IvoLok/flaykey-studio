@@ -33,6 +33,9 @@ public partial class LightingPage : UserControl
         RestoreBox.IsChecked = App.Device.RestoreLightingOnConnect;
         LoadUi(_light);
         RefreshPresets();
+        // Another lighting profile (switched or undone here or elsewhere): show its effect.
+        ProfileBox.Reloaded += () => LoadUi(App.Device.Light);
+        IsVisibleChanged += (_, _) => { if (IsVisible) LoadUi(App.Device.Light); };
     }
 
     /// <summary>Effects with this keyboard's names (pages are rebuilt when another keyboard is picked).</summary>
@@ -142,6 +145,7 @@ public partial class LightingPage : UserControl
             _debounce.Stop();
             _debounce.Start();
         }
+        ProfileBox.Refresh();
     }
 
     private async Task ApplyAsync()
@@ -152,6 +156,7 @@ public partial class LightingPage : UserControl
         bool ok = await App.Keyboard.SetLightingAsync(_light);
         ApplyStatus.Text = ok ? $"{CurrentMode.Name} applied." : App.Keyboard.Status;
         App.Device.Save();
+        ProfileBox.Refresh();
     }
 
     private async void Apply_Click(object sender, RoutedEventArgs e) => await ApplyAsync();

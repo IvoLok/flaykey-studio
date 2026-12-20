@@ -69,6 +69,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                    <c:LightingProfileBox x:Name="ProfileBox" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Button x:Name="ApplyButton" Style="{StaticResource Primary}" Content="Apply to keyboard" Padding="14,9" Click="Apply_Click"/>

@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <TextBlock Text="Per-key colors" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource PageHint}" Text="Paint keys by clicking or dragging. Applying switches the keyboard to its static per-key mode; pick one on the Effects page to go back."/>
+            <TextBlock Style="{StaticResource PageHint}" Text="Paint keys by clicking or dragging: the keyboard shows it as you paint. Save (on the right) keeps the colors in your lighting profile and writes them; that switches the keyboard to its static per-key mode (pick an effect on the Effects page to go back)."/>
 
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
@@ -51,13 +51,14 @@
                                 <TextBlock Text="Saved layouts" Style="{StaticResource CardTitle}"/>
                             </DockPanel>
                             <TextBlock x:Name="NoLayouts" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
-                                       Text="None yet. Save the colors above under a name, then switch between your layouts with one click."/>
+                                       Text="None yet. Save the colors above under a name; click a layout later to load it into your lighting profile."/>
                             <WrapPanel x:Name="LayoutPanel" Margin="0,10,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                    <c:LightingProfileBox x:Name="ProfileBox" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,12">
@@ -71,7 +72,6 @@
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
                             <c:LabeledSlider x:Name="BrightnessSlider" Label="Brightness" Minimum="0" Maximum="5" Integer="True" Format="{}{0:0} / 5"/>
-                            <Button Style="{StaticResource Primary}" Content="Apply to keyboard" Margin="0,10,0,0" Padding="14,9" Click="Apply_Click"/>
                             <TextBlock x:Name="Status" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>

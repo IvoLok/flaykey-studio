@@ -1,0 +1,148 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using KeyboardStudio.Services;
+
+namespace KeyboardStudio.Controls;
+
+/// <summary>
+/// The lighting profile being edited, as on the Macros page: pick another (switches to it), whether the changes are
+/// saved and on the keyboard, Save (keeps them in the profile and puts them on the keyboard), Undo changes, New profile….
+/// Used on the Effects and Per-key colors pages.
+/// </summary>
+public sealed class LightingProfileBox : Border
+{
+    private readonly ComboBox _box = new() { Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), FontWeight = FontWeights.SemiBold };
+    private readonly Button _save = new() { Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 10, 0, 0) };
+    private readonly Button _undo = new() { Content = "Undo changes", Margin = new Thickness(0, 0, 6, 6) };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+    private bool _loading;
+
+    /// <summary>The lighting in the settings changed (switch, undo, new): the page shows it again.</summary>
+    public event Action? Reloaded;
+
+    public LightingProfileBox()
+    {
+        SetResourceReference(StyleProperty, "Card");
+        _status.SetResourceReference(StyleProperty, "Hint");
+        _save.SetResourceReference(StyleProperty, "Primary");
+        AutomationProperties.SetName(_box, "Lighting profile being edited");
+        AutomationProperties.SetAutomationId(_save, "lighting-save");
+        var title = new TextBlock { Text = "Lighting profile" };
+        title.SetResourceReference(StyleProperty, "CardTitle");
+        var newButton = new Button { Content = "New profile…", Margin = new Thickness(0, 0, 6, 6), ToolTip = "A new lighting profile from the colors you see now" };
+        var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        buttons.Children.Add(_undo);
+        buttons.Children.Add(newButton);
+        var hint = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+            Text = "Your changes show on the keyboard as you make them (per-key colors over USB). Save keeps them in this profile and writes them to the keyboard.",
+        };
+        hint.SetResourceReference(StyleProperty, "Hint");
+        var panel = new StackPanel();
+        foreach (var e in new UIElement[] { title, _box, _state, _save, buttons, _status, hint }) panel.Children.Add(e);
+        Child = panel;
+
+        _box.SelectionChanged += async (_, _) => await PickAsync();
+        _save.Click += async (_, _) => await SaveAsync();
+        _undo.Click += (_, _) => Undo();
+        newButton.Click += (_, _) => New();
+        IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); };
+        Refresh();
+    }
+
+    private static DeviceSettings S => App.Device;
+    private static DeviceContext? Context => App.Devices.FirstOrDefault(d => d.Settings == App.Device);
+
+    /// <summary>Shows the profiles and the saved / on-the-keyboard state; call after every change on the page.</summary>
+    public void Refresh()
+    {
+        _loading = true;
+        _box.Items.Clear();
+        foreach (var p in S.ProfilesOf(ProfileKind.Lighting)) _box.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p.Name });
+        if (_box.Items.Count == 0) _box.Items.Add(new ComboBoxItem { Content = "(no profile yet: press New profile…)", Tag = null, IsEnabled = false });
+        _box.SelectedItem = _box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == S.ActiveLightingProfile);
+        _loading = false;
+
+        bool unsaved = S.Unsaved(SetupSection.Lighting);
+        bool onKeyboard = S.StateOf(SetupSection.Lighting) == SectionState.Sent;
+        _state.Text = (unsaved ? "● Unsaved changes" : S.ActiveLightingProfile is { } n ? $"✓ Saved in “{n}”" : "Not in a profile")
+                      + (onKeyboard ? " · on the keyboard" : " · not written to the keyboard yet");
+        _state.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !onKeyboard ? "Warn" : "Good");
+        _save.Content = unsaved ? "Save" : onKeyboard ? "Saved" : "Write to the keyboard";
+        _save.IsEnabled = unsaved || !onKeyboard;
+        _undo.IsEnabled = unsaved;
+    }
+
+    private async Task SaveAsync()
+    {
+        S.SaveSection(SetupSection.Lighting);
+        string where = S.ActiveLightingProfile is { } n ? $"Saved in “{n}”" : "Saved";
+        if (!App.Keyboard.IsConnected)
+            _status.Text = $"{where}. The keyboard isn't connected: press the button again once it is.";
+        else
+        {
+            _status.Text = $"{where}. Writing it to the keyboard…";
+            Refresh();
+            bool ok = await App.Keyboard.SendSetupAsync(Profile.Part(S.CurrentSetup(), ProfileKind.Lighting), "Lighting");
+            _status.Text = ok ? $"{where} and on the keyboard." : App.Keyboard.Status;
+        }
+        Refresh();
+    }
+
+    private void Undo()
+    {
+        if (MessageBox.Show(Window.GetWindow(this), "Undo every lighting change since the last Save?", "KeyGlow Studio",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        S.UndoSection(SetupSection.Lighting);
+        _status.Text = "Back to the saved lighting.";
+        Reloaded?.Invoke();
+        Refresh();
+    }
+
+    /// <summary>Unsaved lighting before leaving the profile: save it, leave it, or stay. False means stay.</summary>
+    private bool AskToSave()
+    {
+        if (!S.Unsaved(SetupSection.Lighting)) return true;
+        var answer = MessageBox.Show(Window.GetWindow(this), $"Save the lighting changes in “{S.ActiveLightingProfile}” first?\n\nNo leaves that profile as it was saved.",
+            "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Cancel) return false;
+        if (answer == MessageBoxResult.Yes) S.SaveSection(SetupSection.Lighting);
+        return true;
+    }
+
+    private async Task PickAsync()
+    {
+        if (_loading || _box.SelectedItem is not ComboBoxItem { Tag: string name } || name == S.ActiveLightingProfile) return;
+        if (Context is not { } d || S.Find(ProfileKind.Lighting, name) is not { } target || !AskToSave())
+        {
+            Refresh();
+            return;
+        }
+        _status.Text = $"Switching to “{name}”…";
+        _box.IsEnabled = false;
+        try { _status.Text = (await ProfileManager.SwitchAsync(d, target)).Message; }
+        finally { _box.IsEnabled = true; }
+        Reloaded?.Invoke();
+        Refresh();
+    }
+
+    private void New()
+    {
+        if (!AskToSave()) return;
+        int n = S.ProfilesOf(ProfileKind.Lighting).Count();
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for the new lighting profile", n == 0 ? "My colors" : $"Colors {n + 1}");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var p = new Profile { Name = ProfileManager.UniqueName(S, name, ProfileKind.Lighting), Kind = ProfileKind.Lighting, Setup = Profile.Part(S.CurrentSetup(), ProfileKind.Lighting) };
+        S.Profiles.Add(p);
+        S.Activate(ProfileKind.Lighting, p.Name);
+        // Picked here, so the general profile in use takes it too (as when switching).
+        if (S.Active is { } g) g.LightingProfile = p.Name;
+        if (Context is { } d) AutoSwitcher.NoteManual(d);
+        S.Save();
+        _status.Text = $"Made “{p.Name}” from the lighting you see now.";
+        Refresh();
+    }
+}

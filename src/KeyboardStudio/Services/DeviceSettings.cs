@@ -342,21 +342,33 @@ public sealed class DeviceSettings
     public string MacrosHash() => KeyboardSetup.MacrosFingerprint(Macros);
 
     /// <summary>The macros differ from those saved in the active keys & macros profile.</summary>
-    public bool MacrosUnsaved => ActiveOf(ProfileKind.Keys) is { } p && p.Setup.Has(SetupSection.Macros) && KeyboardSetup.MacrosFingerprint(p.Setup.Macros!) != MacrosHash();
+    public bool MacrosUnsaved => Unsaved(SetupSection.Macros);
+    public void SaveMacros() => SaveSection(SetupSection.Macros);
+    public void UndoMacros() => UndoSection(SetupSection.Macros);
 
-    /// <summary>Keeps the macros in the active keys & macros profile.</summary>
-    public void SaveMacros()
+    /// <summary>Sections that go into their profile only when saved by hand (the rest follow every edit).</summary>
+    private static readonly SetupSection[] SavedByHand = [SetupSection.Lighting, SetupSection.Macros];
+
+    /// <summary>The profile kind a section is kept in.</summary>
+    public static ProfileKind KindOf(SetupSection s) => s == SetupSection.Lighting ? ProfileKind.Lighting : ProfileKind.Keys;
+
+    /// <summary>The section differs from what is saved in its active profile.</summary>
+    public bool Unsaved(SetupSection s) =>
+        ActiveOf(KindOf(s)) is { } p && p.Setup.Has(s) && p.Setup.Fingerprint(s) != CurrentSetup().Fingerprint(s);
+
+    /// <summary>Keeps the section in its active profile.</summary>
+    public void SaveSection(SetupSection s)
     {
-        if (ActiveOf(ProfileKind.Keys) is { } p) p.Setup.CopySection(CurrentSetup(), SetupSection.Macros);
+        if (ActiveOf(KindOf(s)) is { } p) p.Setup.CopySection(CurrentSetup(), s);
         Save();
     }
 
-    /// <summary>Back to the macros saved in the active keys & macros profile.</summary>
-    public void UndoMacros()
+    /// <summary>Back to the section as saved in its active profile.</summary>
+    public void UndoSection(SetupSection s)
     {
-        if (ActiveOf(ProfileKind.Keys) is not { } p || !p.Setup.Has(SetupSection.Macros)) return;
+        if (ActiveOf(KindOf(s)) is not { } p || !p.Setup.Has(s)) return;
         var only = new KeyboardSetup();
-        only.CopySection(p.Setup, SetupSection.Macros);
+        only.CopySection(p.Setup, s);
         LoadSetup(only);
         Save();
     }
@@ -368,8 +380,9 @@ public sealed class DeviceSettings
             if (ActiveOf(kind) is { } profile)
             {
                 var part = Profile.Part(CurrentSetup(), kind);
-                // Macros go into their profile only on Save (Macros page), so it's clear when they are kept.
-                if (kind == ProfileKind.Keys && profile.Setup.Has(SetupSection.Macros)) part.CopySection(profile.Setup, SetupSection.Macros);
+                // Lighting and macros go into their profile only on Save (their pages), so it's clear when they are kept.
+                foreach (var own in SavedByHand)
+                    if (part.Has(own) && profile.Setup.Has(own)) part.CopySection(profile.Setup, own);
                 profile.Setup = part;
             }
         Directory.CreateDirectory(Folder);

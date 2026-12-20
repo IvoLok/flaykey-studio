@@ -235,6 +235,14 @@ public partial class ProfilesPage : UserControl
             if (answer == MessageBoxResult.Cancel) return;
             if (answer == MessageBoxResult.Yes) Settings.SaveMacros();
         }
+        // Likewise for lighting changes not saved yet.
+        if (p.Kind != ProfileKind.Keys && Settings.Unsaved(SetupSection.Lighting) && Settings.PartsOf(p).Lighting is { } light && !Settings.IsActive(light))
+        {
+            var answer = MessageBox.Show(Window.GetWindow(this), $"Save the lighting changes in “{Settings.ActiveLightingProfile}” first?\n\nNo leaves that profile as it was saved.",
+                "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes) Settings.SaveSection(SetupSection.Lighting);
+        }
         if (Keyboard.IsConnected)
         {
             var sections = Keyboard.SectionsToSend(Profile.Part(Settings.SetupOf(p), p.Kind));

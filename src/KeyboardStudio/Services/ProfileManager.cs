@@ -229,6 +229,8 @@ public static class AutoSwitcher
                 bool hold = match is not null && (d.Live?.CoversKeyboard == true || CanShowLive(d, match));
                 if (hold) HeldLighting.Add(id);
                 else HeldLighting.Remove(id);
+                // Lighting edits not saved yet stay in the profile being left rather than being lost.
+                if (s.Unsaved(SetupSection.Lighting)) s.SaveSection(SetupSection.Lighting);
                 await ProfileManager.SwitchAsync(d, target, automatic: true, holdLighting: hold);
                 if (d.Live is { } live) live.AppLighting = hold;
                 if (match is null) Home.Remove(id);
