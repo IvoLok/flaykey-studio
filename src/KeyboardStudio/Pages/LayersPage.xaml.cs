@@ -9,8 +9,8 @@ using Sonix.Keyboard.Layout;
 namespace KeyboardStudio.Pages;
 
 /// <summary>
-/// Software layers, one tab per layer: (1) how you get to it (the keys you hold, the stay-on key, Fn + number) and
-/// (2) what keys do there. The stay-on key, Fn + 1–5 and timing are under More options; the guide is its own window.
+/// Software layers, one tab per layer: (1) how you get to it (keys you hold, Fn + number or the stay-on key) and
+/// (2) what keys do there. Locking a layer and timing are under More options; the guide is its own window.
 /// </summary>
 public partial class LayersPage : UserControl
 {
@@ -61,7 +61,19 @@ public partial class LayersPage : UserControl
         _loading = true;
         S.Normalize();
 
-        LayerKeyBox.Items.Add(new ComboBoxItem { Content = "None", Tag = -1 });
+        foreach (var (label, sw) in new[] { ("Fn + 1–5", LayerSwitch.FnNumbers), ("A stay-on key", LayerSwitch.LayerKey), ("Nothing", LayerSwitch.None) })
+        {
+            var rb = new RadioButton { Content = label, GroupName = "layer-lock", Style = (Style)FindResource("Segment"), Tag = sw };
+            System.Windows.Automation.AutomationProperties.SetName(rb, "Lock a layer with " + label);
+            rb.Checked += (_, _) =>
+            {
+                if (_loading) return;
+                S.Switch = (LayerSwitch)rb.Tag;
+                ShowSwitchOptions();
+                Changed();
+            };
+            LockPanel.Children.Add(rb);
+        }
         foreach (var (name, code) in LayerSettings.LayerKeys) LayerKeyBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
         EnabledBox.IsChecked = S.Enabled;
         HoldSlider.Value = S.HoldMs;
@@ -117,14 +129,15 @@ public partial class LayersPage : UserControl
     {
         bool was = _loading;
         _loading = true;
-        int lk = S.UsesLayerKey ? S.LayerKey : -1;
-        LayerKeyBox.SelectedItem = LayerKeyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == lk);
+        // One way to lock a layer (settings from before could have both: Fn + 1–5 is shown then, the key keeps working).
+        var shown = S.Switch == LayerSwitch.Both ? LayerSwitch.FnNumbers : S.Switch;
+        foreach (var rb in LockPanel.Children.OfType<RadioButton>()) rb.IsChecked = (LayerSwitch)rb.Tag == shown;
+        FnPanel.Visibility = S.UsesFn ? Visibility.Visible : Visibility.Collapsed;
+        KeyPanel.Visibility = shown == LayerSwitch.LayerKey ? Visibility.Visible : Visibility.Collapsed;
+        LayerKeyBox.SelectedItem = LayerKeyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == S.LayerKey);
         HoldLayerBox.Items.Clear();
         for (int i = 1; i <= LayerSettings.Count; i++) HoldLayerBox.Items.Add($"{i} · {S.LayerName(i)}");
         HoldLayerBox.SelectedIndex = S.HoldLayer - 1;
-        HoldLayerBox.IsEnabled = HoldLayerLabel.IsEnabled = S.UsesLayerKey;
-        FnBox.IsChecked = S.UsesFn;
-        FnRow.Visibility = S.UsesFn ? Visibility.Visible : Visibility.Collapsed;
         _loading = was;
     }
 
@@ -138,19 +151,15 @@ public partial class LayersPage : UserControl
     {
         if (_loading || LayerKeyBox.SelectedItem is not ComboBoxItem item) return;
         int code = (int)item.Tag;
-        if (code >= 0)
+        // A key that already takes you to a layer when held can't also be the stay-on key.
+        if (S.Layers[0].Keys.TryGetValue(code, out var k) && k.HoldLayer is int other)
         {
-            // A key that already takes you to a layer when held can't also be the stay-on key.
-            if (S.Layers[0].Keys.TryGetValue(code, out var k) && k.HoldLayer is int other)
-            {
-                MessageBox.Show(Window.GetWindow(this), $"{KeyLabel(code)} already takes you to {S.LayerName(other)} while held. Remove it there first (layer {other}, step 1).",
-                    "Stay-on key", MessageBoxButton.OK, MessageBoxImage.Information);
-                ShowSwitchOptions();
-                return;
-            }
-            S.LayerKey = code;
+            MessageBox.Show(Window.GetWindow(this), $"{KeyLabel(code)} already takes you to {S.LayerName(other)} while held. Remove it there first (layer {other}, step 1).",
+                "Stay-on key", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowSwitchOptions();
+            return;
         }
-        S.Switch = LayerSettings.SwitchFor(code >= 0, S.UsesFn);
+        S.LayerKey = code;
         ShowSwitchOptions();
         Changed();
     }
@@ -159,13 +168,6 @@ public partial class LayersPage : UserControl
     {
         if (_loading || HoldLayerBox.SelectedIndex < 0) return;
         S.HoldLayer = HoldLayerBox.SelectedIndex + 1;
-        Changed();
-    }
-
-    private void Fn_Click(object sender, RoutedEventArgs e)
-    {
-        S.Switch = LayerSettings.SwitchFor(S.UsesLayerKey, FnBox.IsChecked == true);
-        ShowSwitchOptions();
         Changed();
     }
 
@@ -441,7 +443,7 @@ public partial class LayersPage : UserControl
         string key = KeyLabel(code);
         if (S.UsesLayerKey && code == S.LayerKey)
         {
-            Note($"{key} is your stay-on key. Set what holding it gives under More options, or set the stay-on key to None to use {key} here.");
+            Note($"{key} is your stay-on key. Set what holding it gives under More options, or under \"Lock a layer on\" pick Fn + 1–5 or Nothing to use {key} here.");
             return;
         }
         var normal = S.Layers[0].Keys;
@@ -562,7 +564,7 @@ public partial class LayersPage : UserControl
         }
         if (S.UsesLayerKey && key.Code == S.LayerKey)
         {
-            KeyHint.Text = "This is your stay-on key. Set it to None under More options to give this key a job.";
+            KeyHint.Text = "This is your stay-on key. Under More options → \"Lock a layer on\", pick Fn + 1–5 or Nothing to give this key a job.";
             return;
         }
         if (_layer != 0 && S.Layers[0].Keys.TryGetValue(key.Code, out var h) && h.HoldLayer == _layer)

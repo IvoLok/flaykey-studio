@@ -258,6 +258,15 @@ public sealed partial class LiveEngine : IDisposable
 
     private DateTime _covers = DateTime.MinValue;
 
+    /// <summary>Whether the engine can draw on the keyboard right now (running, connected by USB).</summary>
+    public bool CanDraw => _running && _device.Service.IsConnected;
+
+    /// <summary>
+    /// An app's lighting profile is shown live instead of written (see AutoSwitcher): its per-key colors, already loaded
+    /// into the settings, are drawn until this is turned off, then the keyboard's own colors come back.
+    /// </summary>
+    public volatile bool AppLighting;
+
     public DateTime? TimerEnd => _timerEnd;
 
     public void StartTimer(TimeSpan length)
@@ -733,6 +742,13 @@ public sealed partial class LiveEngine : IDisposable
                     }
                     else _attentionUntil = null;
                 }
+                // An app's lighting profile, drawn live (alerts above already drew on top of it).
+                bool appLit = false;
+                if (AppLighting && !effect && !alert && !away && _device.Settings.ActiveLighting == LightingKind.PerKey)
+                {
+                    EnsureBase(colors);
+                    alert = appLit = true;
+                }
                 string? dimmed = null;
                 if (away)
                 {
@@ -788,7 +804,7 @@ public sealed partial class LiveEngine : IDisposable
                         bool sent = service.SendLiveFrame(RealtimeFrame.Encode(bytes.OrderBy(kv => kv.Key), factor), out timing, out var error);
                         sendMs = clock.ElapsedMilliseconds - s0;
                         _lastStreamed = DateTime.Now;
-                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : dimmed ?? (wow ? "Showing your WoW keybinds" : alert ? "Showing an alert" : "Back to your own colors")
+                        status = sent ? effect ? $"Playing: {Describe(cfg)}" : dimmed ?? (wow ? "Showing your WoW keybinds" : appLit ? "Showing the app's lighting profile" : alert ? "Showing an alert" : "Back to your own colors")
                             : "The keyboard didn't take the last frame; retrying.";
                         if (effect || alert) handoverUntil = DateTime.Now + Handover;
                         if (error is not null) LiveLog.Write($"send failed: {error}");
@@ -953,9 +969,11 @@ public sealed partial class LiveEngine : IDisposable
         }
         var s = _device.Settings;
         var perKey = s.ActiveLighting == LightingKind.PerKey ? s.PerKeyColors : null;
+        // At the profile's per-key brightness, as the keyboard would show them.
+        double level = Math.Clamp(s.PerKeyBrightness, 0, LightSettings.MaxLevel) / (double)LightSettings.MaxLevel;
         foreach (var k in _keys)
             colors[k.Led] = perKey is not null && perKey.TryGetValue(k.Led, out var hex) && KeyboardSetup.TryParseColor(hex, out var c)
-                ? new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0)
+                ? new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0) * level
                 : new Rgb(0.08, 0.08, 0.1);
     }
 

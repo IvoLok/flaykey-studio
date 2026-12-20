@@ -326,20 +326,55 @@ public partial class LivePage : UserControl
         var chosen = _device.Settings.Live.HotkeyEffects ?? [];
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock { Text = "Effects to switch between", FontWeight = FontWeights.SemiBold, FontSize = 15 });
-        panel.Children.Add(DialogWindow.Hint("Ctrl+Alt+→ goes to the next one, Ctrl+Alt+← back; after the last one the effect turns off. None ticked means all of them.", new Thickness(0, 6, 0, 12), 360));
-        var boxes = new List<CheckBox>();
-        foreach (var (effect, name, _) in Effects)
+        panel.Children.Add(DialogWindow.Hint("Tick the effects and put them in the order you like with ↑ ↓. Ctrl+Alt+→ goes down the list, Ctrl+Alt+← up; after the last one the effect turns off. None ticked means all of them, in this order.", new Thickness(0, 6, 0, 12), 380));
+        // Picked ones first, in their order, then the rest as the page lists them.
+        var names = Effects.ToDictionary(x => x.Item1, x => x.Item2);
+        var order = chosen.Where(names.ContainsKey).Distinct().Concat(Effects.Select(x => x.Item1).Where(x => !chosen.Contains(x))).ToList();
+        var rows = new StackPanel();
+        panel.Children.Add(rows);
+        void Move(FrameworkElement row, int by)
         {
-            var box = new CheckBox { Content = name, Tag = effect, IsChecked = chosen.Contains(effect), Margin = new Thickness(0, 0, 0, 6) };
-            boxes.Add(box);
-            panel.Children.Add(box);
+            int i = rows.Children.IndexOf(row), j = i + by;
+            if (j < 0 || j >= rows.Children.Count) return;
+            rows.Children.RemoveAt(i);
+            rows.Children.Insert(j, row);
+            Number();
         }
+        void Number()
+        {
+            int n = 0;
+            foreach (DockPanel r in rows.Children)
+            {
+                var box = (CheckBox)r.Children[^1];
+                ((TextBlock)r.Children[0]).Text = box.IsChecked == true ? $"{++n}." : "";
+            }
+        }
+        foreach (var effect in order)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4), Tag = effect };
+            var num = new TextBlock { Width = 22, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
+            DockPanel.SetDock(num, Dock.Left);
+            row.Children.Add(num);
+            foreach (var (text, by) in new[] { ("↓", 1), ("↑", -1) })
+            {
+                var b = new Button { Content = text, Width = 28, Padding = new Thickness(0, 2, 0, 2), Margin = new Thickness(4, 0, 0, 0) };
+                System.Windows.Automation.AutomationProperties.SetName(b, $"Move {names[effect]} {(by < 0 ? "up" : "down")}");
+                DockPanel.SetDock(b, Dock.Right);
+                b.Click += (_, _) => Move(row, by);
+                row.Children.Add(b);
+            }
+            var box = new CheckBox { Content = names[effect], IsChecked = chosen.Contains(effect), VerticalAlignment = VerticalAlignment.Center };
+            box.Click += (_, _) => Number();
+            row.Children.Add(box);
+            rows.Children.Add(row);
+        }
+        Number();
         var ok = new Button { Content = "Save", Style = (Style)FindResource("Primary"), MinWidth = 90, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0), IsDefault = true };
         panel.Children.Add(ok);
         var window = DialogWindow.Create(Window.GetWindow(this), panel);
         ok.Click += (_, _) => window.DialogResult = true;
         if (window.ShowDialog() != true) return;
-        var picked = boxes.Where(b => b.IsChecked == true).Select(b => (LiveEffect)b.Tag).ToList();
+        var picked = rows.Children.OfType<DockPanel>().Where(r => ((CheckBox)r.Children[^1]).IsChecked == true).Select(r => (LiveEffect)r.Tag).ToList();
         SaveLive(Read() with { HotkeyEffects = picked });
         UpdateControls();
     }

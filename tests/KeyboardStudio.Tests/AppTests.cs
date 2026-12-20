@@ -474,6 +474,9 @@ internal static class AppTests
         Check.Eq((LiveEffect.Breathing, false), EffectHotkeys.Step(two, LiveEffect.Breathing, true, -1), "back from the first: off");
         Check.Eq((LiveEffect.Breathing, true), EffectHotkeys.Step(two, LiveEffect.Music, true, 1), "playing one not in the list: the first");
         Check.Eq((EffectHotkeys.All[1], true), EffectHotkeys.Step([], EffectHotkeys.All[0], true, 1), "none picked: all effects");
+        LiveEffect[] mine = [LiveEffect.TypingHeat, LiveEffect.Breathing];
+        Check.Eq((LiveEffect.Breathing, true), EffectHotkeys.Step(mine, LiveEffect.TypingHeat, true, 1), "own order: Typing heat, then Breathing");
+        Check.Eq((LiveEffect.TypingHeat, true), EffectHotkeys.Step(mine, LiveEffect.Breathing, false, 1), "own order: first after off");
         Check.Eq(LivePageEffects(), EffectHotkeys.All.Length, "every effect on the page can be switched to");
     }
 

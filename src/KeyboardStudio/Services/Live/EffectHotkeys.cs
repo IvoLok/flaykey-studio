@@ -74,11 +74,12 @@ public static class EffectHotkeys
 
     /// <summary>
     /// The next (<paramref name="direction"/> 1) or previous (-1) stop after the current one, going round the chosen
-    /// effects and "off": returns the effect and whether it plays. Pure, for the tests.
+    /// effects (in their order) and "off": returns the effect and whether it plays. Pure, for the tests.
     /// </summary>
     internal static (LiveEffect Effect, bool On) Step(IReadOnlyList<LiveEffect>? chosen, LiveEffect current, bool on, int direction)
     {
-        var list = All.Where(e => chosen is null || chosen.Count == 0 || chosen.Contains(e)).ToList();
+        // The chosen effects in the order picked (all of them, in page order, when none are).
+        var list = chosen is { Count: > 0 } ? chosen.Distinct().Where(All.Contains).ToList() : [.. All];
         if (list.Count == 0) list = [.. All];
         // Stops: the effects, then off (index list.Count).
         int at = on && list.IndexOf(current) is var i and >= 0 ? i : on ? -1 : list.Count;
