@@ -34,6 +34,7 @@ public static class TypingWatcher
             {
                 _hook = new KeyboardHook();
                 _hook.Key += OnKey;
+                _hook.VolumeKey += OnVolumeKey;
             }
             catch (InvalidOperationException ex)
             {
@@ -48,6 +49,12 @@ public static class TypingWatcher
         }
     }
 
+    private static void OnVolumeKey(bool up)
+    {
+        foreach (var d in App.Devices)
+            if (d.Live is { WantsVolumeKeys: true } l) l.VolumeKey(up);
+    }
+
     private static void OnKey(int vk, int scan, bool extended, bool down, uint time)
     {
         if (!down)
@@ -56,9 +63,6 @@ public static class TypingWatcher
             return;
         }
         if (!Held.Add(vk)) return; // Windows repeats key-down while a key is held
-        if (vk is 0xAE or 0xAF) // Volume down / up
-            foreach (var d in App.Devices)
-                if (d.Live is { WantsVolumeKeys: true } l) l.VolumeKey(vk == 0xAF);
         int code = KeyTester.CodeFromHook(vk, scan, extended);
         if (code == 0) return;
         if (App.Settings.CountKeys) KeyStats.Add(code, DateTime.Now);

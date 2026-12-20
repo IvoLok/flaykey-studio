@@ -14,6 +14,12 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>(virtual key, scan code, extended, down, time in ms). Called for real key events, not for injected ones.</summary>
     public event Action<int, int, bool, bool, uint>? Key;
 
+    /// <summary>
+    /// Volume up (true) or down (false) went down. Raised for injected presses too: Windows injects the volume keys of
+    /// a keyboard's knob or media keys itself. Not for the app's own output (layers mark theirs).
+    /// </summary>
+    public event Action<bool>? VolumeKey;
+
     /// <summary>Asked for each real key press: true keeps it from Windows (and its release too).</summary>
     public Func<bool>? Swallow { get; set; }
 
@@ -40,6 +46,11 @@ public sealed class KeyboardHook : IDisposable
             bool up = msg is WM_KEYUP or WM_SYSKEYUP;
             // AltGr sends a fake Left Ctrl with scan code 0x21D before Right Alt; that isn't a key.
             bool fakeCtrl = k.vkCode == 0xA2 && k.scanCode == 0x21D;
+            if (down && k.vkCode is 0xAE or 0xAF && k.dwExtraInfo != Layers.KeyOutput.Marker)
+            {
+                try { VolumeKey?.Invoke(k.vkCode == 0xAF); }
+                catch (Exception) { }
+            }
             if (!injected && !fakeCtrl && (down || up))
             {
                 try
