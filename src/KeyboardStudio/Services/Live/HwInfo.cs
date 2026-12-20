@@ -268,23 +268,35 @@ public static class HwInfoMonitor
     }
 }
 
-/// <summary>Turns readings into warnings: over the limit twice in a row, then every <see cref="Repeat"/> while it stays over.</summary>
+/// <summary>
+/// Turns readings into a warning that lasts: on after two readings in a row at or over the limit (one spike doesn't
+/// count), off only once a reading is back under the limit by <c>margin</c> (so a value hovering at the line doesn't
+/// flicker it), or when there is no reading.
+/// </summary>
 public sealed class LimitWatch
 {
-    public static readonly TimeSpan Repeat = TimeSpan.FromSeconds(30);
     private int _over;
-    private DateTime _lastWarned = DateTime.MinValue;
 
-    /// <summary>Feeds one new reading (once per HWiNFO update); true when a warning should show now.</summary>
-    public bool Feed(double? value, double limit, DateTime now)
+    /// <summary>Whether the warning is on.</summary>
+    public bool Active { get; private set; }
+
+    /// <summary>Feeds one new reading (once per HWiNFO update); true when the warning just came on.</summary>
+    public bool Feed(double? value, double limit, double margin)
     {
-        if (value is not { } v || v < limit)
+        if (value is not { } v)
         {
             _over = 0;
+            Active = false;
             return false;
         }
-        if (++_over < 2 || now - _lastWarned < Repeat) return false;
-        _lastWarned = now;
-        return true;
+        if (v >= limit)
+        {
+            if (Active || ++_over < 2) return false;
+            Active = true;
+            return true;
+        }
+        _over = 0;
+        if (Active && v < limit - margin) Active = false;
+        return false;
     }
 }

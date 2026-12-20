@@ -279,8 +279,8 @@ public sealed partial class LiveEngine : IDisposable
 
     public void CancelTimer() => _timerEnd = null;
 
-    /// <summary>Shows the CPU warning pulse once (if that alert is on), to see what it looks like.</summary>
-    public void TestSensorWarning() => _sensorWarnUntil = DateTime.Now.AddSeconds(2.4);
+    /// <summary>Shows the CPU warning blinking for 3 s (if that alert is on), to see what it looks like.</summary>
+    public void TestSensorWarning() => _sensorWarnUntil = DateTime.Now.AddSeconds(3);
 
     /// <summary>Flashes the whole keyboard in <paramref name="colorHex"/> (white if null): the timer alert, also used by the test button.</summary>
     public void Flash(string? colorHex = null)
@@ -324,8 +324,15 @@ public sealed partial class LiveEngine : IDisposable
     public bool Locked
     {
         get => _locked;
-        set => _locked = value;
+        set
+        {
+            if (value && !_locked) _awaySignal = DateTime.Now;
+            _locked = value;
+        }
     }
+
+    /// <summary>When Windows locked or the screen went off.</summary>
+    private DateTime _awaySignal = DateTime.MinValue;
 
     private volatile bool _locked;
 
@@ -333,17 +340,22 @@ public sealed partial class LiveEngine : IDisposable
     public bool DisplayOff
     {
         get => _displayOff;
-        set => _displayOff = value;
+        set
+        {
+            if (value && !_displayOff) _awaySignal = DateTime.Now;
+            _displayOff = value;
+        }
     }
 
     private volatile bool _displayOff;
 
     /// <summary>
-    /// Whether you count as away: Windows locked or the screen off (and no input for a few seconds, so a key press on
-    /// the lock screen brings the lights back where Windows reports it), or no input for the chosen minutes.
+    /// Whether you count as away: Windows locked or the screen off, at once (the Win+L press itself doesn't count), but
+    /// not after a key press on the lock screen (until a few seconds without input), or no input for the chosen minutes.
+    /// <paramref name="sinceSignal"/>: seconds since it locked or the screen went off.
     /// </summary>
-    internal static bool IsAway(LiveSettings cfg, bool locked, bool displayOff, double idleSeconds) =>
-        cfg.LockedGlow && ((locked || displayOff) && idleSeconds >= 3 || cfg.AwayIdleMinutes > 0 && idleSeconds >= cfg.AwayIdleMinutes * 60);
+    internal static bool IsAway(LiveSettings cfg, bool locked, bool displayOff, double idleSeconds, double sinceSignal = double.PositiveInfinity) =>
+        cfg.LockedGlow && ((locked || displayOff) && idleSeconds >= Math.Min(3, sinceSignal - 0.5) || cfg.AwayIdleMinutes > 0 && idleSeconds >= cfg.AwayIdleMinutes * 60);
 
     private volatile string? _attentionHex;
     private long _copiedTicks; // DateTime ticks of the last copy, 0 = none (set on the UI thread, read by the loop)
@@ -456,7 +468,7 @@ public sealed partial class LiveEngine : IDisposable
                 }
 
                 // While you're away the effect rests (the dimmed keyboard replaces everything).
-                bool away = IsAway(cfg, _locked, _displayOff, cfg.LockedGlow ? SystemSignals.IdleSeconds() : 0);
+                bool away = IsAway(cfg, _locked, _displayOff, cfg.LockedGlow ? SystemSignals.IdleSeconds() : 0, (DateTime.Now - _awaySignal).TotalSeconds);
                 if (away != _wasAway)
                 {
                     LiveLog.Write(away ? "away: dimming" : "back: lights up");
@@ -711,22 +723,20 @@ public sealed partial class LiveEngine : IDisposable
                     {
                         _sensorNext = DateTime.Now.AddSeconds(1);
                         var s = HwInfoMonitor.Latest;
-                        bool hot = _tempWatch.Feed(s?.Temperature?.Value, cfg.TempLimit, DateTime.Now);
-                        bool high = _voltWatch.Feed(s?.Voltage?.Value, cfg.VoltLimit, DateTime.Now);
+                        bool wasOn = _tempWatch.Active || _voltWatch.Active;
+                        // Off again a little under the limit: 3 °C, 0.02 V.
+                        bool hot = _tempWatch.Feed(s?.Temperature?.Value, cfg.TempLimit, 3);
+                        bool high = _voltWatch.Feed(s?.Voltage?.Value, cfg.VoltLimit, 0.02);
                         if (hot || high)
-                        {
-                            _sensorWarnUntil = DateTime.Now.AddSeconds(2.4);
                             LiveLog.Write(hot ? $"warning: CPU at {s!.Value.Temperature!.Value.Value:0} °C ({s.Value.Temperature.Value.Label}), limit {cfg.TempLimit} °C"
                                               : $"warning: CPU at {s!.Value.Voltage!.Value.Value:0.000} V ({s.Value.Voltage.Value.Label}), limit {cfg.VoltLimit:0.00} V");
-                        }
+                        if (wasOn && !_tempWatch.Active && !_voltWatch.Active) LiveLog.Write("warning over: CPU back under the limit");
                     }
-                    if (DateTime.Now < _sensorWarnUntil)
+                    if (_tempWatch.Active || _voltWatch.Active || DateTime.Now < _sensorWarnUntil)
                     {
-                        EnsureBase(colors);
-                        // Three hard red pulses over 2.4 s: meant to be noticed.
-                        double remaining = (_sensorWarnUntil - DateTime.Now).TotalSeconds;
-                        double pulse = Math.Pow(Math.Sin(remaining / 2.4 * Math.PI * 3), 2);
-                        foreach (var k in _keys) colors[k.Led] = Rgb.Lerp(colors[k.Led], new Rgb(1, 0, 0), pulse);
+                        // Hard red on/off blinking, 2.5 times a second, for as long as it stays over: meant to be noticed.
+                        bool on = DateTime.Now.TimeOfDay.TotalMilliseconds % 400 < 200;
+                        foreach (var k in _keys) colors[k.Led] = on ? new Rgb(1, 0, 0) : new Rgb(0, 0, 0);
                         alert = true;
                     }
                 }
@@ -754,7 +764,9 @@ public sealed partial class LiveEngine : IDisposable
                     alert = appLit = true;
                 }
                 string? dimmed = null;
-                if (away)
+                // A CPU warning is never dimmed away: it has to be seen.
+                bool alarm = cfg.CpuSensorAlert && (_tempWatch.Active || _voltWatch.Active || DateTime.Now < _sensorWarnUntil);
+                if (away && !alarm)
                 {
                     // Away: only the keyboard's own colors, dimmed (or all dark at 0%).
                     colors.Clear();
@@ -764,7 +776,7 @@ public sealed partial class LiveEngine : IDisposable
                     alert = true;
                     dimmed = glow > 0 ? "Dimmed while you're away" : "Lights off while you're away";
                 }
-                else if (cfg.NightDim && SystemSignals.InHours(DateTime.Now, cfg.NightStart, cfg.NightEnd))
+                else if (cfg.NightDim && !alarm && SystemSignals.InHours(DateTime.Now, cfg.NightStart, cfg.NightEnd))
                 {
                     double night = Math.Clamp(cfg.NightLevel, 5, 80) / 100.0;
                     // Without an effect or alert the keyboard's own colors are dimmed, once they're known: otherwise

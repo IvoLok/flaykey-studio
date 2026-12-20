@@ -210,7 +210,7 @@
                                         </StackPanel>
                                     </DockPanel>
                                     <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=LockedBox, Converter={StaticResource BoolToVis}}">
-                                        <c:LabeledSlider x:Name="LockedSlider" Label="Brightness" Minimum="0" Maximum="60" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
+                                        <c:LabeledSlider x:Name="LockedSlider" Label="Brightness while away" Minimum="0" Maximum="60" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
                                         <DockPanel Margin="0,4,0,0">
                                             <TextBlock Text="Idle after" Style="{StaticResource OptionLabel}"/>
                                             <ComboBox x:Name="AwayIdleCombo" Width="140" HorizontalAlignment="Left" SelectionChanged="Combo_Changed" AutomationProperties.AutomationId="live-away-idle"/>
@@ -236,7 +236,7 @@
                                             <TextBlock Text="to" VerticalAlignment="Center" Margin="12,0,12,0" Foreground="{DynamicResource Fg1}"/>
                                             <ComboBox x:Name="NightToCombo" Width="90" SelectionChanged="Combo_Changed" AutomationProperties.AutomationId="live-night-to"/>
                                         </StackPanel>
-                                        <c:LabeledSlider x:Name="NightSlider" Label="Brightness" Minimum="5" Maximum="80" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
+                                        <c:LabeledSlider x:Name="NightSlider" Label="Brightness at night" Minimum="5" Maximum="80" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -362,7 +362,7 @@
                                         <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Alert}" Foreground="{DynamicResource Fg1}"/>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowTitle}" Text="CPU temperature and voltage"/>
-                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="Pulses red when the CPU stays at a limit. Reads HWiNFO (free)."/>
+                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="The whole keyboard blinks red for as long as the CPU is over a limit, even while dimmed. Reads HWiNFO (free)."/>
                                         </StackPanel>
                                     </DockPanel>
                                     <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=CpuSensorBox, Converter={StaticResource BoolToVis}}">

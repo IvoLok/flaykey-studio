@@ -404,15 +404,17 @@ internal static class AppTests
         Check.Eq(new HwReading("Vcore", 1.26), s.Voltage!.Value, "board Vcore");
         Check.Eq(new HwReading("Core VIDs (avg)", 1.31), HwInfo.Pick([(2, "CPU", "Core VIDs (avg)", 1.31)]).Voltage!.Value, "VID if nothing measures");
 
-        // Warnings: two readings over the limit in a row, then every 30 s.
+        // Warnings: on after two readings over the limit in a row, stays on until a bit under it.
         var w = new LimitWatch();
-        var t0 = new DateTime(2026, 12, 18, 22, 0, 0);
-        Check.True(!w.Feed(1.52, 1.50, t0), "one spike: no warning");
-        Check.True(!w.Feed(1.30, 1.50, t0.AddSeconds(1)), "back down");
-        Check.True(!w.Feed(1.52, 1.50, t0.AddSeconds(2)) && w.Feed(1.51, 1.50, t0.AddSeconds(3)), "two in a row: warning");
-        Check.True(!w.Feed(1.52, 1.50, t0.AddSeconds(10)), "not again right away");
-        Check.True(w.Feed(1.52, 1.50, t0.AddSeconds(34)), "again after 30 s");
-        Check.True(!w.Feed(null, 1.50, t0.AddSeconds(70)), "no reading, no warning");
+        Check.True(!w.Feed(1.52, 1.50, 0.02), "one spike: no warning");
+        Check.True(!w.Feed(1.30, 1.50, 0.02), "back down");
+        Check.True(!w.Feed(1.52, 1.50, 0.02) && w.Feed(1.51, 1.50, 0.02) && w.Active, "two in a row: warning on");
+        Check.True(!w.Feed(1.55, 1.50, 0.02) && w.Active, "still over: stays on, no new start");
+        Check.True(!w.Feed(1.49, 1.50, 0.02) && w.Active, "just under the line: still on");
+        Check.True(!w.Feed(1.47, 1.50, 0.02) && !w.Active, "clearly under: off");
+        w.Feed(1.52, 1.50, 0.02);
+        w.Feed(1.52, 1.50, 0.02);
+        Check.True(w.Active && !w.Feed(null, 1.50, 0.02) && !w.Active, "no reading: off");
         // Temperature column: 3 keys.
         Check.True(Math.Max(LiveEngine.PadMeterKey(new Rgb(0, 1, 0), new Rgb(1, 0, 0), 2 / 3.0, 1, 3).G, 0) > 0.3, "two of three keys at two thirds");
     }
@@ -453,6 +455,8 @@ internal static class AppTests
         Check.True(!LiveEngine.IsAway(on with { LockedGlow = false }, true, true, 9999), "off: never away");
         Check.True(LiveEngine.IsAway(on, locked: true, displayOff: false, idleSeconds: 5), "locked");
         Check.True(!LiveEngine.IsAway(on, locked: true, displayOff: false, idleSeconds: 1), "locked but a key was just pressed");
+        Check.True(LiveEngine.IsAway(on, locked: true, displayOff: false, idleSeconds: 0.3, sinceSignal: 0.2), "just locked with Win+L: dim at once");
+        Check.True(!LiveEngine.IsAway(on, locked: true, displayOff: false, idleSeconds: 0.5, sinceSignal: 10), "a key pressed on the lock screen lights it up");
         Check.True(LiveEngine.IsAway(on, locked: false, displayOff: true, idleSeconds: 30), "screen off");
         Check.True(!LiveEngine.IsAway(on, false, false, 599), "9:59 idle");
         Check.True(LiveEngine.IsAway(on, false, false, 600), "10 minutes idle");
