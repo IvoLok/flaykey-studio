@@ -341,11 +341,37 @@ public sealed class DeviceSettings
 
     public string MacrosHash() => KeyboardSetup.MacrosFingerprint(Macros);
 
+    /// <summary>The macros differ from those saved in the active keys & macros profile.</summary>
+    public bool MacrosUnsaved => ActiveOf(ProfileKind.Keys) is { } p && p.Setup.Has(SetupSection.Macros) && KeyboardSetup.MacrosFingerprint(p.Setup.Macros!) != MacrosHash();
+
+    /// <summary>Keeps the macros in the active keys & macros profile.</summary>
+    public void SaveMacros()
+    {
+        if (ActiveOf(ProfileKind.Keys) is { } p) p.Setup.CopySection(CurrentSetup(), SetupSection.Macros);
+        Save();
+    }
+
+    /// <summary>Back to the macros saved in the active keys & macros profile.</summary>
+    public void UndoMacros()
+    {
+        if (ActiveOf(ProfileKind.Keys) is not { } p || !p.Setup.Has(SetupSection.Macros)) return;
+        var only = new KeyboardSetup();
+        only.CopySection(p.Setup, SetupSection.Macros);
+        LoadSetup(only);
+        Save();
+    }
+
     public void Save()
     {
         // A general profile holds no setup of its own: its lighting and keys profiles do.
         foreach (var kind in new[] { ProfileKind.Lighting, ProfileKind.Keys })
-            if (ActiveOf(kind) is { } profile) profile.Setup = Profile.Part(CurrentSetup(), kind);
+            if (ActiveOf(kind) is { } profile)
+            {
+                var part = Profile.Part(CurrentSetup(), kind);
+                // Macros go into their profile only on Save (Macros page), so it's clear when they are kept.
+                if (kind == ProfileKind.Keys && profile.Setup.Has(SetupSection.Macros)) part.CopySection(profile.Setup, SetupSection.Macros);
+                profile.Setup = part;
+            }
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, AppSettings.Json));
         Saved?.Invoke(this);

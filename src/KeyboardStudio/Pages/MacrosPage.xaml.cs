@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Sonix.Keyboard;
 using KeyboardStudio.Controls;
+using KeyboardStudio.Services;
 
 namespace KeyboardStudio.Pages;
 
@@ -20,7 +21,8 @@ public partial class MacrosPage : UserControl
         InitializeComponent();
         DefaultDelay.Value = 30;
         DelaySlider.ValueChanged += (_, _) => SetSelectedDelays((int)DelaySlider.Value);
-        IsVisibleChanged += (_, _) => { if (!IsVisible) StopRecording(); };
+        // Back on the page: the profile may have been switched elsewhere meanwhile.
+        IsVisibleChanged += (_, _) => { if (!IsVisible) StopRecording(); else RefreshList(MacroList.SelectedIndex); };
         RefreshList(0);
     }
 
@@ -86,9 +88,9 @@ public partial class MacrosPage : UserControl
         int used = MacroCodec.Used(Macros);
         MemoryBar.Value = Math.Min(used, MacroCodec.BudgetBytes);
         MemoryBar.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, used > MacroCodec.BudgetBytes ? "Bad" : used > MacroCodec.BudgetBytes * 0.85 ? "Warn" : "Accent");
-        bool unsent = App.Device.MacrosHash() != App.Device.MacrosAppliedHash;
         MemoryText.Text = $"{used} of {MacroCodec.BudgetBytes} bytes used · {Macros.Count} of {MacroCodec.MaxMacros} macros"
-                          + (used > MacroCodec.BudgetBytes ? " · too big, remove steps" : unsent ? " · not uploaded yet" : "");
+                          + (used > MacroCodec.BudgetBytes ? " · too big, remove steps" : "");
+        ShowProfile();
     }
 
     private void Changed(int selectStep = -1)
@@ -398,7 +400,33 @@ public partial class MacrosPage : UserControl
 
     // ------------------------------------------------------------ upload
 
-    private async void Upload_Click(object sender, RoutedEventArgs e)
+    // ------------------------------------------------------------ profile and saving
+
+    private static DeviceContext? Context => App.Devices.FirstOrDefault(d => d.Settings == App.Device);
+
+    /// <summary>The keys &amp; macros profile picker, whether the macros are saved, and whether they are on the keyboard.</summary>
+    private void ShowProfile()
+    {
+        var s = App.Device;
+        _loading = true;
+        KeysProfileBox.Items.Clear();
+        foreach (var p in s.ProfilesOf(ProfileKind.Keys)) KeysProfileBox.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p.Name });
+        if (KeysProfileBox.Items.Count == 0) KeysProfileBox.Items.Add(new ComboBoxItem { Content = "(no profile yet: press New profile…)", Tag = null, IsEnabled = false });
+        KeysProfileBox.SelectedItem = KeysProfileBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == s.ActiveKeyProfile);
+        _loading = false;
+
+        bool unsaved = s.MacrosUnsaved;
+        bool onKeyboard = s.MacrosHash() == s.MacrosAppliedHash;
+        string name = s.ActiveKeyProfile is { } n ? $"“{n}”" : "no profile";
+        ProfileState.Text = (unsaved ? "● Unsaved changes" : s.ActiveKeyProfile is null ? "Not in a profile" : $"✓ Saved in {name}")
+                            + (onKeyboard ? " · on the keyboard" : " · not on the keyboard yet");
+        ProfileState.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !onKeyboard ? "Warn" : "Good");
+        SaveText.Text = unsaved ? "Save" : onKeyboard ? "Saved" : "Put on the keyboard";
+        SaveButton.IsEnabled = unsaved || !onKeyboard;
+        UndoButton.IsEnabled = unsaved;
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
     {
         StopRecording();
         if (MacroCodec.Used(Macros) > MacroCodec.BudgetBytes)
@@ -406,10 +434,83 @@ public partial class MacrosPage : UserControl
             Status.Text = "Too many steps for the keyboard's memory. Remove some first.";
             return;
         }
-        Status.Text = "Uploading…";
-        // The service records what was sent and keeps a backup of the previous macros.
-        bool ok = await App.Keyboard.SetMacrosAsync(Macros.ToList());
-        Status.Text = ok ? $"{Macros.Count} macro(s) are on the keyboard." : App.Keyboard.Status;
+        App.Device.SaveMacros();
+        string where = App.Device.ActiveKeyProfile is { } n ? $"Saved in “{n}”" : "Saved";
+        if (!App.Keyboard.IsConnected)
+            Status.Text = $"{where}. The keyboard isn't connected: press the button again once it is.";
+        else
+        {
+            Status.Text = $"{where}. Putting them on the keyboard…";
+            ShowProfile();
+            // The service records what was sent and keeps a backup of the previous macros.
+            bool ok = await App.Keyboard.SetMacrosAsync(Macros.ToList());
+            Status.Text = ok ? $"{where} and on the keyboard ({Macros.Count} macro(s))." : App.Keyboard.Status;
+        }
+        ShowProfile();
         UpdateMemory();
     }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        StopRecording();
+        if (!Confirm("Undo every change since the last Save?")) return;
+        App.Device.UndoMacros();
+        RefreshList(MacroList.SelectedIndex);
+        Status.Text = "Back to the saved macros.";
+    }
+
+    /// <summary>Unsaved macros before leaving the profile: save them, leave them, or stay. False means stay.</summary>
+    private bool AskToSave(string leaving)
+    {
+        if (!App.Device.MacrosUnsaved) return true;
+        var answer = MessageBox.Show(Window.GetWindow(this), $"Save the macro changes in “{App.Device.ActiveKeyProfile}” first?\n\nNo leaves that profile as it was saved.",
+            "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Cancel) return false;
+        if (answer == MessageBoxResult.Yes) App.Device.SaveMacros();
+        Status.Text = answer == MessageBoxResult.Yes ? $"Saved the changes in “{leaving}”." : "";
+        return true;
+    }
+
+    private async void KeysProfile_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || KeysProfileBox.SelectedItem is not ComboBoxItem { Tag: string name } || name == App.Device.ActiveKeyProfile) return;
+        StopRecording();
+        if (Context is not { } d || App.Device.Find(ProfileKind.Keys, name) is not { } target || !AskToSave(App.Device.ActiveKeyProfile ?? ""))
+        {
+            ShowProfile();
+            return;
+        }
+        Status.Text = $"Switching to “{name}”…";
+        KeysProfileBox.IsEnabled = false;
+        try { Status.Text = (await ProfileManager.SwitchAsync(d, target)).Message; }
+        finally { KeysProfileBox.IsEnabled = true; }
+        RefreshList(0);
+        ShowProfile();
+    }
+
+    private void NewKeys_Click(object sender, RoutedEventArgs e)
+    {
+        StopRecording();
+        var s = App.Device;
+        string leaving = s.ActiveKeyProfile ?? "";
+        if (!AskToSave(leaving)) return;
+        int n = s.ProfilesOf(ProfileKind.Keys).Count();
+        var name = Prompt.Ask(Window.GetWindow(this), "Name for the new keys & macros profile", n == 0 ? "My keys" : $"Keys {n + 1}");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var copy = MessageBox.Show(Window.GetWindow(this), "Start with a copy of the macros you see now?\n\nNo starts with no macros. Your key remaps and keyboard options are copied either way.",
+            "New keys & macros profile", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (copy == MessageBoxResult.Cancel) return;
+        if (copy == MessageBoxResult.No) s.Macros = new();
+        var p = new Profile { Name = ProfileManager.UniqueName(s, name, ProfileKind.Keys), Kind = ProfileKind.Keys, Setup = Profile.Part(s.CurrentSetup(), ProfileKind.Keys) };
+        s.Profiles.Add(p);
+        s.Activate(ProfileKind.Keys, p.Name);
+        // Picked here, so the general profile in use takes it too (as when switching).
+        if (s.Active is { } g) g.KeyProfile = p.Name;
+        s.Save();
+        RefreshList(0);
+        Status.Text = $"Made “{p.Name}”. Make its macros, then press Save to put them on the keyboard.";
+    }
+
+    private bool Confirm(string text) =>
+        MessageBox.Show(Window.GetWindow(this), text, "KeyGlow Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 }

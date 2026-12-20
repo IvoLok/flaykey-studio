@@ -227,6 +227,14 @@ public partial class ProfilesPage : UserControl
 
     private async Task Switch(Profile p)
     {
+        // Leaving a keys & macros profile with macro changes not saved yet.
+        if (p.Kind != ProfileKind.Lighting && Settings.MacrosUnsaved && Settings.PartsOf(p).Keys is { } keys && !Settings.IsActive(keys))
+        {
+            var answer = MessageBox.Show(Window.GetWindow(this), $"Save the macro changes in “{Settings.ActiveKeyProfile}” first?\n\nNo leaves that profile as it was saved.",
+                "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes) Settings.SaveMacros();
+        }
         if (Keyboard.IsConnected)
         {
             var sections = Keyboard.SectionsToSend(Profile.Part(Settings.SetupOf(p), p.Kind));

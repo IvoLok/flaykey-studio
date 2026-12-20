@@ -47,6 +47,8 @@ public sealed class TrayIcon : IDisposable
                     var item = new Forms.ToolStripMenuItem(label) { Checked = d.Settings.IsActive(p) };
                     item.Click += async (_, _) =>
                     {
+                        // Macro changes not saved yet are kept in the profile being left rather than lost.
+                        if (profile.Kind != ProfileKind.Lighting && device.Settings.MacrosUnsaved) device.Settings.SaveMacros();
                         var result = await ProfileManager.SwitchAsync(device, profile);
                         if (!result.Sent)
                             Notify($"{device.Model.ShortName}: {profile.Name}", result.Message);

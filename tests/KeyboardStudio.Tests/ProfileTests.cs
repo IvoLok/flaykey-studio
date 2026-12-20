@@ -11,6 +11,7 @@ internal static class ProfileTests
         ("Profiles: a lighting profile holds only lighting, a keys profile only keys, macros and options", Parts),
         ("Profiles: a general profile turns on its lighting and keys; those switch on their own too", Activation),
         ("Profiles: old general profiles split into lighting + shared keys, apps go to the lighting", Split),
+        ("Profiles: macros go into their keys profile only on Save; Undo brings the saved ones back", MacroSave),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
     ];
@@ -50,6 +51,25 @@ internal static class ProfileTests
         Check.Eq("All", s.ActiveProfile, "a lighting switch keeps the general profile");
         Check.Eq("WoW", s.ActiveLightingProfile, "lighting switched");
         Check.Eq("Mine", s.ActiveKeyProfile, "keys untouched");
+    }
+
+    private static void MacroSave()
+    {
+        var s = Device();
+        s.Macros = [new Macro { Name = "a", Steps = Macro.TextSteps("a") }];
+        s.Profiles.Add(new Profile { Name = "Mine", Kind = ProfileKind.Keys, Setup = Profile.Part(s.CurrentSetup(), ProfileKind.Keys) });
+        s.Activate(ProfileKind.Keys, "Mine");
+        Check.True(!s.MacrosUnsaved, "saved at first");
+        s.Macros.Add(new Macro { Name = "b", Steps = Macro.TextSteps("b") });
+        s.Save();
+        Check.True(s.MacrosUnsaved, "an edit is not saved into the profile by itself");
+        Check.Eq(1, s.Find(ProfileKind.Keys, "Mine")!.Setup.Macros!.Count, "profile still has the saved macros");
+        s.UndoMacros();
+        Check.Eq(1, s.Macros.Count, "undo");
+        s.Macros.Add(new Macro { Name = "c", Steps = Macro.TextSteps("c") });
+        s.SaveMacros();
+        Check.True(!s.MacrosUnsaved, "saved");
+        Check.Eq(2, s.Find(ProfileKind.Keys, "Mine")!.Setup.Macros!.Count, "profile has the saved macros");
     }
 
     private static void Split()
