@@ -206,10 +206,10 @@ public sealed class KeyboardSetup
     }
 }
 
-/// <summary>What a profile holds: everything, only the lighting, or only the keys (remaps, macros and keyboard options).</summary>
+/// <summary>A lighting profile, a keys profile (remaps, macros and keyboard options), or a general one: a pair of those.</summary>
 public enum ProfileKind
 {
-    /// <summary>Everything: lighting, keys, macros and options (the only kind before the split).</summary>
+    /// <summary>A pair: one lighting profile and one keys profile (before the split, it held everything itself).</summary>
     General,
     Lighting,
     Keys,
@@ -224,6 +224,10 @@ public sealed class Profile
     public string Name { get; set; } = "Profile";
     /// <summary>Missing in older settings: those profiles are general ones.</summary>
     public ProfileKind Kind { get; set; }
+    /// <summary>For a general profile: the lighting profile it uses.</summary>
+    public string? LightingProfile { get; set; }
+    /// <summary>For a general profile: the keys & macros profile it uses.</summary>
+    public string? KeyProfile { get; set; }
 
     public static IReadOnlyList<SetupSection> SectionsOf(ProfileKind kind) =>
         kind switch
@@ -244,7 +248,7 @@ public sealed class Profile
 
     public static string KindName(ProfileKind kind) => kind switch { ProfileKind.Lighting => "lighting", ProfileKind.Keys => "keys & macros", _ => "general" };
     public KeyboardSetup Setup { get; set; } = new();
-    /// <summary>Process names (without .exe, any case) that switch to this profile when auto-switching is on.</summary>
+    /// <summary>Process names (without .exe, any case) that switch to this lighting profile when auto-switching is on.</summary>
     public List<string> Apps { get; set; } = new();
 }
 

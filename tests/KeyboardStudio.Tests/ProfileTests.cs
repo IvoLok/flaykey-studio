@@ -9,7 +9,8 @@ internal static class ProfileTests
     public static IEnumerable<(string, Action)> All() =>
     [
         ("Profiles: a lighting profile holds only lighting, a keys profile only keys, macros and options", Parts),
-        ("Profiles: a general profile ends lighting/keys ones and the other way round", Activation),
+        ("Profiles: a general profile turns on its lighting and keys; those switch on their own too", Activation),
+        ("Profiles: old general profiles split into lighting + shared keys, apps go to the lighting", Split),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
     ];
@@ -38,19 +39,38 @@ internal static class ProfileTests
     private static void Activation()
     {
         var s = Device();
-        s.Profiles.Add(new Profile { Name = "All", Kind = ProfileKind.General });
         s.Profiles.Add(new Profile { Name = "WoW", Kind = ProfileKind.Lighting });
+        s.Profiles.Add(new Profile { Name = "Purple", Kind = ProfileKind.Lighting });
         s.Profiles.Add(new Profile { Name = "Mine", Kind = ProfileKind.Keys });
+        s.Profiles.Add(new Profile { Name = "All", Kind = ProfileKind.General, LightingProfile = "Purple", KeyProfile = "Mine" });
         s.Activate(ProfileKind.General, "All");
+        Check.Eq("Purple", s.ActiveLightingProfile, "general turns on its lighting");
+        Check.Eq("Mine", s.ActiveKeyProfile, "general turns on its keys");
         s.Activate(ProfileKind.Lighting, "WoW");
-        Check.Eq(null, s.ActiveProfile, "lighting profile ends the general one");
-        s.Activate(ProfileKind.Keys, "Mine");
-        Check.Eq("WoW", s.ActiveLightingProfile, "lighting and keys together");
-        Check.Eq("Mine", s.ActiveKeyProfile, "keys active");
-        s.Activate(ProfileKind.General, "All");
-        Check.Eq(null, s.ActiveLightingProfile, "general ends lighting");
-        Check.Eq(null, s.ActiveKeyProfile, "general ends keys");
-        Check.True(s.IsActive(s.Profiles[0]), "general active");
+        Check.Eq("All", s.ActiveProfile, "a lighting switch keeps the general profile");
+        Check.Eq("WoW", s.ActiveLightingProfile, "lighting switched");
+        Check.Eq("Mine", s.ActiveKeyProfile, "keys untouched");
+    }
+
+    private static void Split()
+    {
+        var s = Device();
+        var full = s.CurrentSetup();
+        var other = full.Clone();
+        other.PerKeyColors = new() { [1] = "#00FF00" };
+        s.Profiles.Add(new Profile { Name = "First", Setup = full });
+        s.Profiles.Add(new Profile { Name = "Second", Setup = other, Apps = ["wow"] });
+        s.ActiveProfile = "First";
+        Check.True(s.SplitOldProfiles(), "something split");
+        Check.Eq(2, s.ProfilesOf(ProfileKind.Lighting).Count(), "two lighting profiles");
+        Check.Eq(1, s.ProfilesOf(ProfileKind.Keys).Count(), "identical keys shared");
+        Check.Eq("My keys", s.ProfilesOf(ProfileKind.Keys).Single().Name, "first keys profile name");
+        var second = s.Find(ProfileKind.General, "Second")!;
+        Check.Eq("My keys", second.KeyProfile, "second uses the shared keys");
+        Check.Eq(0, second.Apps.Count, "general has no apps");
+        Check.Eq("wow", s.Find(ProfileKind.Lighting, second.LightingProfile)!.Apps.Single(), "app moved to its lighting");
+        Check.Eq("First", s.ActiveLightingProfile, "active pair turned on");
+        Check.True(!s.SplitOldProfiles(), "only once");
     }
 
     private static void LoadLeavesKeys()

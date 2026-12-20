@@ -69,10 +69,10 @@ public sealed class DeviceSettings
     /// <summary>What the app last wrote successfully, per section (null sections: not known). Kept up to date by <see cref="KeyboardService"/>.</summary>
     public KeyboardSetup OnKeyboard { get; set; } = new();
 
-    // Profiles: the active ones always mirror the current setup (see Save). A general profile is active on its own;
-    // otherwise a lighting profile and a keys profile can be active together.
+    // Profiles: lighting profiles and keys & macros profiles hold the setup; a general profile is a pair of them. The
+    // active lighting and keys profiles always mirror the current setup (see Save).
     public List<Profile> Profiles { get; set; } = new();
-    /// <summary>The active general profile.</summary>
+    /// <summary>The active general profile (optional): the pair the lighting and keys came from.</summary>
     public string? ActiveProfile { get; set; }
     public string? ActiveLightingProfile { get; set; }
     public string? ActiveKeyProfile { get; set; }
@@ -87,6 +87,8 @@ public sealed class DeviceSettings
 
     public IEnumerable<Profile> ProfilesOf(ProfileKind kind) => Profiles.Where(p => p.Kind == kind);
 
+    public Profile? Find(ProfileKind kind, string? name) => name is null ? null : ProfilesOf(kind).FirstOrDefault(p => p.Name == name);
+
     public string? ActiveName(ProfileKind kind) => kind switch
     {
         ProfileKind.Lighting => ActiveLightingProfile,
@@ -94,13 +96,31 @@ public sealed class DeviceSettings
         _ => ActiveProfile,
     };
 
-    public Profile? ActiveOf(ProfileKind kind) => ActiveName(kind) is { } name ? ProfilesOf(kind).FirstOrDefault(p => p.Name == name) : null;
+    public Profile? ActiveOf(ProfileKind kind) => Find(kind, ActiveName(kind));
 
     public bool IsActive(Profile p) => ActiveOf(p.Kind) == p;
 
+    /// <summary>The profiles a general profile pairs (or the profile itself for the other kinds).</summary>
+    public (Profile? Lighting, Profile? Keys) PartsOf(Profile p) => p.Kind switch
+    {
+        ProfileKind.Lighting => (p, null),
+        ProfileKind.Keys => (null, p),
+        _ => (Find(ProfileKind.Lighting, p.LightingProfile), Find(ProfileKind.Keys, p.KeyProfile)),
+    };
+
+    /// <summary>The whole setup a profile stands for (a general profile: its lighting and its keys together).</summary>
+    public KeyboardSetup SetupOf(Profile p)
+    {
+        var (lighting, keys) = PartsOf(p);
+        var setup = new KeyboardSetup();
+        if (lighting is not null) foreach (var s in lighting.Setup.Sections) setup.CopySection(lighting.Setup, s);
+        if (keys is not null) foreach (var s in keys.Setup.Sections) setup.CopySection(keys.Setup, s);
+        return setup;
+    }
+
     /// <summary>
-    /// Makes <paramref name="p"/> (or no profile of that kind, if null) the active one. A general profile holds
-    /// everything, so it replaces the lighting and keys profiles; either of those ends the general one.
+    /// Makes the profile <paramref name="name"/> of <paramref name="kind"/> the active one (null: none). A general
+    /// profile also makes its lighting and keys profiles active; a lighting or keys profile leaves the general one as it is.
     /// </summary>
     public void Activate(ProfileKind kind, string? name)
     {
@@ -108,18 +128,78 @@ public sealed class DeviceSettings
         {
             case ProfileKind.Lighting:
                 ActiveLightingProfile = name;
-                if (name is not null) ActiveProfile = null;
                 break;
             case ProfileKind.Keys:
                 ActiveKeyProfile = name;
-                if (name is not null) ActiveProfile = null;
                 break;
             default:
                 ActiveProfile = name;
-                if (name is not null) ActiveLightingProfile = ActiveKeyProfile = null;
+                if (Find(ProfileKind.General, name) is { } g)
+                {
+                    if (Find(ProfileKind.Lighting, g.LightingProfile) is not null) ActiveLightingProfile = g.LightingProfile;
+                    if (Find(ProfileKind.Keys, g.KeyProfile) is not null) ActiveKeyProfile = g.KeyProfile;
+                }
                 break;
         }
     }
+
+    /// <summary>
+    /// Settings from before general profiles were pairs: each general profile is split into a lighting profile (its
+    /// name) and a keys profile, identical ones shared ("My keys" for the first). Apps move to the lighting profile,
+    /// since only lighting switches by itself. Returns whether anything changed. Nothing is sent.
+    /// </summary>
+    public bool SplitOldProfiles()
+    {
+        bool changed = false;
+        // Lighting profiles first (keys profiles never have apps: keys and macros are only switched by hand).
+        foreach (var k in ProfilesOf(ProfileKind.Keys).Where(k => k.Apps.Count > 0))
+        {
+            k.Apps.Clear();
+            changed = true;
+        }
+        foreach (var g in ProfilesOf(ProfileKind.General).ToList())
+        {
+            if (g.LightingProfile is not null || g.KeyProfile is not null) continue;
+            changed = true;
+            bool wasActive = ActiveProfile == g.Name;
+            var full = g.Name == ActiveProfile ? CurrentSetup() : g.Setup;
+
+            var lightPart = Profile.Part(full, ProfileKind.Lighting);
+            var light = ProfilesOf(ProfileKind.Lighting).FirstOrDefault(l => Same(l.Setup, lightPart, ProfileKind.Lighting));
+            if (light is null && lightPart.Sections.Any())
+            {
+                light = new Profile { Name = ProfileManager.UniqueName(this, g.Name, ProfileKind.Lighting), Kind = ProfileKind.Lighting, Setup = lightPart };
+                Profiles.Add(light);
+            }
+            if (light is not null)
+            {
+                foreach (var app in g.Apps.Where(a => !Profiles.Any(p => p.Kind == ProfileKind.Lighting && p.Apps.Contains(a))).ToList()) light.Apps.Add(app);
+            }
+            g.Apps.Clear();
+
+            var keyPart = Profile.Part(full, ProfileKind.Keys);
+            var keys = ProfilesOf(ProfileKind.Keys).FirstOrDefault(k => Same(k.Setup, keyPart, ProfileKind.Keys));
+            if (keys is null && keyPart.Sections.Any())
+            {
+                string name = ProfilesOf(ProfileKind.Keys).Any() ? $"{g.Name} keys" : "My keys";
+                keys = new Profile { Name = ProfileManager.UniqueName(this, name, ProfileKind.Keys), Kind = ProfileKind.Keys, Setup = keyPart };
+                Profiles.Add(keys);
+            }
+
+            g.LightingProfile = light?.Name;
+            g.KeyProfile = keys?.Name;
+            g.Setup = new();
+            if (wasActive)
+            {
+                ActiveLightingProfile = g.LightingProfile;
+                ActiveKeyProfile = g.KeyProfile;
+            }
+        }
+        return changed;
+    }
+
+    private static bool Same(KeyboardSetup a, KeyboardSetup b, ProfileKind kind) =>
+        Profile.SectionsOf(kind).All(s => a.Has(s) == b.Has(s) && (!a.Has(s) || a.Fingerprint(s) == b.Fingerprint(s)));
 
     /// <summary>Raised after any device's settings were saved, so the sidebar can update its "not sent" marker.</summary>
     public static event Action<DeviceSettings>? Saved;
@@ -179,6 +259,7 @@ public sealed class DeviceSettings
             s.OnKeyboard.CopySection(s.CurrentSetup(), SetupSection.Macros);
             save = true;
         }
+        if (s.SplitOldProfiles()) save = true;
         foreach (var kind in Enum.GetValues<ProfileKind>())
             if (s.ActiveName(kind) is not null && s.ActiveOf(kind) is null) s.Activate(kind, null);
 
@@ -262,7 +343,8 @@ public sealed class DeviceSettings
 
     public void Save()
     {
-        foreach (var kind in Enum.GetValues<ProfileKind>())
+        // A general profile holds no setup of its own: its lighting and keys profiles do.
+        foreach (var kind in new[] { ProfileKind.Lighting, ProfileKind.Keys })
             if (ActiveOf(kind) is { } profile) profile.Setup = Profile.Part(CurrentSetup(), kind);
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, AppSettings.Json));

@@ -35,15 +35,15 @@
                         <TextBlock Text="Profiles" Style="{StaticResource CardTitle}"/>
                     </DockPanel>
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"
-                               Text="General profiles hold everything: lighting, key remaps, macros and keyboard options. Lighting profiles hold only the lighting and keys profiles only keys, macros and options, so you can switch one without touching the other (one of each can be active together). Edits on the other pages go into the active profiles. Switching writes only the parts that differ."/>
+                               Text="Lighting profiles hold colors and effects, keys &amp; macros profiles hold remaps, macros and keyboard options, and a general profile pairs one of each. Edits on the other pages go into the active lighting and keys profiles. Switching writes only the parts that differ."/>
                     <StackPanel x:Name="ProfileList"/>
                     <WrapPanel Margin="0,10,0,0">
                         <Button Content="Import profile…" Margin="0,0,8,8" Click="ImportProfile_Click" AutomationProperties.AutomationId="profile-import"/>
                     </WrapPanel>
                     <TextBlock x:Name="ProfileStatus" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <CheckBox x:Name="AutoSwitchBox" Content="Switch automatically when a profile's app is in front" Margin="0,6,0,0" Click="AutoSwitch_Click"/>
+                    <CheckBox x:Name="AutoSwitchBox" Content="Switch the lighting automatically when a lighting profile's app is in front" Margin="0,6,0,0" Click="AutoSwitch_Click"/>
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Text="The app has to stay in front for a second. When you leave it, the keyboard goes back to the profiles you picked yourself. Lighting profiles switch quickest: only the colors are rewritten."/>
+                               Text="Lighting only: when an app of a lighting profile stays in front for half a second, its colors come on, and leaving the app brings yours back. Keys and macros never switch by themselves, to spare the keyboard's memory."/>
                 </StackPanel>
             </Border>
 

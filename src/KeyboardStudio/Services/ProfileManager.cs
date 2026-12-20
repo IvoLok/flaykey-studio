@@ -35,11 +35,23 @@ public static class ProfileManager
     {
         var s = d.Settings;
         if (!automatic) AutoSwitcher.NoteManual(d);
-        if (!s.IsActive(target))
+        var (lighting, keys) = s.PartsOf(target);
+        bool change = target.Kind == ProfileKind.General
+            ? s.ActiveProfile != target.Name || (lighting is not null && !s.IsActive(lighting)) || (keys is not null && !s.IsActive(keys))
+            : !s.IsActive(target);
+        if (change)
         {
             s.Save(); // stores the current edits in the profiles being left
-            s.LoadSetup(target.Setup);
+            if (lighting is not null) s.LoadSetup(lighting.Setup);
+            if (keys is not null) s.LoadSetup(keys.Setup);
             s.Activate(target.Kind, target.Name);
+            // Picked by hand while a general profile is on: it becomes that profile's choice. (An app's lighting is only
+            // for while the app is in front.)
+            if (!automatic && s.Active is { } general)
+            {
+                if (target.Kind == ProfileKind.Lighting) general.LightingProfile = target.Name;
+                else if (target.Kind == ProfileKind.Keys) general.KeyProfile = target.Name;
+            }
             s.Save();
             NotifyReplaced(d);
         }
@@ -75,9 +87,9 @@ public static class ProfileManager
 }
 
 /// <summary>
-/// Watches the foreground window and switches each keyboard (with auto-switch on) to the profiles that list that app
-/// (a general one, a lighting one and a keys one can each list it); when none lists it, goes back to the profiles that
-/// were active before. Only process names are read.
+/// Watches the foreground window and switches each keyboard (with auto-switch on) to the lighting profile that lists
+/// that app; when none lists it, goes back to the lighting that was on before. Only lighting switches by itself: keys and
+/// macros are rewritten only when picked by hand, to spare the keyboard's memory. Only process names are read.
 /// </summary>
 public static class AutoSwitcher
 {
@@ -93,14 +105,12 @@ public static class AutoSwitcher
     /// </summary>
     private static readonly HashSet<string> HeldLighting = new();
 
-    /// <summary>Per keyboard: the active profiles (general, lighting, keys) before an app switched them, to go back to.</summary>
-    private static readonly Dictionary<string, (string? General, string? Lighting, string? Keys)> Home = new();
+    /// <summary>Per keyboard: the lighting profile that was on before an app switched it, to go back to.</summary>
+    private static readonly Dictionary<string, string?> Home = new();
     private static readonly HashSet<string> Running = new();
     private static string? _candidate;
     private static DateTime _since;
     private static readonly int OwnPid = Environment.ProcessId;
-
-    private static readonly ProfileKind[] Order = [ProfileKind.General, ProfileKind.Lighting, ProfileKind.Keys];
 
     public static void Start()
     {
@@ -156,32 +166,35 @@ public static class AutoSwitcher
             string id = d.Model.Id;
             if (!s.AutoSwitchProfiles || s.Profiles.Count == 0 || !d.Service.IsConnected || d.Service.IsBusy || Running.Contains(id)) continue;
 
-            var targets = new List<Profile>();
-            var matches = Order.Select(k => s.ProfilesOf(k).FirstOrDefault(p => p.Apps.Contains(app))).OfType<Profile>().ToList();
-            if (matches.Count > 0)
+            var match = s.ProfilesOf(ProfileKind.Lighting).FirstOrDefault(p => p.Apps.Contains(app));
+            Profile? target;
+            if (match is not null)
             {
-                if (!Home.ContainsKey(id)) Home[id] = (s.ActiveProfile, s.ActiveLightingProfile, s.ActiveKeyProfile);
-                targets.AddRange(matches);
+                if (!Home.ContainsKey(id)) Home[id] = s.ActiveLightingProfile;
+                target = match;
             }
             else if (Home.TryGetValue(id, out var home))
             {
-                // Back to what was active before: the general profile first (it holds everything), then the others.
-                foreach (var (kind, name) in new[] { (ProfileKind.General, home.General), (ProfileKind.Lighting, home.Lighting), (ProfileKind.Keys, home.Keys) })
-                    if (name is not null && s.ProfilesOf(kind).FirstOrDefault(p => p.Name == name) is { } p) targets.Add(p);
+                target = s.Find(ProfileKind.Lighting, home);
+                if (target is null)
+                {
+                    Home.Remove(id);
+                    continue;
+                }
             }
             else continue; // the user's own pick stays
 
             // Already showing them: never push edits the user hasn't sent yet on their behalf.
-            if (targets.All(s.IsActive))
+            if (s.IsActive(target))
             {
-                if (matches.Count > 0 && HeldLighting.Contains(id) && d.Live?.CoversKeyboard != true)
+                if (match is not null && HeldLighting.Contains(id) && d.Live?.CoversKeyboard != true)
                 {
                     HeldLighting.Remove(id);
                     Running.Add(id);
                     try { await d.Service.SendSetupAsync(Profile.Part(s.CurrentSetup(), ProfileKind.Lighting), "Profile lighting"); }
                     finally { Running.Remove(id); }
                 }
-                if (matches.Count == 0) Home.Remove(id);
+                if (match is null) Home.Remove(id);
                 continue;
             }
 
@@ -189,12 +202,11 @@ public static class AutoSwitcher
             try
             {
                 // Into the app with its keybinds on the keyboard: hold the colors back, the overlay shows them already.
-                bool hold = matches.Count > 0 && d.Live?.CoversKeyboard == true;
+                bool hold = match is not null && d.Live?.CoversKeyboard == true;
                 if (hold) HeldLighting.Add(id);
                 else HeldLighting.Remove(id);
-                foreach (var target in targets)
-                    if (!s.IsActive(target)) await ProfileManager.SwitchAsync(d, target, automatic: true, holdLighting: hold);
-                if (matches.Count == 0) Home.Remove(id);
+                await ProfileManager.SwitchAsync(d, target, automatic: true, holdLighting: hold);
+                if (match is null) Home.Remove(id);
             }
             finally
             {
