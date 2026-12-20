@@ -3,7 +3,7 @@ using Sonix.Keyboard;
 
 namespace KeyboardStudio.Services.Layers;
 
-/// <summary>Turns layer outputs into SendInput calls: keys (with modifiers), mouse buttons and wheel, media keys.</summary>
+/// <summary>Turns layer outputs into SendInput calls: keys (with modifiers), mouse buttons and wheel, media keys, macros.</summary>
 internal static class KeyOutput
 {
     /// <summary>Marks our own key presses (dwExtraInfo), besides the injected flag every hook already sees.</summary>
@@ -77,8 +77,24 @@ internal static class KeyOutput
             case KeyActionKind.Mouse:
                 AddMouse(inputs, a.Mouse, down);
                 break;
-            // Default, Disabled: nothing. Macros live on the keyboard and can't be played from here.
+            case KeyActionKind.Macro:
+                MacroPlayer.OnKey(a, down); // played on its own thread
+                break;
+            // Default, Disabled: nothing.
         }
+    }
+
+    /// <summary>One key of a macro step (HID usage).</summary>
+    public static void SendKey(byte code, bool down)
+    {
+        if (HidKey(code, !down) is { } i) SendInput(1, [i], Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>One mouse button of a macro step: 1 left, 2 right, 4 middle.</summary>
+    public static void SendButton(byte mask, bool down)
+    {
+        uint flags = mask switch { 1 => down ? 0x0002u : 0x0004u, 2 => down ? 0x0008u : 0x0010u, 4 => down ? 0x0020u : 0x0040u, _ => 0u };
+        if (flags != 0) SendInput(1, [Mouse(flags)], Marshal.SizeOf<INPUT>());
     }
 
     private static INPUT? HidKey(byte code, bool up)

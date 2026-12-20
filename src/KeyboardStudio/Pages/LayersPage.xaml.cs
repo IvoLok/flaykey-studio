@@ -14,13 +14,13 @@ namespace KeyboardStudio.Pages;
 /// </summary>
 public partial class LayersPage : UserControl
 {
-    private enum TapKind { Normal, Nothing, Key, Mouse, Media, Layer }
+    private enum TapKind { Normal, Nothing, Key, Mouse, Media, Macro, Layer }
     private enum HoldKind { None, Ctrl, Shift, Alt, Win, Key, Layer }
 
     private static readonly (string Label, TapKind Kind)[] TapKinds =
     [
         ("Its normal job", TapKind.Normal), ("Nothing (disabled)", TapKind.Nothing), ("Another key or shortcut", TapKind.Key),
-        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Switch to a layer", TapKind.Layer),
+        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer),
     ];
 
     private static readonly (string Label, HoldKind Kind)[] HoldKinds =
@@ -593,6 +593,7 @@ public partial class LayersPage : UserControl
             KeyActionKind.Disabled => TapKind.Nothing,
             KeyActionKind.Mouse => TapKind.Mouse,
             KeyActionKind.Media => TapKind.Media,
+            KeyActionKind.Macro => TapKind.Macro,
             _ => TapKind.Key,
         };
         tapBox.SelectedIndex = Array.FindIndex(TapKinds, t => t.Kind == tapKind);
@@ -607,6 +608,7 @@ public partial class LayersPage : UserControl
                 TapKind.Key => c with { Tap = new KeyAction { Kind = KeyActionKind.Key, Code = (byte)Math.Clamp(_key!.Code, 0, 0xFF) }, TapLayer = null },
                 TapKind.Mouse => c with { Tap = new KeyAction { Kind = KeyActionKind.Mouse }, TapLayer = null },
                 TapKind.Media => c with { Tap = new KeyAction { Kind = KeyActionKind.Media, Usage = MediaKeys.All[0].Usage }, TapLayer = null },
+                TapKind.Macro => c with { Tap = new KeyAction { Kind = KeyActionKind.Macro, MacroIndex = 0, MacroMode = MacroPlayMode.Once, MacroCount = 1 }, TapLayer = null },
                 _ => c with { Tap = null, TapLayer = _layer == 1 ? 2 : 1 },
             });
             BuildEditor();
@@ -635,6 +637,9 @@ public partial class LayersPage : UserControl
                 Editor.Children.Add(box);
                 break;
             }
+            case TapKind.Macro:
+                AddMacroEditor(cur.Tap!);
+                break;
             case TapKind.Layer:
             {
                 Editor.Children.Add(LayerCombo(cur.TapLayer ?? 1, includeNormal: true, l => Set(Current! with { TapLayer = l })));
@@ -729,6 +734,52 @@ public partial class LayersPage : UserControl
             mods.Children.Add(cb);
         }
         Editor.Children.Add(mods);
+    }
+
+    private static readonly (string Label, MacroPlayMode Mode)[] MacroModes =
+    [
+        ("Play once", MacroPlayMode.Once), ("Play several times", MacroPlayMode.Repeat),
+        ("Play while the key is held", MacroPlayMode.Hold), ("Press to start, press again to stop", MacroPlayMode.Toggle),
+    ];
+
+    /// <summary>Which macro (from the Macros page) a layer key plays, and how.</summary>
+    private void AddMacroEditor(KeyAction a)
+    {
+        var macros = App.Device.Macros;
+        if (macros.Count == 0)
+        {
+            Editor.Children.Add(new TextBlock { Text = "No macros yet. Record one on the Macros page first; it shows up here.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+            return;
+        }
+        var box = new ComboBox { Margin = new Thickness(0, 0, 0, 6), MaxDropDownHeight = 320 };
+        System.Windows.Automation.AutomationProperties.SetName(box, "Macro");
+        for (int i = 0; i < macros.Count; i++) box.Items.Add($"{i + 1} · {macros[i].Name}");
+        box.SelectedIndex = Math.Clamp(a.MacroIndex, 0, macros.Count - 1);
+        box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) Set(Current! with { Tap = Current!.Tap! with { MacroIndex = box.SelectedIndex } }); };
+        Editor.Children.Add(box);
+
+        var mode = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+        System.Windows.Automation.AutomationProperties.SetName(mode, "How it plays");
+        foreach (var (label, _) in MacroModes) mode.Items.Add(label);
+        mode.SelectedIndex = Math.Max(0, Array.FindIndex(MacroModes, m => m.Mode == a.MacroMode));
+        mode.SelectionChanged += (_, _) =>
+        {
+            if (mode.SelectedIndex < 0) return;
+            Set(Current! with { Tap = Current!.Tap! with { MacroMode = MacroModes[mode.SelectedIndex].Mode } });
+            BuildEditor();
+        };
+        Editor.Children.Add(mode);
+        if (a.MacroMode == MacroPlayMode.Repeat)
+        {
+            var count = new LabeledSlider { Label = "Times", Minimum = 2, Maximum = 20, Integer = true, Format = "{0:0}×", Value = Math.Clamp(a.MacroCount, 2, 20), Margin = new Thickness(0, 4, 0, 6) };
+            count.ValueChanged += (_, _) => Set(Current! with { Tap = Current!.Tap! with { MacroCount = (int)count.Value } });
+            Editor.Children.Add(count);
+        }
+        Editor.Children.Add(new TextBlock
+        {
+            Text = "KeyGlow plays it (with its recorded pauses) while layers are on, so edits on the Macros page count right away, no sending needed.",
+            Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap,
+        });
     }
 
     /// <summary>The tap or hold part of the selected key.</summary>

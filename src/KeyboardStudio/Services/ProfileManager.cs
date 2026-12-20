@@ -30,7 +30,8 @@ public static class ProfileManager
     /// Makes <paramref name="target"/> the active profile of its kind: the current edits are kept in the profiles being
     /// left, the pages show the new one, and if the keyboard is connected the parts of its kind that differ are written.
     /// </summary>
-    public static async Task<SwitchResult> SwitchAsync(DeviceContext d, Profile target, bool automatic = false)
+    /// <param name="holdLighting">Don't write the lighting now (an overlay covers the keyboard); the rest is written.</param>
+    public static async Task<SwitchResult> SwitchAsync(DeviceContext d, Profile target, bool automatic = false, bool holdLighting = false)
     {
         var s = d.Settings;
         if (!automatic) AutoSwitcher.NoteManual(d);
@@ -45,8 +46,18 @@ public static class ProfileManager
         if (!d.Service.IsConnected)
             return new(false, $"Switched to \"{target.Name}\". Connect the keyboard by USB and press \"Send\" to put it on the keyboard.");
         // Only this kind's parts: a lighting switch never sends key edits that weren't sent yet, and the other way round.
-        bool ok = await d.Service.SendSetupAsync(Profile.Part(s.CurrentSetup(), target.Kind), $"Profile: {target.Name}");
+        var send = Profile.Part(s.CurrentSetup(), target.Kind);
+        if (holdLighting) send = Without(send, SetupSection.Lighting);
+        if (!send.Sections.Any()) return new(true, $"Switched to \"{target.Name}\".");
+        bool ok = await d.Service.SendSetupAsync(send, $"Profile: {target.Name}");
         return new(ok, ok ? $"\"{target.Name}\" is on the keyboard." : d.Service.Status);
+    }
+
+    private static KeyboardSetup Without(KeyboardSetup setup, SetupSection section)
+    {
+        var rest = new KeyboardSetup();
+        foreach (var s in setup.Sections.Where(s => s != section)) rest.CopySection(setup, s);
+        return rest;
     }
 
     /// <summary>Loads a backup into the app and writes the parts that differ from the keyboard.</summary>
@@ -71,9 +82,16 @@ public static class ProfileManager
 public static class AutoSwitcher
 {
     /// <summary>How long an app must stay in front before switching, so alt-tabbing past it doesn't rewrite the keyboard.</summary>
-    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
 
-    private static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+
+    /// <summary>
+    /// Keyboards whose app profile's lighting wasn't written because the WoW keybinds covered the keyboard (they draw the
+    /// profile's colors themselves). Written later only if the cover goes away while the app stays in front; leaving the
+    /// app needs no write at all, since the keyboard still holds the colors to go back to.
+    /// </summary>
+    private static readonly HashSet<string> HeldLighting = new();
 
     /// <summary>Per keyboard: the active profiles (general, lighting, keys) before an app switched them, to go back to.</summary>
     private static readonly Dictionary<string, (string? General, string? Lighting, string? Keys)> Home = new();
@@ -156,6 +174,13 @@ public static class AutoSwitcher
             // Already showing them: never push edits the user hasn't sent yet on their behalf.
             if (targets.All(s.IsActive))
             {
+                if (matches.Count > 0 && HeldLighting.Contains(id) && d.Live?.CoversKeyboard != true)
+                {
+                    HeldLighting.Remove(id);
+                    Running.Add(id);
+                    try { await d.Service.SendSetupAsync(Profile.Part(s.CurrentSetup(), ProfileKind.Lighting), "Profile lighting"); }
+                    finally { Running.Remove(id); }
+                }
                 if (matches.Count == 0) Home.Remove(id);
                 continue;
             }
@@ -163,8 +188,12 @@ public static class AutoSwitcher
             Running.Add(id);
             try
             {
+                // Into the app with its keybinds on the keyboard: hold the colors back, the overlay shows them already.
+                bool hold = matches.Count > 0 && d.Live?.CoversKeyboard == true;
+                if (hold) HeldLighting.Add(id);
+                else HeldLighting.Remove(id);
                 foreach (var target in targets)
-                    if (!s.IsActive(target)) await ProfileManager.SwitchAsync(d, target, automatic: true);
+                    if (!s.IsActive(target)) await ProfileManager.SwitchAsync(d, target, automatic: true, holdLighting: hold);
                 if (matches.Count == 0) Home.Remove(id);
             }
             finally

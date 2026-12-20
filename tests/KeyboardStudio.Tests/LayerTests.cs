@@ -22,6 +22,7 @@ internal static class LayerTests
         ("Layers: held remapped keys repeat; ReleaseAll lets go", RepeatAndReleaseAll),
         ("Layers: settings survive settings.json", SettingsRoundTrip),
         ("Layers: hold keys work with no stay-on key and no Fn (None)", HoldKeysOnly),
+        ("Layers: a macro key starts on press and gets its release (for while-held macros)", MacroKey),
     ];
 
     private const int Menu = 0x65, CapsLock = 0x39, A = 0x04, C = 0x06, J = 0x0D, Esc = 0x29;
@@ -133,6 +134,19 @@ internal static class LayerTests
         core.OnKey(Ev(0xE1, false));
         Swallowed(core.OnKey(Ev(CapsLock, true)), "Caps Lock alone");
         Check.Eq(1, core.ActiveLayer, "Caps Lock gives layer 1");
+    }
+
+    private static void MacroKey()
+    {
+        var macro = new KeyAction { Kind = KeyActionKind.Macro, MacroIndex = 2, MacroMode = MacroPlayMode.Hold };
+        var core = new LayerCore(Cfg(s => s.Layers[1].Keys[C] = new SoftKey { Tap = macro }));
+        core.OnKey(Ev(Menu, true));
+        var d = core.OnKey(Ev(C, true));
+        Swallowed(d, "C on layer 1");
+        Outputs(d, "macro key down", new ActionKey(macro, true));
+        Outputs(core.OnKey(Ev(C, true)), "held: no repeats", []);
+        Outputs(core.OnKey(Ev(C, false)), "macro key up", new ActionKey(macro, false));
+        core.OnKey(Ev(Menu, false));
     }
 
     private static void HoldKeysOnly()

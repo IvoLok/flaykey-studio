@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
+using Sonix.Keyboard;
 
 namespace KeyboardStudio.Services.Layers;
 
@@ -77,11 +78,19 @@ public static class SoftLayers
             : _antiCheat is not null ? $"Paused while an anti-cheat runs ({_antiCheat})"
             : "On";
         SetHook(status == "On");
+        if (Running) RefreshMacros();
         if (status != Status)
         {
             Status = status;
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>The connected keyboard's macros, for macro keys on layers (copied: the hook thread plays them).</summary>
+    private static void RefreshMacros()
+    {
+        var device = App.Devices.FirstOrDefault(d => d.Service.IsConnected)?.Settings ?? App.Device;
+        MacroPlayer.Macros = device.Macros.Select(m => new Macro { Name = m.Name, Steps = m.Steps.ToList() }).ToList();
     }
 
     private static string? FindAntiCheat()
@@ -123,6 +132,7 @@ public static class SoftLayers
                 _coreTimer?.Stop();
                 if (_core is not null) KeyOutput.Send(_core.ReleaseAll());
             });
+            MacroPlayer.StopAll();
             Report(_core?.ActiveLayer ?? 0);
         }
     }

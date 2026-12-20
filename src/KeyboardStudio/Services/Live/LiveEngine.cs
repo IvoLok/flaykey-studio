@@ -250,6 +250,14 @@ public sealed partial class LiveEngine : IDisposable
 
     private volatile int _volumeKey;
 
+    /// <summary>
+    /// Whether a full-keyboard overlay (the WoW keybinds) is being shown right now, drawn over the profile's colors as the
+    /// app knows them. While it is, writing those colors to the keyboard would only interrupt it (see AutoSwitcher).
+    /// </summary>
+    public bool CoversKeyboard => _running && DateTime.Now - _covers < TimeSpan.FromMilliseconds(300) && _device.Service.IsConnected;
+
+    private DateTime _covers = DateTime.MinValue;
+
     public DateTime? TimerEnd => _timerEnd;
 
     public void StartTimer(TimeSpan length)
@@ -452,6 +460,7 @@ public sealed partial class LiveEngine : IDisposable
                 if (cfg.WowKeybinds && !away && WowInFront() is { } binds)
                 {
                     wow = true;
+                    _covers = DateTime.Now;
                     // Holding Win shows the Windows shortcuts instead (the game has no Win bindings).
                     if (!SystemSignals.WinHeld())
                     {
@@ -755,7 +764,7 @@ public sealed partial class LiveEngine : IDisposable
                 // per-key colors there's nothing to match, so the keyboard switches back by itself.
                 bool handover = !effect && !alert && DateTime.Now < handoverUntil
                                 && (OwnColorsValid || _device.Settings.ActiveLighting == LightingKind.PerKey);
-                if (handover) EnsureBase(colors);
+                if (handover) EnsureBase(colors, onKeyboard: true);
 
                 if (!effect && !alert && !handover)
                 {
@@ -932,10 +941,12 @@ public sealed partial class LiveEngine : IDisposable
     /// Alerts drawn without an effect start from what the keyboard shows on its own: the colors read from it, or the
     /// saved per-key colors, or a dim base for effects the app can't draw.
     /// </summary>
-    private void EnsureBase(Dictionary<int, Rgb> colors)
+    /// <param name="onKeyboard">For handing back to the keyboard: its colors as read, as long as nothing was written since,
+    /// even if the app's lighting changed meanwhile (an app profile whose colors were held back, see AutoSwitcher).</param>
+    private void EnsureBase(Dictionary<int, Rgb> colors, bool onKeyboard = false)
     {
         if (colors.Count > 0) return;
-        if (OwnColorsValid)
+        if (OwnColorsValid || onKeyboard && _ownColors is not null && _ownColorsWrites == _device.Service.Writes)
         {
             foreach (var k in _keys) colors[k.Led] = _ownColors!.GetValueOrDefault(k.Led);
             return;
