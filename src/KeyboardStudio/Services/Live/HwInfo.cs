@@ -44,6 +44,18 @@ public static class HwInfo
 
     public static bool Running() => Process.GetProcessesByName("HWiNFO64").Length > 0;
 
+    /// <summary>How long HWiNFO has been running, or null if it isn't (or Windows won't say: it may run as administrator).</summary>
+    public static TimeSpan? RunningFor()
+    {
+        foreach (var p in Process.GetProcessesByName("HWiNFO64"))
+            using (p)
+            {
+                try { return DateTime.Now - p.StartTime; }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            }
+        return null;
+    }
+
     /// <summary>Whether HWiNFO64.INI next to <paramref name="exe"/> already has sharing on.</summary>
     public static bool SharingConfigured(string exe)
     {
@@ -59,10 +71,10 @@ public static class HwInfo
     }
 
     /// <summary>
-    /// The settings KeyGlow changes in HWiNFO64.INI: shared memory on, and open the sensors window directly (the
-    /// summary window isn't needed). Everything else in the file is kept.
+    /// The settings KeyGlow changes in HWiNFO64.INI: shared memory on. (How HWiNFO starts, sensors-only or
+    /// not, is left to its own start window.) Everything else in the file is kept.
     /// </summary>
-    internal static readonly (string Key, string Value)[] IniChanges = [("SensorsSM", "1"), ("SensorsOnly", "1")];
+    internal static readonly (string Key, string Value)[] IniChanges = [("SensorsSM", "1")];
 
     /// <summary>Returns the INI text with <see cref="IniChanges"/> set in its [Settings] section (added if missing).</summary>
     internal static string WithSharing(string ini)

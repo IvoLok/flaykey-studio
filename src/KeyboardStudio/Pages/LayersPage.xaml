@@ -96,6 +96,7 @@
                             <TextBlock x:Name="HoldLayerLabel" Grid.Column="2" Text="Holding it gives" VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <ComboBox x:Name="HoldLayerBox" Grid.Column="3" SelectionChanged="HoldLayer_Changed" AutomationProperties.Name="Layer while the stay-on key is held"/>
                         </Grid>
+                        <TextBlock x:Name="LayerKeyWarning" Style="{StaticResource RowHint}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

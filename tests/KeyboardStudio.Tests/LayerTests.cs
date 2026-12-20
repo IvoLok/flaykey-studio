@@ -22,6 +22,7 @@ internal static class LayerTests
         ("Layers: held remapped keys repeat; ReleaseAll lets go", RepeatAndReleaseAll),
         ("Layers: settings survive settings.json", SettingsRoundTrip),
         ("Layers: hold keys work with no stay-on key and no Fn (None)", HoldKeysOnly),
+        ("Layers: any key but 1–0, Esc, number-pad digits and Shift can be the stay-on key; busy keys get a warning", StayOnKeys),
         ("Layers: a macro key starts on press and gets its release (for while-held macros)", MacroKey),
     ];
 
@@ -147,6 +148,20 @@ internal static class LayerTests
         Outputs(core.OnKey(Ev(C, true)), "held: no repeats", []);
         Outputs(core.OnKey(Ev(C, false)), "macro key up", new ActionKey(macro, false));
         core.OnKey(Ev(Menu, false));
+    }
+
+    private static void StayOnKeys()
+    {
+        foreach (int ok in new[] { 0x39, 0xE6, 0x65, 0xE4, 0x2B, 0x04, 0x35, 0xE3 }) Check.True(LayerSettings.CanBeLayerKey(ok), $"allowed {ok:X2}");
+        foreach (int no in new[] { 0x1E, 0x22, 0x27, 0x29, 0x59, 0x62, 0xE1, 0xE5 }) Check.True(!LayerSettings.CanBeLayerKey(no), $"not allowed {no:X2}");
+        Check.True(LayerSettings.QuietKey(0xE4), "Right Ctrl is a quiet pick");
+        Check.True(!LayerSettings.QuietKey(0x2B), "Tab gets a warning");
+        var s = new LayerSettings { LayerKey = 0x1F };
+        s.Normalize();
+        Check.Eq(0x65, s.LayerKey, "a digit falls back to Menu");
+        s = new LayerSettings { LayerKey = 0xE3 };
+        s.Normalize();
+        Check.Eq(0xE3, s.LayerKey, "an older pick (Win) is kept");
     }
 
     private static void HoldKeysOnly()

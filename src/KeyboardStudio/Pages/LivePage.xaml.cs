@@ -240,20 +240,24 @@ public partial class LivePage : UserControl
         SensorStatus.Text = !configured
             ? "HWiNFO needs its sharing switched on. Set up HWiNFO does that (Windows asks for permission once), then starts it."
             : !running ? "HWiNFO isn't running. Start it (Windows asks for permission), or turn on Auto Start in HWiNFO's settings."
-            : "HWiNFO is running but not sharing. Its free version stops sharing after 12 hours: close and start HWiNFO again.";
+            // HWiNFO counts as running while its start window still asks how to start; it shares only after that.
+            : HwInfo.RunningFor() is { } age && age < TimeSpan.FromMinutes(2)
+                ? "HWiNFO is starting. If it asks how to start, pick Sensors-only and press Start: the readings show here a few seconds later."
+                : "HWiNFO is running but not sharing yet. If its start window is still open, pick Sensors-only and press Start. "
+                  + "(Its free version also stops sharing after 12 hours: then close and start HWiNFO again.)";
     }
 
     private void SensorSetup_Click(object sender, RoutedEventArgs e)
     {
         SensorStatus.Text = HwInfo.StartSetup()
-            ? "Setting up HWiNFO… it opens in a moment. The readings show here once it's sharing."
+            ? "Setting up HWiNFO… it opens in a moment. If it asks how to start, pick Sensors-only and press Start; the readings show here once it's sharing."
             : "Setup was cancelled (Windows asked for permission and it wasn't given).";
         _sensorNext = DateTime.Now.AddSeconds(4);
     }
 
     private void SensorStart_Click(object sender, RoutedEventArgs e)
     {
-        SensorStatus.Text = HwInfo.Start() ? "Starting HWiNFO… the readings show here in a few seconds." : "HWiNFO didn't start.";
+        SensorStatus.Text = HwInfo.Start() ? "Starting HWiNFO… if it asks how to start, pick Sensors-only and press Start. The readings show here a few seconds later." : "HWiNFO didn't start.";
         _sensorNext = DateTime.Now.AddSeconds(4);
     }
 

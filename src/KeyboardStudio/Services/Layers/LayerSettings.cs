@@ -60,8 +60,19 @@ public sealed class LayerSettings
 
     public static readonly (string Name, int Code)[] LayerKeys =
     [
-        ("Menu (APP)", 0x65), ("Right Alt", 0xE6), ("Win", 0xE3), ("Caps Lock", 0x39),
+        ("Caps Lock", 0x39), ("Right Alt", 0xE6), ("Menu (APP)", 0x65), ("Right Ctrl", 0xE4),
     ];
+
+    /// <summary>
+    /// Whether a key can be the stay-on key: not 1–0, Esc or number-pad digits (they pick the layer after it), and not
+    /// Shift (Shift + the key gives its usual job).
+    /// </summary>
+    public static bool CanBeLayerKey(int code) =>
+        code is >= 0x04 and <= 0xE7 and not (>= 0x1E and <= 0x27) and not 0x29 and not (>= 0x59 and <= 0x62) and not 0xE1 and not 0xE5;
+
+    /// <summary>Keys hardly anyone uses alone, so losing their usual job is no loss: no warning for these.</summary>
+    public static bool QuietKey(int code) =>
+        LayerKeys.Any(k => k.Code == code) || code is 0x35 or 0x47 or 0x48 or 0x49 or 0xE7 or (>= 0x68 and <= 0x73);
 
     public static List<SoftLayer> Defaults() =>
         Enumerable.Range(0, Count + 1).Select(i => new SoftLayer { Name = i == 0 ? "Normal" : $"Layer {i}" }).ToList();
@@ -76,7 +87,7 @@ public sealed class LayerSettings
         if (Layers[0].Name.Length == 0) Layers[0].Name = "Normal";
         HoldLayer = Math.Clamp(HoldLayer, 1, Count);
         HoldMs = Math.Clamp(HoldMs, 100, 1000);
-        if (LayerKeys.All(k => k.Code != LayerKey)) LayerKey = 0x65;
+        if (!CanBeLayerKey(LayerKey)) LayerKey = 0x65;
     }
 
     public string LayerName(int layer) =>

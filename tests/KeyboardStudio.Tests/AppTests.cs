@@ -390,10 +390,10 @@ internal static class AppTests
         // The user's HWiNFO64.INI as found: other settings stay, sharing is added to [Settings].
         const string ini = "[Settings]\r\nTheme=1\r\nAutoUpdateBetaDisable=1\r\n";
         var changed = HwInfo.WithSharing(ini);
-        Check.Eq("[Settings]\r\nTheme=1\r\nAutoUpdateBetaDisable=1\r\nSensorsSM=1\r\nSensorsOnly=1\r\n", changed, "keys added");
+        Check.Eq("[Settings]\r\nTheme=1\r\nAutoUpdateBetaDisable=1\r\nSensorsSM=1\r\n", changed, "keys added");
         Check.Eq(changed, HwInfo.WithSharing(changed), "running it twice changes nothing");
-        Check.Eq("[Settings]\r\nSensorsSM=1\r\nSensorsOnly=1\r\n[Other]\r\nX=1\r\n", HwInfo.WithSharing("[Settings]\r\nSensorsSM=0\r\n[Other]\r\nX=1"), "an existing 0 becomes 1, other sections untouched");
-        Check.Eq("[Settings]\r\nSensorsSM=1\r\nSensorsOnly=1\r\n", HwInfo.WithSharing(""), "an empty file");
+        Check.Eq("[Settings]\r\nSensorsSM=1\r\n[Other]\r\nX=1\r\n", HwInfo.WithSharing("[Settings]\r\nSensorsSM=0\r\n[Other]\r\nX=1"), "an existing 0 becomes 1, other sections untouched");
+        Check.Eq("[Settings]\r\nSensorsSM=1\r\n", HwInfo.WithSharing(""), "an empty file");
 
         // Measured voltage wins over the requested one (VID); package temperature over the hottest core.
         var s = HwInfo.Pick([

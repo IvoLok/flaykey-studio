@@ -74,7 +74,6 @@ public partial class LayersPage : UserControl
             };
             LockPanel.Children.Add(rb);
         }
-        foreach (var (name, code) in LayerSettings.LayerKeys) LayerKeyBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
         EnabledBox.IsChecked = S.Enabled;
         HoldSlider.Value = S.HoldMs;
         AntiCheatBox.IsChecked = S.PauseForAntiCheat;
@@ -134,7 +133,10 @@ public partial class LayersPage : UserControl
         foreach (var rb in LockPanel.Children.OfType<RadioButton>()) rb.IsChecked = (LayerSwitch)rb.Tag == shown;
         FnPanel.Visibility = S.UsesFn ? Visibility.Visible : Visibility.Collapsed;
         KeyPanel.Visibility = shown == LayerSwitch.LayerKey ? Visibility.Visible : Visibility.Collapsed;
+        FillLayerKeys();
         LayerKeyBox.SelectedItem = LayerKeyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == S.LayerKey);
+        LayerKeyWarning.Text = LayerSettings.QuietKey(S.LayerKey) ? "" : $"{KeyLabel(S.LayerKey)} no longer does its usual job when pressed alone (Shift + it still does).";
+        LayerKeyWarning.Visibility = LayerKeyWarning.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         HoldLayerBox.Items.Clear();
         for (int i = 1; i <= LayerSettings.Count; i++) HoldLayerBox.Items.Add($"{i} · {S.LayerName(i)}");
         HoldLayerBox.SelectedIndex = S.HoldLayer - 1;
@@ -151,17 +153,94 @@ public partial class LayersPage : UserControl
     {
         if (_loading || LayerKeyBox.SelectedItem is not ComboBoxItem item) return;
         int code = (int)item.Tag;
+        if (code == AnyKey)
+        {
+            if (AskForKey() is not int pressed)
+            {
+                ShowSwitchOptions();
+                return;
+            }
+            code = pressed;
+        }
+        string name = KeyLabel(code);
+        if (!LayerSettings.CanBeLayerKey(code))
+        {
+            MessageBox.Show(Window.GetWindow(this), $"{name} can't be the stay-on key: after tapping it you press 1–5 (or 0 / Esc to go back), and Shift + it gives the key's usual job.",
+                "Stay-on key", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowSwitchOptions();
+            return;
+        }
         // A key that already takes you to a layer when held can't also be the stay-on key.
         if (S.Layers[0].Keys.TryGetValue(code, out var k) && k.HoldLayer is int other)
         {
-            MessageBox.Show(Window.GetWindow(this), $"{KeyLabel(code)} already takes you to {S.LayerName(other)} while held. Remove it there first (layer {other}, step 1).",
+            MessageBox.Show(Window.GetWindow(this), $"{name} already takes you to {S.LayerName(other)} while held. Remove it there first (layer {other}, step 1).",
                 "Stay-on key", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowSwitchOptions();
+            return;
+        }
+        // Keys used a lot lose their job when pressed alone: say so before taking it.
+        if (!LayerSettings.QuietKey(code) && MessageBox.Show(Window.GetWindow(this),
+                $"{name} is a key you probably use a lot. As the stay-on key, pressing it alone no longer does its usual job (Shift + {name} still does).\n\nUse it anyway?",
+                "Stay-on key", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
             ShowSwitchOptions();
             return;
         }
         S.LayerKey = code;
         ShowSwitchOptions();
         Changed();
+    }
+
+    private const int AnyKey = -2;
+
+    /// <summary>The usual stay-on keys, the current one if it was pressed in, and "Press any key…".</summary>
+    private void FillLayerKeys()
+    {
+        LayerKeyBox.Items.Clear();
+        foreach (var (name, code) in LayerSettings.LayerKeys) LayerKeyBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+        if (LayerSettings.LayerKeys.All(k => k.Code != S.LayerKey)) LayerKeyBox.Items.Add(new ComboBoxItem { Content = KeyLabel(S.LayerKey), Tag = S.LayerKey });
+        LayerKeyBox.Items.Add(new ComboBoxItem { Content = "Press any key…", Tag = AnyKey });
+    }
+
+    /// <summary>Waits for a key press and returns its code, or null on Esc / closing.</summary>
+    private int? AskForKey()
+    {
+        var panel = new StackPanel { Margin = new Thickness(24) };
+        panel.Children.Add(new TextBlock { Text = "Press the key to use as the stay-on key", FontWeight = FontWeights.SemiBold, FontSize = 15 });
+        panel.Children.Add(DialogWindow.Hint("Esc cancels.", new Thickness(0, 6, 0, 0), 320));
+        var window = DialogWindow.Create(Window.GetWindow(this), panel);
+        int? result = null;
+        bool leftCtrl = false;
+        void Take(int code)
+        {
+            result = code;
+            window.DialogResult = true;
+        }
+        window.PreviewKeyDown += (_, e) =>
+        {
+            e.Handled = true;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Escape)
+            {
+                window.DialogResult = false;
+                return;
+            }
+            // Right Alt (AltGr) comes with a Left Ctrl first: take Left Ctrl only when it is let go alone.
+            if (key == Key.LeftCtrl)
+            {
+                leftCtrl = true;
+                return;
+            }
+            int code = HidKeys.FromVirtualKey(KeyInterop.VirtualKeyFromKey(key));
+            if (code != 0) Take(code);
+        };
+        window.PreviewKeyUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (leftCtrl && (e.Key == Key.System ? e.SystemKey : e.Key) == Key.LeftCtrl) Take(0xE0);
+        };
+        window.ShowDialog();
+        return result;
     }
 
     private void HoldLayer_Changed(object sender, SelectionChangedEventArgs e)
