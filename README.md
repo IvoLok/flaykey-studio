@@ -32,7 +32,6 @@ Nothing is sent to a keyboard when the app starts unless you turn that on. Comin
 - **Screen:** animations, text banners and slideshows for the little LCD.
 - **Also:** key tester with chatter detection, optional typing stats, battery history for 2.4G.
 
-Your data is in `%LOCALAPPDATA%\KeyboardStudio` (the app's earlier name, kept so updates keep everything).
 
 ## Firmware-only controls
 
