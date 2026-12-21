@@ -4,14 +4,14 @@ using Sonix.Keyboard.Lcd;
 namespace KeyboardStudio.Tests;
 
 /// <summary>
-/// The bytes that go to the keyboard, checked against the protocol tables in README.md (which come from the stock
+/// The bytes that go to the keyboard, checked against the protocol tables in docs/PROTOCOL.md (which come from the stock
 /// driver). A change that alters any of them fails here before it can reach a keyboard.
 /// </summary>
 internal static class ProtocolTests
 {
     public static IEnumerable<(string Name, Action Run)> All() =>
     [
-        ("key entries match the README table", KeyEntries),
+        ("key entries match the protocol table", KeyEntries),
         ("a key layer is 576 bytes with AA 55 at 574", KeyLayer),
         ("lighting packet layout", LightingPacket),
         ("options packet layout", OptionsPacket),
