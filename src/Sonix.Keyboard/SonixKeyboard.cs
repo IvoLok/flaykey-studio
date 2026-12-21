@@ -14,7 +14,7 @@ public enum ConnectionKind
 /// <summary>
 /// The SONiX keyboard protocol shared by every <see cref="KeyboardModel"/>, reverse engineered from the stock
 /// DeviceDriver.exe (AJAZZ AK980 V2 build; the AULA F108 Pro ships an older build with byte-identical command code).
-/// Addresses in comments are the AK980 build; agents.md maps them to the F108 build.
+/// Addresses in comments are the AK980 build; AGENTS.md maps them to the F108 build.
 ///
 /// Wired transport:
 ///   MI_03 (usage page 0xFF13): 65-byte feature reports = report ID 0x00 + 64-byte command.
