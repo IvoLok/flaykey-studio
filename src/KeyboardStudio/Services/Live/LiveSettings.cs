@@ -73,6 +73,7 @@ public sealed record LiveSettings
     public bool VolumeAlert { get; init; }
     /// <summary>While Caps Lock is on, the letter keys and Caps Lock light up amber.</summary>
     public bool CapsLockAlert { get; init; }
+    public string CapsLockColor { get; init; } = "#FF9E00";
     /// <summary>Keys with a remap on the normal layer are shown in cyan.</summary>
     public bool RemapHighlight { get; init; }
     /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses in that app's color.</summary>

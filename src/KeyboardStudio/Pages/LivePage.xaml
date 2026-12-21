@@ -99,14 +99,20 @@
                         <StackPanel>
                             <TextBlock Text="Keys" Style="{StaticResource Section}"/>
                             <Border Style="{StaticResource Row}">
-                                <DockPanel>
-                                    <CheckBox x:Name="CapsBox" Style="{StaticResource RowToggle}" Click="Setting_Changed" AutomationProperties.Name="Caps Lock alert"/>
-                                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.TextCaseUppercase}" Foreground="{DynamicResource Fg1}"/>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Caps Lock"/>
-                                        <TextBlock Style="{StaticResource RowHint}" Text="Letters glow amber while it's on"/>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <CheckBox x:Name="CapsBox" Style="{StaticResource RowToggle}" Click="Setting_Changed" AutomationProperties.Name="Caps Lock alert"/>
+                                        <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.TextCaseUppercase}" Foreground="{DynamicResource Fg1}"/>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource RowTitle}" Text="Caps Lock"/>
+                                            <TextBlock Style="{StaticResource RowHint}" Text="Letters glow while it's on"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Style="{StaticResource RowOptions}" Orientation="Horizontal" Visibility="{Binding IsChecked, ElementName=CapsBox, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Color" Style="{StaticResource OptionLabel}"/>
+                                        <c:ColorButton x:Name="CapsColorButton" ColorChanged="Setting_Changed"/>
                                     </StackPanel>
-                                </DockPanel>
+                                </StackPanel>
                             </Border>
                             <Border Style="{StaticResource Row}">
                                 <StackPanel>

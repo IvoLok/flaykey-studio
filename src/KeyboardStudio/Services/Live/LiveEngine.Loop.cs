@@ -267,7 +267,7 @@ public sealed partial class LiveEngine
                 {
                     EnsureBase(colors);
                     foreach (var k in _keys.Where(k => k.Code is >= 0x04 and <= 0x1D or 0x39)) // A..Z, Caps Lock
-                        colors[k.Led] = Amber;
+                        colors[k.Led] = ColorOr(cfg.CapsLockColor, Amber);
                     alert = true;
                 }
                 // In WoW, Ctrl, Shift and Alt show the game's bindings instead.
