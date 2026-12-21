@@ -16,7 +16,8 @@ public static class ProfileManager
 
     /// <summary>Live-only lighting is on and can show now: per-key colors, the app drawing them over USB. Lighting is then not written.</summary>
     public static bool LiveOnly(DeviceContext? d) =>
-        d is not null && d.Settings.LiveOnlyLighting && d.Settings.ActiveLighting == LightingKind.PerKey && d.Live?.CanDraw == true;
+        d is not null && (d.Live?.AppLighting == true // an app's own lighting (automatic switch): never written
+            || d.Settings.LiveOnlyLighting && d.Settings.ActiveLighting == LightingKind.PerKey && d.Live?.CanDraw == true);
 
     public static void NotifyReplaced(DeviceContext d) => DataReplaced?.Invoke(d);
 
@@ -97,23 +98,15 @@ public static class ProfileManager
 /// </summary>
 public static class AutoSwitcher
 {
-    /// <summary>How long an app must stay in front before switching, so alt-tabbing past it doesn't rewrite the keyboard.</summary>
-    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
 
     private static readonly DispatcherTimer Timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
-    /// <summary>
-    /// Keyboards whose app profile's lighting wasn't written because the WoW keybinds covered the keyboard (they draw the
-    /// profile's colors themselves). Written later only if the cover goes away while the app stays in front; leaving the
-    /// app needs no write at all, since the keyboard still holds the colors to go back to.
-    /// </summary>
+    /// <summary>Keyboards showing an app's lighting profile, drawn live by the app (never written: the keyboard keeps its own).</summary>
     private static readonly HashSet<string> HeldLighting = new();
 
     /// <summary>Per keyboard: the lighting profile that was on before an app switched it, to go back to.</summary>
     private static readonly Dictionary<string, string?> Home = new();
     private static readonly HashSet<string> Running = new();
-    private static string? _candidate;
-    private static DateTime _since;
     private static readonly int OwnPid = Environment.ProcessId;
 
     public static void Start()
@@ -174,13 +167,6 @@ public static class AutoSwitcher
         if (!App.Devices.Any(d => d.Settings.AutoSwitchProfiles)) return;
         var app = ForegroundApp();
         if (app is null) return;
-        if (app != _candidate)
-        {
-            _candidate = app;
-            _since = DateTime.Now;
-        }
-        // Switches that write wait until the app has stayed in front; ones drawn live (nothing written) go at once.
-        bool settled = DateTime.Now - _since >= Settle;
 
         foreach (var d in App.Devices)
         {
@@ -205,21 +191,15 @@ public static class AutoSwitcher
                 }
             }
             else continue; // the user's own pick stays
-            bool instant = match is not null ? d.Live?.CoversKeyboard == true || CanShowLive(d, match) : HeldLighting.Contains(id);
-            if (!settled && !instant) continue;
+            // Automatic switches never write to the keyboard: an app's lighting is drawn live by the app while it runs,
+            // and the keyboard's memory keeps the user's own lighting. One the app can't draw (a built-in effect, or no
+            // USB cable for live drawing) is skipped: the keyboard just keeps what it shows.
+            bool live = d.Live?.CoversKeyboard == true || CanShowLive(d, match ?? target);
+            if (match is not null && !live && !s.IsActive(match)) continue;
 
             // Already showing them: never push edits the user hasn't sent yet on their behalf.
             if (s.IsActive(target))
             {
-                // Held back but the app can't draw it any more (unplugged to 2.4G, live lighting stopped): write it after all.
-                if (match is not null && HeldLighting.Contains(id) && !CanShowLive(d, match))
-                {
-                    HeldLighting.Remove(id);
-                    if (d.Live is { } l) l.AppLighting = false;
-                    Running.Add(id);
-                    try { await d.Service.SendSetupAsync(Profile.Part(s.CurrentSetup(), ProfileKind.Lighting), "Profile lighting"); }
-                    finally { Running.Remove(id); }
-                }
                 if (match is null) Home.Remove(id);
                 continue;
             }
@@ -227,16 +207,12 @@ public static class AutoSwitcher
             Running.Add(id);
             try
             {
-                // Into the app: per-key colors are drawn live instead of written, which is instant and spares the keyboard's
-                // memory (likewise anything under the WoW keybinds). Going back needs no write either: the keyboard still
-                // holds its own colors.
-                bool hold = match is not null && (d.Live?.CoversKeyboard == true || CanShowLive(d, match));
-                if (hold) HeldLighting.Add(id);
+                if (match is not null) HeldLighting.Add(id);
                 else HeldLighting.Remove(id);
                 // Lighting edits not saved yet stay in the profile being left rather than being lost.
                 if (s.Unsaved(SetupSection.Lighting)) s.SaveSection(SetupSection.Lighting);
-                await ProfileManager.SwitchAsync(d, target, automatic: true, holdLighting: hold);
-                if (d.Live is { } live) live.AppLighting = hold;
+                await ProfileManager.SwitchAsync(d, target, automatic: true, holdLighting: true);
+                if (d.Live is { } l) l.AppLighting = match is not null;
                 if (match is null) Home.Remove(id);
             }
             finally

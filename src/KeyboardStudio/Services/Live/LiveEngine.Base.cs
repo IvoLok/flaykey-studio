@@ -134,7 +134,7 @@ public sealed partial class LiveEngine
         {
             var s = _device.Settings;
             // Painting not written yet, or live-only lighting: the app draws the per-key colors.
-            _preview = s.ActiveLighting == LightingKind.PerKey && (s.LiveOnlyLighting || s.StateOf(SetupSection.Lighting) == SectionState.NotSent);
+            _preview = s.ActiveLighting == LightingKind.PerKey && (AppLighting || s.LiveOnlyLighting || s.StateOf(SetupSection.Lighting) == SectionState.NotSent);
         }
         catch (InvalidOperationException)
         {

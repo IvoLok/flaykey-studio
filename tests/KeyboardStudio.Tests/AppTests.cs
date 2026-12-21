@@ -826,6 +826,25 @@ internal static class AppTests
         Check.Eq("#FF00FF", LiveEngine.LanguageColorFor(langs, "de-DE"), "other languages");
         Check.Eq("#FF00FF", LiveEngine.LanguageColorFor(langs, null), "unknown language");
         Check.True(old.HiddenShortcuts.Count == 0 && old.ShortcutDim == 8 && old.LockedLevel == 15 && old.NumLockColor == "#FF9E00", "old file: default colors and levels");
+        Check.Eq("#00D9FF", old.RemapColor, "old file: remapped keys stay cyan");
+
+        // Live-only lighting is the default, and switched on once for settings saved before that (it can be turned off again).
+        Check.True(new DeviceSettings().LiveOnlyLighting, "live-only lighting by default");
+        var file = Path.Combine(DeviceSettings.Folder, $"{KeyboardModel.Ak980.Id}.json");
+        string? saved = File.Exists(file) ? File.ReadAllText(file) : null;
+        try
+        {
+            Directory.CreateDirectory(DeviceSettings.Folder);
+            File.WriteAllText(file, """{"LiveOnlyLighting":false,"StockKeysImported":true}""");
+            Check.True(DeviceSettings.Load(KeyboardModel.Ak980).LiveOnlyLighting, "older settings: live-only switched on");
+            File.WriteAllText(file, """{"LiveOnlyLighting":false,"LiveOnlyDefaulted":true,"StockKeysImported":true}""");
+            Check.True(!DeviceSettings.Load(KeyboardModel.Ak980).LiveOnlyLighting, "turned off by the user: stays off");
+        }
+        finally
+        {
+            if (saved is null) File.Delete(file);
+            else File.WriteAllText(file, saved);
+        }
     }
 
     // ------------------------------------------------------------ music visualizer

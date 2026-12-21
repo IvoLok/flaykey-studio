@@ -83,7 +83,9 @@ public sealed class DeviceSettings
     /// Per-key colors are drawn by the app while it runs and never written: switching or saving lighting profiles writes
     /// nothing ("Put on the keyboard" does, once). Closed, the keyboard shows the lighting stored on it.
     /// </summary>
-    public bool LiveOnlyLighting { get; set; }
+    public bool LiveOnlyLighting { get; set; } = true;
+    /// <summary>Live-only lighting was switched on once for settings from before it became the default.</summary>
+    public bool LiveOnlyDefaulted { get; set; }
 
     /// <summary>Live lighting choices (not part of profiles: nothing of it is stored on the keyboard).</summary>
     public KeyboardStudio.Services.Live.LiveSettings Live { get; set; } = new();
@@ -240,6 +242,13 @@ public sealed class DeviceSettings
         if (loaded is null && StockImporter.ReadActiveLighting(model) is { } light)
         {
             s.Light = light;
+            save = true;
+        }
+        // Live-only lighting became the default (fewest writes): on once for older settings too; the user can turn it off.
+        if (!s.LiveOnlyDefaulted)
+        {
+            s.LiveOnlyDefaulted = true;
+            s.LiveOnlyLighting = true;
             save = true;
         }
         if (!s.StockKeysImported)

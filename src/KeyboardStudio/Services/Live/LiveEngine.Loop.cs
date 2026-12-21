@@ -206,7 +206,8 @@ public sealed partial class LiveEngine
                 if (cfg.RemapHighlight && RemappedLeds() is { Count: > 0 } remapped)
                 {
                     EnsureBase(colors);
-                    foreach (var led in remapped) colors[led] = Remapped;
+                    var remapColor = ColorOr(cfg.RemapColor, Remapped);
+                    foreach (var led in remapped) colors[led] = remapColor;
                     alert = true;
                 }
                 if (cfg.NumLockAlert && !SystemSignals.NumLockOn())

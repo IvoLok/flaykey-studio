@@ -172,14 +172,20 @@
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource Row}">
-                                <DockPanel>
-                                    <CheckBox x:Name="RemapBox" Style="{StaticResource RowToggle}" Click="Setting_Changed" AutomationProperties.Name="Remapped keys highlight"/>
-                                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.ArrowSwap}" Foreground="{DynamicResource Fg1}"/>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Remapped keys"/>
-                                        <TextBlock Style="{StaticResource RowHint}" Text="Keys you remapped glow cyan"/>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <CheckBox x:Name="RemapBox" Style="{StaticResource RowToggle}" Click="Setting_Changed" AutomationProperties.Name="Remapped keys highlight"/>
+                                        <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.ArrowSwap}" Foreground="{DynamicResource Fg1}"/>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource RowTitle}" Text="Remapped keys"/>
+                                            <TextBlock Style="{StaticResource RowHint}" Text="Keys you remapped glow"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Style="{StaticResource RowOptions}" Orientation="Horizontal" Visibility="{Binding IsChecked, ElementName=RemapBox, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Color" Style="{StaticResource OptionLabel}"/>
+                                        <c:ColorButton x:Name="RemapColorButton" ColorChanged="Setting_Changed"/>
                                     </StackPanel>
-                                </DockPanel>
+                                </StackPanel>
                             </Border>
 
                             <TextBlock Text="Sound" Style="{StaticResource Section}"/>

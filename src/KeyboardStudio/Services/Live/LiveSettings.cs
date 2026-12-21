@@ -74,8 +74,9 @@ public sealed record LiveSettings
     /// <summary>While Caps Lock is on, the letter keys and Caps Lock light up amber.</summary>
     public bool CapsLockAlert { get; init; }
     public string CapsLockColor { get; init; } = "#FF9E00";
-    /// <summary>Keys with a remap on the normal layer are shown in cyan.</summary>
+    /// <summary>Keys with a remap on the normal layer glow in <see cref="RemapColor"/>.</summary>
     public bool RemapHighlight { get; init; }
+    public string RemapColor { get; init; } = "#00D9FF";
     /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses in that app's color.</summary>
     public bool AttentionAlert { get; init; }
     /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → pulse color; others pulse <see cref="AttentionColor"/>.</summary>

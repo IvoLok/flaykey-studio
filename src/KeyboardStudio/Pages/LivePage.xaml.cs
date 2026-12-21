@@ -134,6 +134,7 @@ public partial class LivePage : UserControl
         ClipboardColorButton.Color = ThemeManager.ParseColor(s.ClipboardColor, Colors.LimeGreen);
         NumLockColorButton.Color = ThemeManager.ParseColor(s.NumLockColor, Colors.Orange);
         CapsColorButton.Color = ThemeManager.ParseColor(s.CapsLockColor, Colors.Orange);
+        RemapColorButton.Color = ThemeManager.ParseColor(s.RemapColor, Color.FromRgb(0x00, 0xD9, 0xFF));
         LockedSlider.Value = s.LockedLevel;
         TimerSlider.Value = 25;
         TimerBarBox.IsChecked = s.TimerBar;
@@ -299,6 +300,7 @@ public partial class LivePage : UserControl
         ClipboardColor = Hex(ClipboardColorButton.Color),
         NumLockColor = Hex(NumLockColorButton.Color),
         CapsLockColor = Hex(CapsColorButton.Color),
+        RemapColor = Hex(RemapColorButton.Color),
         LockedLevel = (int)LockedSlider.Value,
         TimerBar = TimerBarBox.IsChecked == true,
         TimerColor = Hex(TimerColorButton.Color),
