@@ -7,6 +7,16 @@
             <TextBlock x:Name="Title" Text="Built-in effects" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource PageHint}" Text="Backlight effects run on the keyboard itself, so they keep working after you close this app or unplug."/>
 
+            <!-- Shown while steady flares are drawn over the keyboard: the effect is there, just covered. -->
+            <Border x:Name="CoveredNotice" Visibility="Collapsed" Margin="0,16,0,0" Padding="16,10" CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{DynamicResource Warn}" Background="{DynamicResource Bg2}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Turn them off" Margin="12,0,0,0" VerticalAlignment="Center" Click="CoveredOff_Click"
+                            AutomationProperties.AutomationId="builtin-covered-off"/>
+                    <TextBlock x:Name="CoveredText" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Warn}"/>
+                </DockPanel>
+            </Border>
+
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition/>

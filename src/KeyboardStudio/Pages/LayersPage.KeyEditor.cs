@@ -143,13 +143,21 @@ public partial class LayersPage
             }
             case TapKind.Flare:
             {
-                var box = new ComboBox { MaxDropDownHeight = 320 };
-                System.Windows.Automation.AutomationProperties.SetName(box, "Flare");
-                foreach (var f in Services.Live.FlareToggles.All) box.Items.Add(new ComboBoxItem { Content = f.Name, Tag = f.Id });
-                box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == cur.TapFlare) ?? box.Items[0];
-                box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem i) Set(Current! with { TapFlare = (string)i.Tag }); };
-                Editor.Children.Add(box);
-                Editor.Children.Add(new TextBlock { Text = "Each press turns it on or off (same as its box on Live lighting → Flares); a popup says which.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+                // One key can toggle several flares: tick each one.
+                var list = new StackPanel();
+                foreach (var f in Services.Live.FlareToggles.All)
+                {
+                    var tick = new CheckBox { Content = f.Name, IsChecked = cur.FlareIds.Contains(f.Id), Margin = new Thickness(0, 2, 0, 2) };
+                    tick.Click += (_, _) =>
+                    {
+                        var next = Current!.WithFlare(f.Id, tick.IsChecked == true);
+                        Set(next);
+                        if (next.HasNoJob) BuildEditor(); // last one unticked: the key is back to normal
+                    };
+                    list.Children.Add(tick);
+                }
+                Editor.Children.Add(new ScrollViewer { Content = list, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+                Editor.Children.Add(new TextBlock { Text = "Each press turns the ticked flares on or off.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
                 break;
             }
         }

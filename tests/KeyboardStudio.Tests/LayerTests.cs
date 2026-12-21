@@ -245,6 +245,14 @@ internal static class LayerTests
         Outputs(core.OnKey(Ev(C, false)), "flare tapped", new FlareKey("cpu"));
         // The Layers page keeps a key only while it has a job: a flare alone counts (it was dropped before).
         Check.True(!new SoftKey { TapFlare = "night" }.HasNoJob && new SoftKey().HasNoJob, "a flare-only key is kept");
+        // One key, several flares: added and removed one at a time; old single-id settings read the same.
+        var multi = new SoftKey { TapFlare = "night" }.WithFlare("caps", true).WithFlare("night", true);
+        Check.True(multi.FlareIds.SequenceEqual(new[] { "caps", "night" }) || multi.FlareIds.SequenceEqual(new[] { "night", "caps" }), "two flares on one key, no duplicates");
+        Check.True(multi.WithFlare("caps", false).TapFlare == "night" && multi.WithFlare("caps", false).WithFlare("night", false).HasNoJob, "removing the last flare leaves no job");
+        core.Settings = Cfg(s => s.Layers[0].Keys[A] = new SoftKey { TapFlare = "night,caps" });
+        Outputs(core.OnKey(Ev(A, true)), "a several-flare key sends them together", new FlareKey("night,caps"));
+        core.OnKey(Ev(A, false));
+        Check.Eq("Night dimming + Caps Lock alert", KeyboardStudio.Services.Live.FlareToggles.Names("night,caps"), "names of a key's flares");
         Check.True(KeyboardStudio.Services.Live.FlareToggles.Find("night") is not null && KeyboardStudio.Services.Live.FlareToggles.All.Select(f => f.Id).Distinct().Count() == KeyboardStudio.Services.Live.FlareToggles.All.Count, "flare ids are known and unique");
         // A fresh install: every flare is off and nothing lights the keyboard until the user turns something on.
         var fresh = new KeyboardStudio.Services.Live.LiveSettings();

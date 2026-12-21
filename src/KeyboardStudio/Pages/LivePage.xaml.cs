@@ -46,7 +46,7 @@ public partial class LivePage : UserControl
     {
         InitializeComponent();
         // A "Key…" button on each flare that a software-layer key can turn on and off.
-        foreach (var (box, id) in new (CheckBox, string)[] { (CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys") })
+        foreach (var (box, id) in new (CheckBox, string)[] { (CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys"), (NumLockBox, "numlock"), (LanguageBox, "language"), (RemapBox, "remap"), (ClipboardBox, "copy"), (StatsPadBox, "statspad") })
             if (Controls.FlareKeyButton.Attach(box, id) is { } b) _flareKeys.Add(b);
         _engine = _device.Live;
         if (_engine is null)

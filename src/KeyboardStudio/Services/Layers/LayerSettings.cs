@@ -23,8 +23,23 @@ public sealed record SoftKey
 {
     public KeyAction? Tap { get; init; }
     public int? TapLayer { get; init; }
-    /// <summary>Turns a flare on or off (an id from <see cref="Live.FlareToggles"/>), instead of a key or layer.</summary>
+    /// <summary>
+    /// Turns flares on or off instead of typing: ids from <see cref="Live.FlareToggles"/>, comma-separated when one key
+    /// toggles several (older settings hold a single id, which reads the same).
+    /// </summary>
     public string? TapFlare { get; init; }
+
+    /// <summary>The flare ids in <see cref="TapFlare"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> FlareIds => TapFlare?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+
+    /// <summary>This key with <paramref name="id"/> added to or removed from its flares (no flares left: no flare job).</summary>
+    public SoftKey WithFlare(string id, bool on)
+    {
+        var ids = FlareIds.Where(f => f != id).ToList();
+        if (on) ids.Add(id);
+        return this with { TapFlare = ids.Count == 0 ? null : string.Join(",", ids) };
+    }
     public KeyAction? Hold { get; init; }
     public int? HoldLayer { get; init; }
 

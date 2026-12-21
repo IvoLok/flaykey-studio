@@ -48,7 +48,7 @@ public sealed class FlareKeyButton : Button
         var found = new List<(int, int)>();
         for (int l = 1; l < S.Layers.Count; l++)
             foreach (var (code, key) in S.Layers[l].Keys)
-                if (key.TapFlare == _flare.Id) found.Add((l, code));
+                if (key.FlareIds.Contains(_flare.Id)) found.Add((l, code));
         return found;
     }
 
@@ -82,7 +82,7 @@ public sealed class FlareKeyButton : Button
             var remove = new MenuItem { Header = $"Remove {Label(layer, code)}" };
             remove.Click += (_, _) =>
             {
-                var k = S.Layers[layer].Keys[code] with { TapFlare = null };
+                var k = S.Layers[layer].Keys[code].WithFlare(_flare.Id, false);
                 if (k.HasNoJob) S.Layers[layer].Keys.Remove(code);
                 else S.Layers[layer].Keys[code] = k;
                 SoftLayers.Apply();
@@ -100,7 +100,10 @@ public sealed class FlareKeyButton : Button
     {
         if (Ask(Window.GetWindow(this), _flare) is not var (layer, code)) return;
         var keys = S.Layers[layer].Keys;
-        keys[code] = (keys.TryGetValue(code, out var old) ? old : new SoftKey()) with { Tap = null, TapLayer = null, TapFlare = _flare.Id };
+        // A key that already toggles flares gets this one too; any other job is replaced (the dialog warned).
+        var key = keys.TryGetValue(code, out var old) ? old : new SoftKey();
+        if (key.TapFlare is null) key = key with { Tap = null, TapLayer = null };
+        keys[code] = key.WithFlare(_flare.Id, true);
         SoftLayers.Apply();
         Refresh();
     }
@@ -109,7 +112,7 @@ public sealed class FlareKeyButton : Button
     private static string? JobOf(SoftKey? k)
     {
         if (k is null || k.HasNoJob) return null;
-        if (FlareToggles.Find(k.TapFlare) is { } f) return $"turns {f.Name} on/off";
+        if (k.TapFlare is not null) return $"turns {FlareToggles.Names(k.TapFlare)} on/off";
         if (k.TapLayer is int l) return l == 0 ? "goes back to Normal" : $"goes to {S.LayerName(l)}";
         if (k.Tap is { } tap) return tap.Describe();
         return "has a job when held";
@@ -160,7 +163,8 @@ public sealed class FlareKeyButton : Button
             bool switches = S.UsesLayerKey && c == S.LayerKey || S.Layers[0].Keys.TryGetValue(c, out var n) && n.HoldLayer is not null;
             var job = JobOf(S.Layers[layer].Keys.GetValueOrDefault(c));
             note.Text = switches ? "That key switches layers, so it can't have a job: press another one."
-                : job is not null && S.Layers[layer].Keys[c].TapFlare != flare.Id ? $"Careful: there it already {job}. OK replaces that."
+                : S.Layers[layer].Keys.GetValueOrDefault(c) is { TapFlare: not null } k && !k.FlareIds.Contains(flare.Id) ? $"It already {job}: it will do both."
+                : job is not null && S.Layers[layer].Keys[c].TapFlare is null ? $"Careful: there it already {job}. OK replaces that."
                 : "";
             ok.IsEnabled = !switches;
             note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

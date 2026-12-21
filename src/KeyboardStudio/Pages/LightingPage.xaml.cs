@@ -37,6 +37,10 @@ public partial class LightingPage : UserControl
         // Another lighting profile (switched or undone here or elsewhere): show its effect.
         ProfileBox.Reloaded += () => LoadUi(App.Device.Light);
         IsVisibleChanged += (_, _) => { if (IsVisible) LoadUi(App.Device.Light); };
+        // Steady flares drawn over the keyboard hide the effect: say so while it happens.
+        _coverCheck.Tick += (_, _) => UpdateCovered();
+        Loaded += (_, _) => { _engine = App.ActiveDevice.Live; if (_engine is not null) _engine.Frame += OnFrame; _coverCheck.Start(); UpdateCovered(); };
+        Unloaded += (_, _) => { if (_engine is not null) _engine.Frame -= OnFrame; _engine = null; _coverCheck.Stop(); };
     }
 
     /// <summary>Effects with this keyboard's names (pages are rebuilt when another keyboard is picked).</summary>
@@ -216,4 +220,26 @@ public partial class LightingPage : UserControl
 
     /// <summary>Shown as a tab of the Lighting page, under its title.</summary>
     public void HideTitle() => Title.Visibility = Visibility.Collapsed;
+    // ------------------------------------------------------------------ covered by flares
+
+    private readonly DispatcherTimer _coverCheck = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private Services.Live.LiveEngine? _engine;
+    private volatile bool _drawn;
+
+    /// <summary>Engine thread: whether the app is drawing over the keyboard right now.</summary>
+    private void OnFrame(IReadOnlyDictionary<int, (byte R, byte G, byte B)>? frame, string status) => _drawn = frame is not null;
+
+    private void UpdateCovered()
+    {
+        var steady = Services.Live.FlareToggles.SteadyOn(App.Device.Live);
+        bool covered = _drawn && App.Device.ActiveLighting == LightingKind.Effect && steady.Count > 0;
+        CoveredNotice.Visibility = covered ? Visibility.Visible : Visibility.Collapsed;
+        if (covered) CoveredText.Text = $"Hidden by Flares: {string.Join(", ", steady.Select(f => f.Name))}.";
+    }
+
+    private void CoveredOff_Click(object sender, RoutedEventArgs e)
+    {
+        Services.Live.FlareToggles.TurnOff(Services.Live.FlareToggles.SteadyOn(App.Device.Live));
+        UpdateCovered();
+    }
 }

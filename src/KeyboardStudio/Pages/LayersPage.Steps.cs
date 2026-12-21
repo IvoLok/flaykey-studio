@@ -171,7 +171,7 @@ public partial class LayersPage
 
     private static string Describe(SoftKey k)
     {
-        string tap = Services.Live.FlareToggles.Find(k.TapFlare) is { } flare ? $"⚡ {flare.Name}" : k.TapLayer is int l ? (l == 0 ? "→ Normal" : $"→ L{l}") : k.Tap?.Describe() ?? "";
+        string tap = k.TapFlare is not null ? $"⚡ {Services.Live.FlareToggles.Names(k.TapFlare)}" : k.TapLayer is int l ? (l == 0 ? "→ Normal" : $"→ L{l}") : k.Tap?.Describe() ?? "";
         string hold = k.HoldLayer is int h ? $"L{h}" : k.Hold?.Describe() ?? "";
         return hold.Length == 0 ? tap : tap.Length == 0 ? $"hold {hold}" : $"{tap} / {hold}";
     }
