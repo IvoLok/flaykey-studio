@@ -37,8 +37,3 @@ Nothing is sent to a keyboard when the app starts unless you turn that on. Comin
 
 - AK980 V2: `Fn+Z` logo light, `Fn+Del` screen on/off, `Fn+X` all lights, `Fn`+knob press switches the knob between volume and the screen menu.
 - F108 Pro: `Fn+Tab` colors, `Fn+\` effects, `Fn+↑/↓` brightness, `Fn+←/→` speed; light bar `Fn+Left Shift/Ctrl/Alt/Z`; side light `Fn+Right Shift/Ctrl/Alt/?`; `Fn+knob` switches the knob; `Fn+Esc` held 3 s resets to factory settings.
-
-## For developers
-
-- [docs/PROTOCOL.md](docs/PROTOCOL.md): the USB protocol, as worked out from the stock driver.
-- [docs/DEVELOPING.md](docs/DEVELOPING.md): repo layout, plus [AGENTS.md](AGENTS.md) for building, tests, the CLI and how to add a keyboard.
