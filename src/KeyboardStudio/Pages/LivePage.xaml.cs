@@ -146,8 +146,8 @@ public partial class LivePage : UserControl
 
         _ui.Tick += (_, _) => Tick();
         // The engine raises frames on its own thread 25 times a second; the page only picks up the latest.
-        Loaded += (_, _) => { _engine.Frame += OnFrame; _ui.Start(); };
-        Unloaded += (_, _) => { _engine.Frame -= OnFrame; _ui.Stop(); };
+        Loaded += (_, _) => { _engine.Frame += OnFrame; _ui.Start(); SyncFlares(); Services.Live.FlareToggles.Changed += SyncFlares; };
+        Unloaded += (_, _) => { _engine.Frame -= OnFrame; _ui.Stop(); Services.Live.FlareToggles.Changed -= SyncFlares; };
     }
 
     private void OnFrame(IReadOnlyDictionary<int, (byte R, byte G, byte B)>? frame, string status)
@@ -387,6 +387,28 @@ public partial class LivePage : UserControl
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
+
+    /// <summary>A layer key may have turned a flare on or off: show the boxes as they are now.</summary>
+    private void SyncFlares()
+    {
+        var s = _device.Settings.Live;
+        _loading = true;
+        CpuSensorBox.IsChecked = s.CpuSensorAlert;
+        NightBox.IsChecked = s.NightDim;
+        LockedBox.IsChecked = s.LockedGlow;
+        AttentionBox.IsChecked = s.AttentionAlert;
+        DiscordVoiceBox.IsChecked = s.DiscordVoice;
+        DiscordSoundBox.IsChecked = s.DiscordSoundAlert;
+        WowBox.IsChecked = s.WowKeybinds;
+        ShortcutBox.IsChecked = s.ShortcutHelper;
+        MicBox.IsChecked = s.MicMuteAlert;
+        VolumeBox.IsChecked = s.VolumeAlert;
+        CapsBox.IsChecked = s.CapsLockAlert;
+        SteamBox.IsChecked = s.SteamDownloadBar;
+        HotkeyBox.IsChecked = s.EffectHotkeys;
+        _loading = false;
+        UpdateControls();
+    }
     private void Setting_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading || _engine is null) return;

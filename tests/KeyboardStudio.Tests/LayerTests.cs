@@ -236,6 +236,14 @@ internal static class LayerTests
         Check.Eq(3, core.ActiveLayer, "A held = layer 3");
         core.OnKey(Ev(A, false));
         Check.Eq(0, core.ActiveLayer, "A released");
+        // A flare key: once per press (nothing on release), also as the tap part of a tap/hold key.
+        core.Settings = Cfg(s => { s.Layers[0].Keys[A] = new SoftKey { TapFlare = "night" }; s.Layers[0].Keys[C] = new SoftKey { TapFlare = "cpu", Hold = Ctrl }; });
+        Outputs(core.OnKey(Ev(A, true)), "flare key down", new FlareKey("night"));
+        Outputs(core.OnKey(Ev(A, true)), "flare key repeat");
+        Outputs(core.OnKey(Ev(A, false)), "flare key up");
+        core.OnKey(Ev(C, true));
+        Outputs(core.OnKey(Ev(C, false)), "flare tapped", new FlareKey("cpu"));
+        Check.True(KeyboardStudio.Services.Live.FlareToggles.Find("night") is not null && KeyboardStudio.Services.Live.FlareToggles.All.Select(f => f.Id).Distinct().Count() == KeyboardStudio.Services.Live.FlareToggles.All.Count, "flare ids are known and unique");
     }
 
     private static void ReleaseFollowsPress()

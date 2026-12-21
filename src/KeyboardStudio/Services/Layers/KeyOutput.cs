@@ -38,6 +38,13 @@ internal static class KeyOutput
                 case RawKey r:
                     inputs.Add(Key(r.Vk, r.Scan, r.Extended, !r.Down));
                     break;
+                case FlareKey f:
+                    // The hook thread must stay quick: the settings change and the popup happen on the UI thread.
+                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                    {
+                        if (Live.FlareToggles.Toggle(f.Id) is { } text) Controls.LayerToast.Show(text);
+                    });
+                    break;
                 case ActionKey a:
                     Add(inputs, a.Action, a.Down);
                     break;

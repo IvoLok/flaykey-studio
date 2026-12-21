@@ -23,6 +23,8 @@ public sealed record SoftKey
 {
     public KeyAction? Tap { get; init; }
     public int? TapLayer { get; init; }
+    /// <summary>Turns a flare on or off (an id from <see cref="Live.FlareToggles"/>), instead of a key or layer.</summary>
+    public string? TapFlare { get; init; }
     public KeyAction? Hold { get; init; }
     public int? HoldLayer { get; init; }
 

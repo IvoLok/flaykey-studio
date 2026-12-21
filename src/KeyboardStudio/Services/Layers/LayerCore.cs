@@ -11,6 +11,8 @@ public abstract record LayerOutput;
 public sealed record RawKey(int Vk, int Scan, bool Extended, bool Down) : LayerOutput;
 /// <summary>Press or release what an action stands for (a key with modifiers, a mouse button, a media key…).</summary>
 public sealed record ActionKey(KeyAction Action, bool Down) : LayerOutput;
+/// <summary>Turns a flare (Live lighting feature) on or off.</summary>
+public sealed record FlareKey(string Id) : LayerOutput;
 
 /// <summary>What to do with a hooked key: keep it from Windows or let it through, and what to send.</summary>
 public readonly record struct LayerDecision(bool Swallow, IReadOnlyList<LayerOutput> Outputs);
@@ -179,7 +181,7 @@ public sealed class LayerCore
         foreach (var lk in _held.Values.OfType<LayerKeyDown>()) lk.Used = true;
 
         var key = Lookup(ActiveLayer, code);
-        if (key is null || (!key.IsTapHold && key.Tap is null && key.TapLayer is null))
+        if (key is null || (!key.IsTapHold && key.Tap is null && key.TapLayer is null && key.TapFlare is null))
         {
             _held[code] = new Passed();
             return false;
@@ -226,6 +228,7 @@ public sealed class LayerCore
                 // Let go before it counted as held: a tap.
                 _pending = null;
                 if (key.TapLayer is int layer) LockedLayer = LockedLayer == layer ? 0 : layer;
+                else if (key.TapFlare is { } flare) outs.Add(new FlareKey(flare));
                 else if (key.Tap is { } tap)
                 {
                     outs.Add(new ActionKey(tap, true));
@@ -253,6 +256,7 @@ public sealed class LayerCore
     private void Press(SoftKey key, List<LayerOutput> outs)
     {
         if (key.TapLayer is int layer) LockedLayer = LockedLayer == layer ? 0 : layer;
+        else if (key.TapFlare is { } flare) outs.Add(new FlareKey(flare));
         else if (key.Tap is { } tap) outs.Add(new ActionKey(tap, true));
     }
 

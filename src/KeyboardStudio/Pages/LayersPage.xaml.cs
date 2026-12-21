@@ -14,13 +14,13 @@ namespace KeyboardStudio.Pages;
 /// </summary>
 public partial class LayersPage : UserControl
 {
-    private enum TapKind { Normal, Nothing, Key, Mouse, Media, Macro, Layer }
+    private enum TapKind { Normal, Nothing, Key, Mouse, Media, Macro, Layer, Flare }
     private enum HoldKind { None, Ctrl, Shift, Alt, Win, Key, Layer }
 
     private static readonly (string Label, TapKind Kind)[] TapKinds =
     [
         ("Its normal job", TapKind.Normal), ("Nothing (disabled)", TapKind.Nothing), ("Another key or shortcut", TapKind.Key),
-        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer),
+        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer), ("Turn a flare on/off", TapKind.Flare),
     ];
 
     private static readonly (string Label, HoldKind Kind)[] HoldKinds =
@@ -576,7 +576,7 @@ public partial class LayersPage : UserControl
 
     private static string Describe(SoftKey k)
     {
-        string tap = k.TapLayer is int l ? (l == 0 ? "→ Normal" : $"→ L{l}") : k.Tap?.Describe() ?? "";
+        string tap = Services.Live.FlareToggles.Find(k.TapFlare) is { } flare ? $"⚡ {flare.Name}" : k.TapLayer is int l ? (l == 0 ? "→ Normal" : $"→ L{l}") : k.Tap?.Describe() ?? "";
         string hold = k.HoldLayer is int h ? $"L{h}" : k.Hold?.Describe() ?? "";
         return hold.Length == 0 ? tap : tap.Length == 0 ? $"hold {hold}" : $"{tap} / {hold}";
     }
@@ -668,7 +668,7 @@ public partial class LayersPage : UserControl
         var tapBox = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
         System.Windows.Automation.AutomationProperties.SetName(tapBox, "When pressed");
         foreach (var (label, _) in TapKinds) tapBox.Items.Add(label);
-        var tapKind = cur.TapLayer is not null ? TapKind.Layer : cur.Tap?.Kind switch
+        var tapKind = cur.TapFlare is not null ? TapKind.Flare : cur.TapLayer is not null ? TapKind.Layer : cur.Tap?.Kind switch
         {
             null or KeyActionKind.Default => TapKind.Normal,
             KeyActionKind.Disabled => TapKind.Nothing,
@@ -681,9 +681,10 @@ public partial class LayersPage : UserControl
         tapBox.SelectionChanged += (_, _) =>
         {
             var kind = TapKinds[tapBox.SelectedIndex].Kind;
-            var c = Current ?? new SoftKey();
+            var c = (Current ?? new SoftKey()) with { TapFlare = null };
             Set(kind switch
             {
+                TapKind.Flare => c with { Tap = null, TapLayer = null, TapFlare = Services.Live.FlareToggles.All[0].Id },
                 TapKind.Normal => c with { Tap = null, TapLayer = null },
                 TapKind.Nothing => c with { Tap = new KeyAction { Kind = KeyActionKind.Disabled }, TapLayer = null },
                 TapKind.Key => c with { Tap = new KeyAction { Kind = KeyActionKind.Key, Code = (byte)Math.Clamp(_key!.Code, 0, 0xFF) }, TapLayer = null },
@@ -725,6 +726,17 @@ public partial class LayersPage : UserControl
             {
                 Editor.Children.Add(LayerCombo(cur.TapLayer ?? 1, includeNormal: true, l => Set(Current! with { TapLayer = l })));
                 Editor.Children.Add(new TextBlock { Text = "Stays on that layer; press the key again there (or use your layer key) to come back.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+                break;
+            }
+            case TapKind.Flare:
+            {
+                var box = new ComboBox { MaxDropDownHeight = 320 };
+                System.Windows.Automation.AutomationProperties.SetName(box, "Flare");
+                foreach (var f in Services.Live.FlareToggles.All) box.Items.Add(new ComboBoxItem { Content = f.Name, Tag = f.Id });
+                box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == cur.TapFlare) ?? box.Items[0];
+                box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem i) Set(Current! with { TapFlare = (string)i.Tag }); };
+                Editor.Children.Add(box);
+                Editor.Children.Add(new TextBlock { Text = "Each press turns it on or off (same as its box on Live lighting → Flares); a popup says which.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
                 break;
             }
         }

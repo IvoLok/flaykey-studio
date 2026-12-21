@@ -42,7 +42,7 @@
 
                 <StackPanel Orientation="Horizontal" Margin="2,22,0,12">
                     <RadioButton x:Name="EffectsTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Effects" IsChecked="True" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-effects"/>
-                    <RadioButton x:Name="AlertsTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Alerts" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-alerts"/>
+                    <RadioButton x:Name="AlertsTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Flares" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-alerts"/>
                     <RadioButton x:Name="GamingTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Gaming" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-gaming"/>
                 </StackPanel>
 
