@@ -18,7 +18,7 @@ public partial class LayersPage
     {
         if (_key is null) return;
         var keys = S.Layers[_layer].Keys;
-        if (key is null || (key.Tap is null && key.TapLayer is null && !key.IsTapHold)) keys.Remove(_key.Code);
+        if (key is null || key.HasNoJob) keys.Remove(_key.Code);
         else keys[_key.Code] = key;
         SoftLayers.Apply();
         BuildLayerTabs();

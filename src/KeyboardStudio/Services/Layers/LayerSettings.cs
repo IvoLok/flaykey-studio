@@ -30,6 +30,10 @@ public sealed record SoftKey
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsTapHold => Hold is not null || HoldLayer is not null;
+
+    /// <summary>No job at all: the key types as usual (such keys are not stored).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasNoJob => !IsTapHold && Tap is null && TapLayer is null && TapFlare is null;
 }
 
 public sealed class SoftLayer

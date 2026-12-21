@@ -136,7 +136,7 @@ public partial class LayersPage
         var normal = S.Layers[0].Keys;
         if (!normal.TryGetValue(code, out var cur)) return;
         var rest = cur with { HoldLayer = null };
-        if (rest.Tap is null && rest.TapLayer is null && !rest.IsTapHold) normal.Remove(code);
+        if (rest.HasNoJob) normal.Remove(code);
         else normal[code] = rest;
         Note("");
         Changed();

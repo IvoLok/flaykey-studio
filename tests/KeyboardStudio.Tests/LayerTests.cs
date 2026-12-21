@@ -243,6 +243,8 @@ internal static class LayerTests
         Outputs(core.OnKey(Ev(A, false)), "flare key up");
         core.OnKey(Ev(C, true));
         Outputs(core.OnKey(Ev(C, false)), "flare tapped", new FlareKey("cpu"));
+        // The Layers page keeps a key only while it has a job: a flare alone counts (it was dropped before).
+        Check.True(!new SoftKey { TapFlare = "night" }.HasNoJob && new SoftKey().HasNoJob, "a flare-only key is kept");
         Check.True(KeyboardStudio.Services.Live.FlareToggles.Find("night") is not null && KeyboardStudio.Services.Live.FlareToggles.All.Select(f => f.Id).Distinct().Count() == KeyboardStudio.Services.Live.FlareToggles.All.Count, "flare ids are known and unique");
         // A fresh install: every flare is off and nothing lights the keyboard until the user turns something on.
         var fresh = new KeyboardStudio.Services.Live.LiveSettings();

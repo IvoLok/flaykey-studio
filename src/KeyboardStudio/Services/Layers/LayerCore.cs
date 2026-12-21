@@ -181,7 +181,7 @@ public sealed class LayerCore
         foreach (var lk in _held.Values.OfType<LayerKeyDown>()) lk.Used = true;
 
         var key = Lookup(ActiveLayer, code);
-        if (key is null || (!key.IsTapHold && key.Tap is null && key.TapLayer is null && key.TapFlare is null))
+        if (key is null || key.HasNoJob)
         {
             _held[code] = new Passed();
             return false;
