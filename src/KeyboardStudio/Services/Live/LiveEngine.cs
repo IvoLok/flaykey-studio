@@ -112,6 +112,22 @@ public sealed partial class LiveEngine : IDisposable
 
     public void CancelTimer() => _timerEnd = null;
 
+    /// <summary>Whether the F1–F12 timer is running.</summary>
+    public bool TimerRunning => _timerEnd is not null;
+
+    /// <summary>Brightness set by a key, 0 (lights off) .. 1 (as normal): everything the app shows is dimmed by it.</summary>
+    public double KeyBrightness
+    {
+        get => _keyBrightness;
+        set => _keyBrightness = (float)Math.Clamp(value, 0, 1);
+    }
+
+    private volatile float _keyBrightness = 1;
+
+    /// <summary>Lights off until Windows is unlocked again (the "lock the PC" key).</summary>
+    public bool DarkUntilUnlock { get; set; }
+    private bool _sawLock;
+
     /// <summary>Shows the CPU warning blinking for 3 s (if that alert is on), to see what it looks like.</summary>
     public void TestSensorWarning() => _sensorWarnUntil = DateTime.Now.AddSeconds(3);
 

@@ -1,0 +1,321 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using KeyboardStudio.Services.Live;
+
+namespace KeyboardStudio.Services;
+
+/// <summary>What an app action needs to know besides its id.</summary>
+public enum ActionSetting
+{
+    None,
+    /// <summary>A program name ("discord"), as <see cref="AutoSwitcher.NormalizeApp"/> gives it.</summary>
+    App,
+    /// <summary>A lighting profile's name.</summary>
+    Profile,
+    /// <summary>Minutes (the timer).</summary>
+    Minutes,
+    /// <summary>A sound output's name (empty: all in turn).</summary>
+    Output,
+    /// <summary>A file to open (a program or a shortcut).</summary>
+    File,
+}
+
+/// <param name="Hold">Acts on press and again on release (push-to-talk); the others act on press only.</param>
+public sealed record AppAction(string Id, string Name, string Group, ActionSetting Setting = ActionSetting.None, bool Hold = false);
+
+/// <summary>
+/// Things a layer key can do in Windows or the app instead of typing: the microphone, sound output and app volumes,
+/// lighting profiles, the live effect, brightness, the timer, locking the PC and opening a program. Each shows a short
+/// popup saying what happened. Runs on the UI thread.
+/// </summary>
+public static class AppActions
+{
+    public static readonly IReadOnlyList<AppAction> All =
+    [
+        new("mic", "Mic mute on/off", "Sound"),
+        new("ptt", "Push-to-talk (mic on while held)", "Sound", Hold: true),
+        new("output", "Switch sound output", "Sound", ActionSetting.Output),
+        new("volup", "App volume up", "Sound", ActionSetting.App),
+        new("voldown", "App volume down", "Sound", ActionSetting.App),
+        new("mutefront", "Mute the app in front on/off", "Sound"),
+        new("voice", "Discord meter: others / me / both", "Sound"),
+        new("nextprofile", "Next lighting profile", "Lighting"),
+        new("profile", "A lighting profile", "Lighting", ActionSetting.Profile),
+        new("effect", "Live effect start/stop", "Lighting"),
+        new("nexteffect", "Next live effect", "Lighting"),
+        new("brighter", "Brighter", "Lighting"),
+        new("dimmer", "Dimmer", "Lighting"),
+        new("lights", "Lights off/on", "Lighting"),
+        new("timer", "Timer start/stop", "PC", ActionSetting.Minutes),
+        new("lock", "Lock the PC, lights off", "PC"),
+        new("open", "Open a program", "PC", ActionSetting.File),
+    ];
+
+    public static AppAction? Find(string? id) => All.FirstOrDefault(a => a.Id == id);
+
+    /// <summary>"volup:discord" → (volup, discord); "mic" → (mic, null). Only the first colon splits (paths have them too).</summary>
+    public static (string Id, string? Setting) Parse(string spec)
+    {
+        int i = spec.IndexOf(':');
+        return i < 0 ? (spec, null) : (spec[..i], spec[(i + 1)..]);
+    }
+
+    public static string Spec(string id, string? setting) => string.IsNullOrEmpty(setting) ? id : $"{id}:{setting}";
+
+    /// <summary>A short description for key lists: "App volume up: discord".</summary>
+    public static string Describe(string spec)
+    {
+        var (id, setting) = Parse(spec);
+        string name = Find(id)?.Name ?? id;
+        return setting is null ? name : Find(id)?.Setting == ActionSetting.File ? $"{name}: {System.IO.Path.GetFileNameWithoutExtension(setting)}"
+            : Find(id)?.Setting == ActionSetting.Minutes ? $"{name} ({setting} min)" : $"{name}: {setting}";
+    }
+
+    /// <summary>A key with this action went down (<paramref name="down"/>) or up. Shows what happened in a popup.</summary>
+    public static void Run(string spec, bool down)
+    {
+        var (id, setting) = Parse(spec);
+        if (Find(id) is not { } action || (!down && !action.Hold)) return;
+        string? text;
+        try
+        {
+            text = id switch
+            {
+                "mic" => Mic(null),
+                "ptt" => Mic(!down) is { } t && down ? "Mic on while held" : null,
+                "output" => SwitchOutput(setting),
+                "volup" => AppVolume(setting, +0.1f),
+                "voldown" => AppVolume(setting, -0.1f),
+                "mutefront" => MuteFront(),
+                "voice" => NextVoiceSource(),
+                "nextprofile" => NextProfile(null),
+                "profile" => NextProfile(setting),
+                "effect" => Effect(next: false),
+                "nexteffect" => Effect(next: true),
+                "brighter" => Brightness(+0.25),
+                "dimmer" => Brightness(-0.25),
+                "lights" => Lights(),
+                "timer" => Timer(setting),
+                "lock" => Lock(),
+                "open" => Open(setting),
+                _ => null,
+            };
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            text = $"{action.Name}: didn't work ({ex.Message.Split('\n')[0]})";
+        }
+        if (text is not null) Controls.LayerToast.Show(text);
+    }
+
+    // ------------------------------------------------------------------ sound
+
+    /// <summary>Mutes (true), unmutes (false) or toggles (null) the default microphone, for apps and for calls.</summary>
+    private static string? Mic(bool? mute)
+    {
+        bool? now = null;
+        foreach (int role in new[] { 0, 2 }) // console and communications: Discord and games may use either
+        {
+            if (CoreAudio.DefaultEndpoint(CoreAudio.Capture, role) is not { } device || CoreAudio.Activate<IAudioEndpointVolume>(device) is not { } volume) continue;
+            if (now is null)
+            {
+                volume.GetMute(out bool muted);
+                now = mute ?? !muted;
+            }
+            var none = Guid.Empty;
+            volume.SetMute(now.Value, ref none);
+        }
+        return now is null ? "No microphone found" : now.Value ? "🎙 Mic muted" : "🎙 Mic on";
+    }
+
+    /// <summary>The output that was on before a key switched to its own one, to go back to.</summary>
+    private static string? _previousOutput;
+
+    /// <summary>
+    /// Makes a playback device the default (for everything, calls too): the key's own output, or back to the one before
+    /// when it's already on (headset ⇄ speakers); without one, the next connected output.
+    /// </summary>
+    private static string SwitchOutput(string? name)
+    {
+        var outputs = CoreAudio.ActiveOutputs();
+        string? current = CoreAudio.DefaultEndpoint(CoreAudio.Render) is { } d ? CoreAudio.Id(d) : null;
+        (string Id, string Name) next;
+        if (!string.IsNullOrEmpty(name))
+        {
+            var mine = outputs.FirstOrDefault(o => o.Name == name);
+            if (mine.Id is null) return $"{name} isn't connected";
+            if (mine.Id != current)
+            {
+                _previousOutput = current;
+                next = mine;
+            }
+            else if (outputs.FirstOrDefault(o => o.Id == _previousOutput && o.Id != current) is { Id: not null } back) next = back;
+            else return $"🔊 {mine.Name} (already on)";
+        }
+        else
+        {
+            if (outputs.Count < 2) return "Only one sound output is connected";
+            next = outputs[(outputs.FindIndex(o => o.Id == current) + 1) % outputs.Count];
+        }
+        var policy = (IPolicyConfig)new PolicyConfigCom();
+        foreach (int role in new[] { 0, 1, 2 }) policy.SetDefaultEndpoint(next.Id, role);
+        return $"🔊 {next.Name}";
+    }
+
+    /// <summary>Every playing session of program <paramref name="app"/> on the default speakers.</summary>
+    private static List<ISimpleAudioVolume> Sessions(Func<string, bool> program)
+    {
+        var found = new List<ISimpleAudioVolume>();
+        if (CoreAudio.DefaultEndpoint(CoreAudio.Render) is not { } device || CoreAudio.Activate<IAudioSessionManager2>(device) is not { } manager) return found;
+        if (manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int count) != 0) return found;
+        for (int i = 0; i < count; i++)
+        {
+            if (sessions.GetSession(i, out var session) != 0 || session is not IAudioSessionControl2 control || session is not ISimpleAudioVolume volume) continue;
+            if (control.GetProcessId(out uint pid) != 0 || pid == 0) continue;
+            try
+            {
+                using var p = Process.GetProcessById((int)pid);
+                if (program(p.ProcessName.ToLowerInvariant())) found.Add(volume);
+            }
+            catch (ArgumentException) { } // ended meanwhile
+        }
+        return found;
+    }
+
+    private static string AppVolume(string? app, float step)
+    {
+        if (string.IsNullOrWhiteSpace(app)) return "Pick the app for this key on the Layers page";
+        string name = AutoSwitcher.NormalizeApp(app);
+        var sessions = Sessions(p => p == name);
+        if (sessions.Count == 0) return $"{app} isn't playing anything";
+        var none = Guid.Empty;
+        sessions[0].GetMasterVolume(out float level);
+        level = (float)Math.Round(Math.Clamp(level + step, 0, 1), 2);
+        foreach (var s in sessions) s.SetMasterVolume(level, ref none);
+        return $"🔊 {app}: {level * 100:0}%";
+    }
+
+    private static string MuteFront()
+    {
+        var hwnd = GetForegroundWindow();
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == 0) return "No app in front";
+        string name;
+        using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant();
+        // Browsers and games often play from a helper process of the same name.
+        var sessions = Sessions(p => p == name);
+        if (sessions.Count == 0) return $"{name} isn't playing anything";
+        sessions[0].GetMute(out bool muted);
+        var none = Guid.Empty;
+        foreach (var s in sessions) s.SetMute(!muted, ref none);
+        return !muted ? $"🔇 {name} muted" : $"🔊 {name} on";
+    }
+
+    private static string NextVoiceSource()
+    {
+        string? text = null;
+        foreach (var d in App.Devices.Where(d => d.Live is not null))
+        {
+            var s = d.Settings.Live;
+            var next = s.DiscordVoiceSource switch { VoiceSource.Others => VoiceSource.Mine, VoiceSource.Mine => VoiceSource.Both, _ => VoiceSource.Others };
+            d.Settings.Live = s with { DiscordVoiceSource = next };
+            d.Live!.Settings = d.Settings.Live;
+            d.Settings.Save();
+            text = next switch { VoiceSource.Mine => "Number pad: your voice", VoiceSource.Both => "Number pad: everyone", _ => "Number pad: the others" };
+            if (!s.DiscordVoice) text += " (turn on Someone's talking in Flares)";
+        }
+        Live.FlareToggles.NotifyChanged();
+        return text ?? "Live lighting isn't available on this keyboard";
+    }
+
+    // ------------------------------------------------------------------ lighting
+
+    private static DeviceContext Active => App.ActiveDevice;
+
+    private static string NextProfile(string? name)
+    {
+        var s = Active.Settings;
+        var profiles = s.ProfilesOf(ProfileKind.Lighting).ToList();
+        if (profiles.Count == 0) return "No lighting profiles yet";
+        var target = name is not null ? s.Find(ProfileKind.Lighting, name)
+            : profiles[(profiles.FindIndex(p => p.Name == s.ActiveLightingProfile) + 1) % profiles.Count];
+        if (target is null) return $"No lighting profile called {name}";
+        if (s.Unsaved(SetupSection.Lighting)) s.SaveSection(SetupSection.Lighting); // as an app switch does: edits stay in the profile left
+        _ = ProfileManager.SwitchAsync(Active, target);
+        return $"💡 {target.Name}";
+    }
+
+    private static string Effect(bool next)
+    {
+        if (Active.Live is not { } live) return "Live lighting isn't available on this keyboard";
+        var s = Active.Settings.Live;
+        if (next)
+        {
+            var (effect, on) = EffectHotkeys.Step(s.HotkeyEffects, s.Effect, live.EffectOn, 1);
+            if (on && effect != s.Effect)
+            {
+                s = s with { Effect = effect };
+                Active.Settings.Live = s;
+                Active.Settings.Save();
+                live.Settings = s;
+            }
+            live.EffectOn = on;
+        }
+        else live.EffectOn = !live.EffectOn;
+        TypingWatcher.Check();
+        return live.EffectOn ? $"✨ {LiveEngine.Describe(s)}" : "✨ Effect off";
+    }
+
+    private static string Brightness(double step)
+    {
+        if (Active.Live is not { } live) return "Live lighting isn't available on this keyboard";
+        live.KeyBrightness = Math.Round(live.KeyBrightness + step, 2);
+        return live.KeyBrightness <= 0 ? "Lights off" : $"Brightness {live.KeyBrightness * 100:0}%";
+    }
+
+    private static string Lights()
+    {
+        if (Active.Live is not { } live) return "Live lighting isn't available on this keyboard";
+        live.KeyBrightness = live.KeyBrightness > 0 ? 0 : 1;
+        return live.KeyBrightness > 0 ? "Lights on" : "Lights off";
+    }
+
+    // ------------------------------------------------------------------ PC
+
+    private static string Timer(string? minutes)
+    {
+        if (Active.Live is not { } live) return "Live lighting isn't available on this keyboard";
+        if (live.TimerRunning)
+        {
+            live.CancelTimer();
+            return "⏱ Timer stopped";
+        }
+        int m = int.TryParse(minutes, out int v) && v is > 0 and <= 600 ? v : 25;
+        live.StartTimer(TimeSpan.FromMinutes(m));
+        return $"⏱ Timer: {m} min";
+    }
+
+    private static string? Lock()
+    {
+        foreach (var d in App.Devices) if (d.Live is { } live) live.DarkUntilUnlock = true;
+        LockWorkStation();
+        return null;
+    }
+
+    private static string Open(string? file)
+    {
+        if (string.IsNullOrWhiteSpace(file)) return "Pick the program for this key on the Layers page";
+        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+        return $"▶ {System.IO.Path.GetFileNameWithoutExtension(file)}";
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool LockWorkStation();
+}

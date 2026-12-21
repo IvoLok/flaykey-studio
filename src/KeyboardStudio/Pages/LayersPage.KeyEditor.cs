@@ -81,7 +81,7 @@ public partial class LayersPage
         var tapBox = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
         System.Windows.Automation.AutomationProperties.SetName(tapBox, "When pressed");
         foreach (var (label, _) in TapKinds) tapBox.Items.Add(label);
-        var tapKind = cur.TapFlare is not null ? TapKind.Flare : cur.TapLayer is not null ? TapKind.Layer : cur.Tap?.Kind switch
+        var tapKind = cur.TapAction is not null ? TapKind.Action : cur.TapFlare is not null ? TapKind.Flare : cur.TapLayer is not null ? TapKind.Layer : cur.Tap?.Kind switch
         {
             null or KeyActionKind.Default => TapKind.Normal,
             KeyActionKind.Disabled => TapKind.Nothing,
@@ -94,10 +94,11 @@ public partial class LayersPage
         tapBox.SelectionChanged += (_, _) =>
         {
             var kind = TapKinds[tapBox.SelectedIndex].Kind;
-            var c = (Current ?? new SoftKey()) with { TapFlare = null };
+            var c = (Current ?? new SoftKey()) with { TapFlare = null, TapAction = null };
             Set(kind switch
             {
                 TapKind.Flare => c with { Tap = null, TapLayer = null, TapFlare = Services.Live.FlareToggles.All[0].Id },
+                TapKind.Action => c with { Tap = null, TapLayer = null, TapAction = Services.AppActions.All[0].Id },
                 TapKind.Normal => c with { Tap = null, TapLayer = null },
                 TapKind.Nothing => c with { Tap = new KeyAction { Kind = KeyActionKind.Disabled }, TapLayer = null },
                 TapKind.Key => c with { Tap = new KeyAction { Kind = KeyActionKind.Key, Code = (byte)Math.Clamp(_key!.Code, 0, 0xFF) }, TapLayer = null },
@@ -160,8 +161,130 @@ public partial class LayersPage
                 Editor.Children.Add(new TextBlock { Text = "Each press turns the ticked flares on or off.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
                 break;
             }
+            case TapKind.Action:
+                AddActionEditor(cur.TapAction!);
+                break;
         }
     }
+
+    /// <summary>Which app action the key does, and its setting (an app, a profile, minutes or a program to open).</summary>
+    private void AddActionEditor(string spec)
+    {
+        var (id, setting) = Services.AppActions.Parse(spec);
+        var action = Services.AppActions.Find(id) ?? Services.AppActions.All[0];
+        void Store(string newId, string? newSetting) => Set(Current! with { TapAction = Services.AppActions.Spec(newId, newSetting) });
+
+        var box = new ComboBox { MaxDropDownHeight = 420, Margin = new Thickness(0, 0, 0, 6) };
+        System.Windows.Automation.AutomationProperties.SetName(box, "App action");
+        string? group = null;
+        foreach (var a in Services.AppActions.All)
+        {
+            if (a.Group != group)
+            {
+                group = a.Group;
+                box.Items.Add(new ComboBoxItem { Content = a.Group, IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            }
+            var item = new ComboBoxItem { Content = a.Name, Tag = a.Id, Padding = new Thickness(14, 4, 8, 4) };
+            box.Items.Add(item);
+            if (a == action) box.SelectedItem = item;
+        }
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedItem is not ComboBoxItem { Tag: string picked } || picked == action.Id) return;
+            var next = Services.AppActions.Find(picked)!;
+            Store(picked, next.Setting switch
+            {
+                Services.ActionSetting.App => "discord",
+                Services.ActionSetting.Minutes => "25",
+                Services.ActionSetting.Profile => S0.ProfilesOf(Services.ProfileKind.Lighting).FirstOrDefault()?.Name,
+                _ => null,
+            });
+            BuildEditor();
+        };
+        Editor.Children.Add(box);
+
+        switch (action.Setting)
+        {
+            case Services.ActionSetting.App:
+            {
+                var text = new TextBox { Text = setting ?? "", Margin = new Thickness(0, 0, 0, 4) };
+                System.Windows.Automation.AutomationProperties.SetName(text, "Program name");
+                text.LostFocus += (_, _) => Store(action.Id, Services.AutoSwitcher.NormalizeApp(text.Text));
+                Editor.Children.Add(text);
+                Editor.Children.Add(Hint("The program's name, like discord or wow (Task Manager → Details shows it, without .exe). Each press: 10% louder or quieter."));
+                break;
+            }
+            case Services.ActionSetting.Profile:
+            {
+                var profiles = new ComboBox { Margin = new Thickness(0, 0, 0, 4) };
+                foreach (var p in S0.ProfilesOf(Services.ProfileKind.Lighting)) profiles.Items.Add(p.Name);
+                profiles.SelectedItem = setting;
+                profiles.SelectionChanged += (_, _) => { if (profiles.SelectedItem is string n) Store(action.Id, n); };
+                Editor.Children.Add(profiles);
+                if (profiles.Items.Count == 0) Editor.Children.Add(Hint("No lighting profiles yet: make one on the Lighting page (New…)."));
+                break;
+            }
+            case Services.ActionSetting.Output:
+            {
+                var outputs = new ComboBox { Margin = new Thickness(0, 0, 0, 4) };
+                outputs.Items.Add(new ComboBoxItem { Content = "All, in turn", Tag = "" });
+                foreach (var (_, name) in Services.Live.CoreAudio.ActiveOutputs()) outputs.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+                // One that isn't connected right now stays listed, so the choice isn't lost.
+                if (!string.IsNullOrEmpty(setting) && !outputs.Items.OfType<ComboBoxItem>().Any(i => (string)i.Tag == setting))
+                    outputs.Items.Add(new ComboBoxItem { Content = $"{setting} (not connected)", Tag = setting });
+                outputs.SelectedItem = outputs.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == (setting ?? ""));
+                outputs.SelectionChanged += (_, _) => { if (outputs.SelectedItem is ComboBoxItem { Tag: string n }) Store(action.Id, n.Length == 0 ? null : n); };
+                Editor.Children.Add(outputs);
+                Editor.Children.Add(Hint("One output: the key switches to it, and back to the one before when pressed again (headset ⇄ speakers)."));
+                break;
+            }
+            case Services.ActionSetting.Minutes:
+            {
+                var minutes = new ComboBox { Margin = new Thickness(0, 0, 0, 4) };
+                foreach (int m in new[] { 5, 10, 15, 20, 25, 30, 45, 60, 90 }) minutes.Items.Add(new ComboBoxItem { Content = $"{m} minutes", Tag = m.ToString() });
+                minutes.SelectedItem = minutes.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == (setting ?? "25"));
+                minutes.SelectionChanged += (_, _) => { if (minutes.SelectedItem is ComboBoxItem { Tag: string m }) Store(action.Id, m); };
+                Editor.Children.Add(minutes);
+                Editor.Children.Add(Hint("F1–F12 fill up as time runs out, then flash. Press again to stop it."));
+                break;
+            }
+            case Services.ActionSetting.File:
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                var browse = new Button { Content = "Choose…", Margin = new Thickness(8, 0, 0, 0) };
+                DockPanel.SetDock(browse, Dock.Right);
+                row.Children.Add(browse);
+                row.Children.Add(new TextBlock { Text = setting is null ? "No program chosen" : System.IO.Path.GetFileName(setting), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = setting });
+                browse.Click += (_, _) =>
+                {
+                    var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Programs and shortcuts|*.exe;*.lnk;*.url|All files|*.*", Title = "Program to open" };
+                    if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+                    Store(action.Id, dialog.FileName);
+                    BuildEditor();
+                };
+                Editor.Children.Add(row);
+                break;
+            }
+        }
+        string? note = action.Id switch
+        {
+            "mic" => "Mutes your microphone for every app, Discord and games included.",
+            "ptt" => "The mic is on while you hold the key and mutes when you let go, in every app.",
+
+            "mutefront" => "Mutes or unmutes the sound of the app you're in.",
+            "voice" => "Switches what the number pad shows while Someone's talking is on: the others, your voice, or both.",
+            "brighter" or "dimmer" or "lights" => "Works on what the app shows (USB cable). The keyboard's own Fn + ↑ / ↓ change its stored brightness.",
+            "lock" => "Locks Windows and keeps the keys dark until you unlock.",
+            "effect" or "nexteffect" => "Next effect goes round the ones picked under Effect cycling, then off.",
+            _ => null,
+        };
+        if (note is not null) Editor.Children.Add(Hint(note));
+    }
+
+    private TextBlock Hint(string text) => new() { Text = text, Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap };
+
+    /// <summary>The active keyboard's settings (profiles live there; layers are app-wide).</summary>
+    private static Services.DeviceSettings S0 => App.Device;
 
     /// <summary>The "when held" part: nothing extra, a modifier, a key or a layer (anything but nothing makes it a tap/hold key).</summary>
     private void AddHoldEditor(SoftKey cur)

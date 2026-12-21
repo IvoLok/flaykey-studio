@@ -13,6 +13,8 @@ public sealed record RawKey(int Vk, int Scan, bool Extended, bool Down) : LayerO
 public sealed record ActionKey(KeyAction Action, bool Down) : LayerOutput;
 /// <summary>Turns a flare (Live lighting feature) on or off.</summary>
 public sealed record FlareKey(string Id) : LayerOutput;
+/// <summary>An app action (see <see cref="AppActions"/>): pressed, then released.</summary>
+public sealed record AppActionKey(string Spec, bool Down) : LayerOutput;
 
 /// <summary>What to do with a hooked key: keep it from Windows or let it through, and what to send.</summary>
 public readonly record struct LayerDecision(bool Swallow, IReadOnlyList<LayerOutput> Outputs);
@@ -224,11 +226,19 @@ public sealed class LayerCore
             case Bound { Key.Tap: { } tap }:
                 outs.Add(new ActionKey(tap, false));
                 return true;
+            case Bound { Key.TapAction: { } action }:
+                outs.Add(new AppActionKey(action, false));
+                return true;
             case Pending(var key, var press):
                 // Let go before it counted as held: a tap.
                 _pending = null;
                 if (key.TapLayer is int layer) LockedLayer = LockedLayer == layer ? 0 : layer;
                 else if (key.TapFlare is { } flare) outs.Add(new FlareKey(flare));
+                else if (key.TapAction is { } action)
+                {
+                    outs.Add(new AppActionKey(action, true));
+                    outs.Add(new AppActionKey(action, false));
+                }
                 else if (key.Tap is { } tap)
                 {
                     outs.Add(new ActionKey(tap, true));
@@ -257,6 +267,7 @@ public sealed class LayerCore
     {
         if (key.TapLayer is int layer) LockedLayer = LockedLayer == layer ? 0 : layer;
         else if (key.TapFlare is { } flare) outs.Add(new FlareKey(flare));
+        else if (key.TapAction is { } action) outs.Add(new AppActionKey(action, true));
         else if (key.Tap is { } tap) outs.Add(new ActionKey(tap, true));
     }
 

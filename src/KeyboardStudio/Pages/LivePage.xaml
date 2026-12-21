@@ -450,6 +450,11 @@
                                             <RadioButton x:Name="VoicePitch" Style="{StaticResource Segment}" GroupName="voice-style" Content="Pitch bars" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-pitch" ToolTip="Like a stereo's equalizer: low voices on the left column, high on the right"/>
                                         </WrapPanel>
                                         <WrapPanel Margin="0,0,0,8">
+                                            <RadioButton x:Name="VoiceOthers" Style="{StaticResource Segment}" GroupName="voice-source" Content="Others" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-others" ToolTip="The others in the call"/>
+                                            <RadioButton x:Name="VoiceMine" Style="{StaticResource Segment}" GroupName="voice-source" Content="Me" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-mine" ToolTip="Your own voice: reads only your microphone's level, never the sound"/>
+                                            <RadioButton x:Name="VoiceBoth" Style="{StaticResource Segment}" GroupName="voice-source" Content="Both" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-both" ToolTip="Everyone: your microphone's level and the others"/>
+                                        </WrapPanel>
+                                        <WrapPanel Margin="0,0,0,8">
                                             <RadioButton x:Name="VoiceAppColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="Discord's color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-app"/>
                                             <RadioButton x:Name="VoiceOneColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="One color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-one"/>
                                             <RadioButton x:Name="VoiceTwoColors" Style="{StaticResource Segment}" GroupName="voice-colors" Content="Two colors" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-two"/>

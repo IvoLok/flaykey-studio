@@ -14,12 +14,13 @@ internal static class CoreAudio
     public const int Capture = 1;  // eCapture
     public const int Console = 0;  // eConsole
 
-    public static IMMDevice? DefaultEndpoint(int flow)
+    /// <param name="role">0 console (apps), 1 multimedia, 2 communications (calls).</param>
+    public static IMMDevice? DefaultEndpoint(int flow, int role = Console)
     {
         try
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
-            return enumerator.GetDefaultAudioEndpoint(flow, Console, out var device) == 0 ? device : null;
+            return enumerator.GetDefaultAudioEndpoint(flow, role, out var device) == 0 ? device : null;
         }
         catch (COMException)
         {
@@ -28,6 +29,39 @@ internal static class CoreAudio
     }
 
     public static string? Id(IMMDevice device) => device.GetId(out var id) == 0 ? id : null;
+
+    /// <summary>The connected playback devices with their names, in Windows' order.</summary>
+    public static List<(string Id, string Name)> ActiveOutputs()
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            if (enumerator.EnumAudioEndpoints(Render, 1 /* DEVICE_STATE_ACTIVE */, out var ptr) != 0 || ptr == IntPtr.Zero) return list;
+            var devices = (IMMDeviceCollection)Marshal.GetObjectForIUnknown(ptr);
+            Marshal.Release(ptr);
+            devices.GetCount(out uint count);
+            for (uint i = 0; i < count; i++)
+                if (devices.Item(i, out var device) == 0 && Id(device) is { } id) list.Add((id, Name(device) ?? id));
+        }
+        catch (COMException) { }
+        return list;
+    }
+
+    /// <summary>The name Windows shows for a device ("Headphones (Arctis 7)").</summary>
+    public static string? Name(IMMDevice device)
+    {
+        if (device.OpenPropertyStore(0 /* STGM_READ */, out var ptr) != 0 || ptr == IntPtr.Zero) return null;
+        var store = (IPropertyStore)Marshal.GetObjectForIUnknown(ptr);
+        Marshal.Release(ptr);
+        var key = new PropertyKey { Format = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), Id = 14 }; // PKEY_Device_FriendlyName
+        if (store.GetValue(ref key, out var value) != 0) return null;
+        try { return value.Vt == 31 /* VT_LPWSTR */ ? Marshal.PtrToStringUni(value.Pointer) : null; }
+        finally { PropVariantClear(ref value); }
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant value);
 
     public static T? Activate<T>(IMMDevice device) where T : class
     {
@@ -403,4 +437,66 @@ internal interface IAudioSessionControl2
 internal interface IAudioMeterInformation
 {
     [PreserveSig] int GetPeakValue(out float peak);
+}
+
+[ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMMDeviceCollection
+{
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int Item(uint index, out IMMDevice device);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct PropertyKey
+{
+    public Guid Format;
+    public int Id;
+}
+
+/// <summary>A PROPVARIANT holding a pointer value (64-bit layout).</summary>
+[StructLayout(LayoutKind.Explicit, Size = 24)]
+internal struct PropVariant
+{
+    [FieldOffset(0)] public ushort Vt;
+    [FieldOffset(8)] public IntPtr Pointer;
+}
+
+[ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IPropertyStore
+{
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int GetAt(uint index, out PropertyKey key);
+    [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+}
+
+[ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface ISimpleAudioVolume
+{
+    [PreserveSig] int SetMasterVolume(float level, ref Guid context);
+    [PreserveSig] int GetMasterVolume(out float level);
+    [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid context);
+    [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}
+
+/// <summary>
+/// Windows' own (undocumented but stable since Windows 7) way to change the default sound device, the one the Sound
+/// settings use. Only <see cref="SetDefaultEndpoint"/> is called; the methods before it keep the vtable order.
+/// </summary>
+[ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]
+internal class PolicyConfigCom;
+
+[ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IPolicyConfig
+{
+    [PreserveSig] int GetMixFormat();
+    [PreserveSig] int GetDeviceFormat();
+    [PreserveSig] int ResetDeviceFormat();
+    [PreserveSig] int SetDeviceFormat();
+    [PreserveSig] int GetProcessingPeriod();
+    [PreserveSig] int SetProcessingPeriod();
+    [PreserveSig] int GetShareMode();
+    [PreserveSig] int SetShareMode();
+    [PreserveSig] int GetPropertyValue();
+    [PreserveSig] int SetPropertyValue();
+    [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, int role);
 }

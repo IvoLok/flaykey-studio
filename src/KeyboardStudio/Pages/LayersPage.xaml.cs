@@ -14,13 +14,13 @@ namespace KeyboardStudio.Pages;
 /// </summary>
 public partial class LayersPage : UserControl
 {
-    private enum TapKind { Normal, Nothing, Key, Mouse, Media, Macro, Layer, Flare }
+    private enum TapKind { Normal, Nothing, Key, Mouse, Media, Macro, Layer, Flare, Action }
     private enum HoldKind { None, Ctrl, Shift, Alt, Win, Key, Layer }
 
     private static readonly (string Label, TapKind Kind)[] TapKinds =
     [
         ("Its normal job", TapKind.Normal), ("Nothing (disabled)", TapKind.Nothing), ("Another key or shortcut", TapKind.Key),
-        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer), ("Turn a flare on/off", TapKind.Flare),
+        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer), ("Turn a flare on/off", TapKind.Flare), ("An app action (mic, sound, lights…)", TapKind.Action),
     ];
 
     private static readonly (string Label, HoldKind Kind)[] HoldKinds =

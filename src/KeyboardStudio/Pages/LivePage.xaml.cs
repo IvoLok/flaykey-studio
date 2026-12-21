@@ -103,6 +103,7 @@ public partial class LivePage : UserControl
         DiscordVoiceColor2Button.Color = ThemeManager.ParseColor(s.DiscordVoiceColor2, Colors.HotPink);
         (s.DiscordVoiceColors switch { VoiceColors.One => VoiceOneColor, VoiceColors.Two => VoiceTwoColors, _ => VoiceAppColor }).IsChecked = true;
         (s.DiscordVoiceStyle == VoiceStyle.Pitch ? VoicePitch : VoiceScroll).IsChecked = true;
+        (s.DiscordVoiceSource switch { VoiceSource.Mine => VoiceMine, VoiceSource.Both => VoiceBoth, _ => VoiceOthers }).IsChecked = true;
         HotkeyBox.IsChecked = s.EffectHotkeys;
         foreach (var b in _flareKeys) b.Refresh();
         foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color"), (MusicStyle.Wave, "Wave") })
@@ -325,6 +326,7 @@ public partial class LivePage : UserControl
         DiscordVoiceColor2 = Hex(DiscordVoiceColor2Button.Color),
         DiscordVoiceColors = VoiceTwoColors.IsChecked == true ? VoiceColors.Two : VoiceOneColor.IsChecked == true ? VoiceColors.One : VoiceColors.App,
         DiscordVoiceStyle = VoicePitch.IsChecked == true ? VoiceStyle.Pitch : VoiceStyle.Scroll,
+        DiscordVoiceSource = VoiceMine.IsChecked == true ? VoiceSource.Mine : VoiceBoth.IsChecked == true ? VoiceSource.Both : VoiceSource.Others,
         EffectHotkeys = HotkeyBox.IsChecked == true,
     };
 
@@ -405,6 +407,7 @@ public partial class LivePage : UserControl
         // Every flare a key can toggle, from the same list as the Key… buttons (one key may flip several).
         foreach (var (box, id) in _flareBoxes)
             if (Services.Live.FlareToggles.Find(id) is { } flare) box.IsChecked = flare.Get(s);
+        (s.DiscordVoiceSource switch { VoiceSource.Mine => VoiceMine, VoiceSource.Both => VoiceBoth, _ => VoiceOthers }).IsChecked = true; // a key may switch it
         foreach (var b in _flareKeys) b.Refresh();
         _loading = false;
         UpdateControls();

@@ -30,6 +30,16 @@ public enum LiveEffect
     WindowsAccent,
 }
 
+/// <summary>Whose voice the Discord meter shows.</summary>
+public enum VoiceSource
+{
+    /// <summary>The others in the call (what Discord plays).</summary>
+    Others,
+    /// <summary>Your own: the microphone's level only, never the sound.</summary>
+    Mine,
+    Both,
+}
+
 /// <summary>How the Discord voice meter moves.</summary>
 public enum VoiceStyle
 {
@@ -147,6 +157,7 @@ public sealed record LiveSettings
     /// <summary>The number pad shows a moving level meter while someone talks in Discord voice chat.</summary>
     public bool DiscordVoice { get; init; }
     public VoiceStyle DiscordVoiceStyle { get; init; } = VoiceStyle.Scroll;
+    public VoiceSource DiscordVoiceSource { get; init; } = VoiceSource.Others;
     public VoiceColors DiscordVoiceColors { get; init; } = VoiceColors.App;
     /// <summary>The color with <see cref="VoiceColors.One"/>, the bottom color with <see cref="VoiceColors.Two"/>.</summary>
     public string DiscordVoiceColor { get; init; } = "#5865F2";

@@ -40,6 +40,11 @@ public sealed record SoftKey
         if (on) ids.Add(id);
         return this with { TapFlare = ids.Count == 0 ? null : string.Join(",", ids) };
     }
+    /// <summary>
+    /// Does something in Windows or the app instead of typing: an id from <see cref="AppActions"/>, with its setting
+    /// after a colon ("volup:discord", "open:C:\Games\wow.exe"). Push-to-talk acts on press and on release.
+    /// </summary>
+    public string? TapAction { get; init; }
     public KeyAction? Hold { get; init; }
     public int? HoldLayer { get; init; }
 
@@ -48,7 +53,7 @@ public sealed record SoftKey
 
     /// <summary>No job at all: the key types as usual (such keys are not stored).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool HasNoJob => !IsTapHold && Tap is null && TapLayer is null && TapFlare is null;
+    public bool HasNoJob => !IsTapHold && Tap is null && TapLayer is null && TapFlare is null && TapAction is null;
 }
 
 public sealed class SoftLayer

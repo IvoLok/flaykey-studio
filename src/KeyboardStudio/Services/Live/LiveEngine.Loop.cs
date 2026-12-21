@@ -391,6 +391,27 @@ public sealed partial class LiveEngine
                             if (colors.TryGetValue(k.Led, out var c)) colors[k.Led] = c * night;
                 }
 
+                // Brightness set by a key (lights off at 0), and dark from "lock the PC" until Windows is unlocked.
+                double keyLevel = _keyBrightness;
+                if (DarkUntilUnlock)
+                {
+                    if (_locked) _sawLock = true;
+                    else if (_sawLock) DarkUntilUnlock = _sawLock = false;
+                    if (DarkUntilUnlock) keyLevel = 0;
+                }
+                if (keyLevel < 1 && !alarm)
+                {
+                    if (!effect && !alert && (BaseKnown || keyLevel == 0))
+                    {
+                        if (keyLevel > 0) EnsureBase(colors);
+                        alert = true;
+                        dimmed = keyLevel == 0 ? "Lights off (press the key again to turn them on)" : "Dimmed with a key";
+                    }
+                    if (effect || alert)
+                        foreach (var k in _keys)
+                            colors[k.Led] = keyLevel == 0 ? new Rgb(0, 0, 0) : colors.TryGetValue(k.Led, out var c) ? c * keyLevel : new Rgb(0, 0, 0);
+                }
+
                 // Just after an alert or effect: the keyboard's own colors, see Handover. Without a reading or saved
                 // per-key colors there's nothing to match, so the keyboard switches back by itself.
                 bool handover = !effect && !alert && DateTime.Now < handoverUntil

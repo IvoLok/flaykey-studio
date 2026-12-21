@@ -45,6 +45,10 @@ internal static class KeyOutput
                         if (Live.FlareToggles.Toggle(f.Id) is { } text) Controls.LayerToast.Show(text);
                     });
                     break;
+                case AppActionKey act:
+                    // Windows and app changes, on the UI thread (the hook thread must stay quick).
+                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => AppActions.Run(act.Spec, act.Down));
+                    break;
                 case ActionKey a:
                     Add(inputs, a.Action, a.Down);
                     break;

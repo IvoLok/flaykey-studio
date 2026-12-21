@@ -112,6 +112,7 @@ public sealed class FlareKeyButton : Button
     private static string? JobOf(SoftKey? k)
     {
         if (k is null || k.HasNoJob) return null;
+        if (k.TapAction is not null) return $"does \"{Services.AppActions.Describe(k.TapAction)}\"";
         if (k.TapFlare is not null) return $"turns {FlareToggles.Names(k.TapFlare)} on/off";
         if (k.TapLayer is int l) return l == 0 ? "goes back to Normal" : $"goes to {S.LayerName(l)}";
         if (k.Tap is { } tap) return tap.Describe();

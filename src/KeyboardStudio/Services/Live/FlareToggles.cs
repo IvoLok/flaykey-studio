@@ -36,6 +36,9 @@ public static class FlareToggles
     /// <summary>Raised (on the UI thread) after a key turned a flare on or off, so an open Live page can show it.</summary>
     public static event Action? Changed;
 
+    /// <summary>Tells the pages a live setting changed outside them (a key action), so they show it.</summary>
+    public static void NotifyChanged() => Changed?.Invoke();
+
     /// <summary>Flips a flare for the active keyboard, saves it and tells the live engine. Returns the popup text.</summary>
     public static string? Toggle(string ids)
     {

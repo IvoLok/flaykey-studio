@@ -253,6 +253,25 @@ internal static class LayerTests
         Outputs(core.OnKey(Ev(A, true)), "a several-flare key sends them together", new FlareKey("night,caps"));
         core.OnKey(Ev(A, false));
         Check.Eq("Night dimming + Caps Lock alert", KeyboardStudio.Services.Live.FlareToggles.Names("night,caps"), "names of a key's flares");
+        // App actions: on press, and on release too (push-to-talk); a tap of a tap/hold key does both at once.
+        core.Settings = Cfg(s => { s.Layers[0].Keys[A] = new SoftKey { TapAction = "ptt" }; s.Layers[0].Keys[C] = new SoftKey { TapAction = "volup:discord", Hold = Ctrl }; });
+        Outputs(core.OnKey(Ev(A, true)), "action key down", new AppActionKey("ptt", true));
+        Outputs(core.OnKey(Ev(A, true)), "action key repeat: nothing");
+        Outputs(core.OnKey(Ev(A, false)), "action key up", new AppActionKey("ptt", false));
+        core.OnKey(Ev(C, true));
+        Outputs(core.OnKey(Ev(C, false)), "action tapped", new AppActionKey("volup:discord", true), new AppActionKey("volup:discord", false));
+        Check.True(!new SoftKey { TapAction = "mic" }.HasNoJob, "an action-only key is kept");
+        Check.Eq(("open", "C:\\Games\\wow.exe"), KeyboardStudio.Services.AppActions.Parse("open:C:\\Games\\wow.exe"), "only the first colon splits");
+        Check.Eq("App volume up: discord", KeyboardStudio.Services.AppActions.Describe("volup:discord"), "described");
+        Check.True(KeyboardStudio.Services.AppActions.All.Select(a => a.Id).Distinct().Count() == KeyboardStudio.Services.AppActions.All.Count && KeyboardStudio.Services.AppActions.All.All(a => !a.Id.Contains(':')), "action ids are unique, without colons");
+        // Whose voice the Discord meter shows: your own is a level, so it fills every pitch bar alike.
+        var others = new[] { 0.2, 0.8, 0.1, 0.0 };
+        var mine = KeyboardStudio.Services.Live.DiscordPings.Combine(KeyboardStudio.Services.Live.VoiceSource.Mine, 0.3f, others, true, 0.12f);
+        Check.True(mine.Peak == 0.12f && mine.Bands.All(b => b == 1) && mine.BandsWork, "me: my level in every bar");
+        var both = KeyboardStudio.Services.Live.DiscordPings.Combine(KeyboardStudio.Services.Live.VoiceSource.Both, 0.3f, others, true, 0.008f);
+        Check.True(both.Peak == 0.3f && both.Bands.SequenceEqual(others), "both, me silent: the others");
+        var them = KeyboardStudio.Services.Live.DiscordPings.Combine(KeyboardStudio.Services.Live.VoiceSource.Others, 0.3f, others, false, 0.5f);
+        Check.True(them.Peak == 0.3f && !them.BandsWork, "others: my mic is ignored");
         Check.True(KeyboardStudio.Services.Live.FlareToggles.Find("night") is not null && KeyboardStudio.Services.Live.FlareToggles.All.Select(f => f.Id).Distinct().Count() == KeyboardStudio.Services.Live.FlareToggles.All.Count, "flare ids are known and unique");
         // A fresh install: every flare is off and nothing lights the keyboard until the user turns something on.
         var fresh = new KeyboardStudio.Services.Live.LiveSettings();
