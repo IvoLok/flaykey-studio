@@ -40,10 +40,14 @@ public partial class LivePage : UserControl
     private string _status = "";
     private bool _frameChanged;
     private bool _loading = true;
+    private readonly List<Controls.FlareKeyButton> _flareKeys = new();
 
     public LivePage()
     {
         InitializeComponent();
+        // A "Key…" button on each flare that a software-layer key can turn on and off.
+        foreach (var (box, id) in new (CheckBox, string)[] { (CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys") })
+            if (Controls.FlareKeyButton.Attach(box, id) is { } b) _flareKeys.Add(b);
         _engine = _device.Live;
         if (_engine is null)
         {
@@ -96,6 +100,7 @@ public partial class LivePage : UserControl
         DiscordVoiceColor2Button.Color = ThemeManager.ParseColor(s.DiscordVoiceColor2, Colors.HotPink);
         (s.DiscordVoiceColors switch { VoiceColors.One => VoiceOneColor, VoiceColors.Two => VoiceTwoColors, _ => VoiceAppColor }).IsChecked = true;
         HotkeyBox.IsChecked = s.EffectHotkeys;
+        foreach (var b in _flareKeys) b.Refresh();
         foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color") })
         {
             var rb = new RadioButton { Content = name, Tag = style, GroupName = "live-style", Style = (Style)FindResource("Segment"), IsChecked = style == s.Style };
@@ -410,6 +415,7 @@ public partial class LivePage : UserControl
         CapsBox.IsChecked = s.CapsLockAlert;
         SteamBox.IsChecked = s.SteamDownloadBar;
         HotkeyBox.IsChecked = s.EffectHotkeys;
+        foreach (var b in _flareKeys) b.Refresh();
         _loading = false;
         UpdateControls();
     }
