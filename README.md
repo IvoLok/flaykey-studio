@@ -15,7 +15,7 @@ Both stock apps are builds of the same SONiX driver, so other keyboards from tha
 
 ## Install
 
-- **Setup file:** run `KeyboardStudio-Setup.exe` from the releases. It installs for your user only (no admin rights) and uninstalls from Settings → Apps; your settings are kept.
+- **Setup file:** download `KeyboardStudio-Setup.exe` from [the latest release](https://github.com/IvoLok/keyglow-studio/releases/latest) and run it (Windows may warn about an unknown publisher because it isn't code-signed: More info → Run anyway). It installs for your user only (no admin rights) and uninstalls from Settings → Apps; your settings are kept.
 - **From source:** double-click `scripts\install.cmd` (needs the .NET 8 SDK). It runs the tests, builds and installs; run it again, or press Settings → Updates → Install update in the app, to update.
 
 Nothing is sent to a keyboard when the app starts unless you turn that on. Coming from the stock app or AK980/F108 Studio, the first start imports your remaps, macros and animations.
