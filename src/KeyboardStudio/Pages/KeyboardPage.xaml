@@ -3,14 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:KeyboardStudio.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="820" HorizontalAlignment="Left">
+        <StackPanel>
             <TextBlock Text="Keyboard options" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource PageHint}" Text="Stored in the keyboard's memory, so they apply on any computer. Sent only when you press Save."/>
-            <DockPanel Margin="0,14,0,0">
-                <Button DockPanel.Dock="Left" Style="{StaticResource Primary}" Content="Save to keyboard" Padding="20,9" Click="Save_Click"/>
-                <TextBlock x:Name="Status" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="14,0,0,0"/>
-            </DockPanel>
+            <TextBlock Style="{StaticResource PageHint}" Text="Stored in the keyboard, so they work on any computer."/>
 
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
             <TextBlock Text="Gaming locks" Style="{StaticResource Section}"/>
             <Border Style="{StaticResource Row}">
                 <DockPanel>
@@ -43,6 +45,8 @@
                 </DockPanel>
             </Border>
 
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="16,0,0,0">
             <TextBlock Text="Keys" Style="{StaticResource Section}"/>
             <Border Style="{StaticResource Row}">
                 <DockPanel>
@@ -77,6 +81,8 @@
                 </DockPanel>
             </Border>
 
+                </StackPanel>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

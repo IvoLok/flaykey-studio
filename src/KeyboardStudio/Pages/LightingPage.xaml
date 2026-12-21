@@ -5,7 +5,8 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <TextBlock x:Name="Title" Text="Built-in effects" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource PageHint}" Text="Backlight effects run on the keyboard itself, so they keep working after you close this app or unplug."/>
+            <TextBlock Style="{StaticResource PageHint}" Text="Effects run on the keyboard itself, so they keep going with the app closed."/>
+            <c:LightingProfileBox x:Name="ProfileBox" Margin="0,16,0,0"/>
 
             <!-- Shown while steady flares are drawn over the keyboard: the effect is there, just covered. -->
             <Border x:Name="CoveredNotice" Visibility="Collapsed" Margin="0,16,0,0" Padding="16,10" CornerRadius="8" BorderThickness="1"
@@ -79,15 +80,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Margin="16,0,0,0">
-                    <c:LightingProfileBox x:Name="ProfileBox" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <CheckBox x:Name="LiveBox" Content="Show each change on the keyboard right away" ToolTip="Effects run inside the keyboard, so each change is written to it (about a second after you stop changing). Off: nothing is written until you press Save above." Click="Live_Click"/>
-                            <CheckBox x:Name="RestoreBox" Content="Re-apply on connect" ToolTip="Send this effect again whenever the keyboard is plugged in" Margin="0,8,0,0" Click="Restore_Click"/>
-                            <TextBlock x:Name="ApplyStatus" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,12">
                                 <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Color}"/>
@@ -95,6 +88,13 @@
                             </DockPanel>
                             <c:ColorPicker x:Name="Picker"/>
                             <TextBlock x:Name="ColorNote" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <CheckBox x:Name="LiveBox" Content="Show changes right away" ToolTip="Effects run inside the keyboard, so each change is written to it (about a second after you stop changing). Off: send them with the bar at the bottom of the window." Click="Live_Click"/>
+                            <CheckBox x:Name="RestoreBox" Content="Re-apply on connect" ToolTip="Send this effect again whenever the keyboard is plugged in" Margin="0,8,0,0" Click="Restore_Click"/>
+                            <TextBlock x:Name="ApplyStatus" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

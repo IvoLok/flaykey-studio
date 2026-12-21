@@ -318,15 +318,6 @@ public partial class KeysPage : UserControl
 
     // ------------------------------------------------------------ buttons
 
-    private async void Apply_Click(object sender, RoutedEventArgs e)
-    {
-        StopCapture();
-        Status.Text = "Writing both layers…";
-        // The service records what was sent and keeps a backup of the previous layers.
-        bool ok = await App.Keyboard.SetKeyMapsAsync(App.Device.KeyMapTop, App.Device.KeyMapFn);
-        Status.Text = ok ? "Remaps are on the keyboard." : App.Keyboard.Status;
-        Refresh();
-    }
 
     // ------------------------------------------------------------ search
 
@@ -396,12 +387,12 @@ public partial class KeysPage : UserControl
             .Select(kv => Board.Layout.ByIndex(kv.Key)?.Name ?? $"key {kv.Key}").ToList();
         string msg = $"Copy {copy.Count} remap{(copy.Count == 1 ? "" : "s")} to {targetName}?"
                      + (replaced.Count > 0 ? $"\n\nThis replaces what {string.Join(", ", replaced.Take(6))}{(replaced.Count > 6 ? $" and {replaced.Count - 6} more" : "")} already {(replaced.Count == 1 ? "does" : "do")} there." : "")
-                     + "\n\nOther keys there stay as they are. Nothing is sent until you press Apply.";
+                     + "\n\nOther keys there stay as they are.";
         if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         foreach (var (index, action) in copy) target[index] = action;
         Save();
         Refresh();
-        Status.Text = $"Copied {copy.Count} to {targetName}. Press Apply to send it.";
+        Status.Text = $"Copied {copy.Count} to {targetName}. Send it with the bar at the bottom.";
     }
 
     private void ResetLayer_Click(object sender, RoutedEventArgs e)
@@ -410,7 +401,7 @@ public partial class KeysPage : UserControl
         Save();
         Refresh();
         if (_key is not null) Select(_key);
-        Status.Text = "Layer reset here. Press Apply to send it.";
+        Status.Text = "Layer reset here. Send it with the bar at the bottom.";
     }
 
     private void ResetAll_Click(object sender, RoutedEventArgs e)
@@ -420,7 +411,7 @@ public partial class KeysPage : UserControl
         Save();
         Refresh();
         if (_key is not null) Select(_key);
-        Status.Text = "All remaps cleared here. Press Apply to send them.";
+        Status.Text = "All remaps cleared here. Send them with the bar at the bottom.";
     }
 
     private void Import_Click(object sender, RoutedEventArgs e)

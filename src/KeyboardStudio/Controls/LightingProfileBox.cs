@@ -6,20 +6,29 @@ using KeyboardStudio.Services;
 namespace KeyboardStudio.Controls;
 
 /// <summary>
-/// The lighting profile being edited, as on the Macros page: pick another (switches to it), whether the changes are
-/// saved and on the keyboard, Save (keeps them in the profile and puts them on the keyboard), Undo changes, New profile….
-/// Used on the Effects and Per-key colors pages.
+/// The lighting profile being edited, as one strip at the top of the Per-key colors and Built-in effects tabs: pick
+/// another (switches to it), whether the changes are saved, Save (into the profile only: the bar at the bottom of the
+/// window writes to the keyboard), Undo, New…, and Live only with "Put on the keyboard" (the one write of its own,
+/// since live-only lighting is never offered by the bar).
 /// </summary>
 public sealed class LightingProfileBox : Border
 {
-    private readonly ComboBox _box = new() { Margin = new Thickness(0, 8, 0, 0) };
-    private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), FontWeight = FontWeights.SemiBold };
-    private readonly Button _save = new() { Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 10, 0, 0) };
-    private readonly Button _undo = new() { Content = "Undo changes", Margin = new Thickness(0, 0, 6, 6) };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _uses = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly Button _put = new() { Content = "Put on the keyboard", Margin = new Thickness(0, 0, 6, 6), ToolTip = "Write these colors to the keyboard once, so it shows them without the app too" };
-    private readonly CheckBox _liveOnly = new() { Content = new TextBlock { Text = "Live only: the app shows per-key colors, nothing is written", TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly ComboBox _box = new() { Width = 220, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _state = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), FontWeight = FontWeights.SemiBold };
+    private readonly Button _save = new() { Content = "Save", MinWidth = 72, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _undo = new() { Content = "Undo", Margin = new Thickness(8, 0, 0, 0), ToolTip = "Back to what is saved in this profile" };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _uses = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly Button _put = new()
+    {
+        Content = "Put on the keyboard", Padding = new Thickness(18, 8, 18, 8), Margin = new Thickness(12, 0, 0, 0),
+        ToolTip = "Write these colors to the keyboard once, so it shows them with the app closed too",
+    };
+    private readonly CheckBox _liveOnly = new()
+    {
+        Content = "Live only", Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+        ToolTip = "On: the app shows your per-key colors while it runs, and saving or switching profiles writes nothing to the keyboard. With the app closed, the keyboard shows what is stored on it.",
+    };
     private bool _loading;
 
     /// <summary>The lighting in the settings changed (switch, undo, new): the page shows it again.</summary>
@@ -32,31 +41,34 @@ public sealed class LightingProfileBox : Border
     {
         SetResourceReference(StyleProperty, "Card");
         _status.SetResourceReference(StyleProperty, "Hint");
+        // The status line takes no room while it has nothing to say.
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
+            .AddValueChanged(_status, (_, _) => _status.Visibility = string.IsNullOrEmpty(_status.Text) ? Visibility.Collapsed : Visibility.Visible);
         _uses.SetResourceReference(StyleProperty, "Hint");
-        _save.SetResourceReference(StyleProperty, "Primary");
+        _put.SetResourceReference(StyleProperty, "Primary");
         AutomationProperties.SetName(_box, "Lighting profile being edited");
         AutomationProperties.SetAutomationId(_save, "lighting-save");
+        AutomationProperties.SetAutomationId(_put, "lighting-put");
         AutomationProperties.SetName(_liveOnly, "Live only lighting");
-        var title = new TextBlock { Text = "Lighting profile" };
-        title.SetResourceReference(StyleProperty, "CardTitle");
-        var newButton = new Button { Content = "New profile…", Margin = new Thickness(0, 0, 6, 6), ToolTip = "A new lighting profile from the colors you see now" };
-        var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        buttons.Children.Add(_put);
-        buttons.Children.Add(_undo);
-        buttons.Children.Add(newButton);
-        var hint = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
-            Text = "Your changes show on the keyboard as you make them (per-key colors over USB). Save keeps them in this profile and writes them to the keyboard.",
-        };
-        hint.SetResourceReference(StyleProperty, "Hint");
+        var title = new TextBlock { Text = "Profile", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), FontWeight = FontWeights.SemiBold };
+        var newButton = new Button { Content = "New…", Margin = new Thickness(8, 0, 0, 0), ToolTip = "A new lighting profile from what you see now" };
+        // One row: [Profile ▾  state  uses]  ...  [Save Undo New…  Live only  Put on the keyboard]; it wraps on narrow windows.
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var e in new UIElement[] { _save, _undo, newButton, _liveOnly, _put }) right.Children.Add(e);
+        var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        foreach (var e in new UIElement[] { title, _box, _state, _uses }) left.Children.Add(e);
+        var row = new DockPanel();
+        DockPanel.SetDock(right, Dock.Right);
+        row.Children.Add(right);
+        row.Children.Add(left);
         var panel = new StackPanel();
-        _liveOnly.ToolTip = "Per-key colors are drawn by KeyGlow over USB while it runs: saving and switching profiles write nothing. With the app closed (or the PC asleep) the keyboard shows the lighting stored on it.";
-        foreach (var e in new UIElement[] { title, _box, _uses, _state, _save, buttons, _status, _liveOnly, hint }) panel.Children.Add(e);
+        panel.Children.Add(row);
+        panel.Children.Add(_status);
+        Padding = new Thickness(16, 12, 16, 12);
         Child = panel;
 
         _box.SelectionChanged += async (_, _) => await PickAsync();
-        _save.Click += async (_, _) => await SaveAsync();
+        _save.Click += (_, _) => Save();
         _undo.Click += async (_, _) => await UndoAsync();
         _put.Click += async (_, _) => await PutAsync();
         _liveOnly.Click += (_, _) => { S.LiveOnlyLighting = _liveOnly.IsChecked == true; S.Save(); Refresh(); };
@@ -78,47 +90,38 @@ public sealed class LightingProfileBox : Border
         _loading = true;
         _box.Items.Clear();
         foreach (var p in S.ProfilesOf(ProfileKind.Lighting)) _box.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p.Name });
-        if (_box.Items.Count == 0) _box.Items.Add(new ComboBoxItem { Content = "(no profile yet: press New profile…)", Tag = null, IsEnabled = false });
+        if (_box.Items.Count == 0) _box.Items.Add(new ComboBoxItem { Content = "(none yet)", Tag = null, IsEnabled = false });
         _box.SelectedItem = _box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == S.ActiveLightingProfile);
         _loading = false;
 
         // One lighting profile holds either per-key colors or an effect: say which, and what editing here does.
         bool perKey = S.ActiveLighting == LightingKind.PerKey;
         string effect = Sonix.Keyboard.LightMode.For(App.Model).FirstOrDefault(m => m.Id == S.Light.Mode)?.Name ?? "an effect";
-        _uses.Text = (perKey ? "Uses per-key colors." : $"Uses the effect: {effect}.")
-                     + (ForPerKey && !perKey ? " Painting here switches it to per-key colors."
-                        : !ForPerKey && perKey ? " Picking an effect here switches it from per-key colors to that effect." : "");
+        _uses.Text = perKey ? "Per-key colors" : $"Effect: {effect}";
+        _uses.ToolTip = ForPerKey && !perKey ? "Painting switches this profile to per-key colors."
+            : !ForPerKey && perKey ? "Picking an effect switches this profile to that effect." : null;
 
         bool unsaved = S.Unsaved(SetupSection.Lighting);
         bool onKeyboard = S.StateOf(SetupSection.Lighting) == SectionState.Sent;
         bool live = ProfileManager.LiveOnly(Context);
-        _state.Text = (unsaved ? "● Unsaved changes" : S.ActiveLightingProfile is { } n ? $"✓ Saved in “{n}”" : "Not in a profile")
-                      + (onKeyboard ? " · on the keyboard" : live ? " · shown live by the app" : " · not written to the keyboard yet");
-        _state.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !onKeyboard && !live ? "Warn" : "Good");
-        // Live only: Save keeps it in the profile and writes nothing; Put on the keyboard writes, when asked.
-        _save.Content = unsaved ? "Save" : onKeyboard || live ? "Saved" : "Write to the keyboard";
-        _save.IsEnabled = unsaved || !onKeyboard && !live;
+        bool inProfile = S.ActiveLightingProfile is not null;
+        _state.Text = unsaved ? "● Unsaved" : !inProfile ? "Not in a profile" : onKeyboard ? "✓ Saved · on the keyboard" : live ? "✓ Saved · shown live" : "✓ Saved";
+        _state.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !inProfile ? "Warn" : "Good");
+        // Save only stores in the profile; writing is the bar at the bottom of the window (or Put on the keyboard, live only).
+        _save.Content = unsaved ? "Save" : "Saved";
+        _save.IsEnabled = unsaved && inProfile;
+        _save.ToolTip = inProfile ? "Keep these changes in the profile" : "Make a profile first (New…)";
         _put.Visibility = live && !onKeyboard ? Visibility.Visible : Visibility.Collapsed;
         _undo.IsEnabled = unsaved;
         _liveOnly.IsChecked = S.LiveOnlyLighting;
         _liveOnly.Visibility = Context?.Live is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async Task SaveAsync()
+    /// <summary>Into the profile only: writing to the keyboard is the bar at the bottom of the window.</summary>
+    private void Save()
     {
         S.SaveSection(SetupSection.Lighting);
-        string where = S.ActiveLightingProfile is { } n ? $"Saved in “{n}”" : "Saved";
-        if (ProfileManager.LiveOnly(Context))
-            _status.Text = $"{where}. Shown live by the app, nothing written (Put on the keyboard keeps it without the app).";
-        else if (!App.Keyboard.IsConnected)
-            _status.Text = $"{where}. The keyboard isn't connected: press the button again once it is.";
-        else
-        {
-            _status.Text = $"{where}. Writing it to the keyboard…";
-            Refresh();
-            bool ok = await App.Keyboard.SendSetupAsync(Profile.Part(S.CurrentSetup(), ProfileKind.Lighting), "Lighting");
-            _status.Text = ok ? $"{where} and on the keyboard." : App.Keyboard.Status;
-        }
+        _status.Text = "";
         Refresh();
     }
 

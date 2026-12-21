@@ -839,6 +839,13 @@ internal static class AppTests
             Check.True(DeviceSettings.Load(KeyboardModel.Ak980).LiveOnlyLighting, "older settings: live-only switched on");
             File.WriteAllText(file, """{"LiveOnlyLighting":false,"LiveOnlyDefaulted":true,"StockKeysImported":true}""");
             Check.True(!DeviceSettings.Load(KeyboardModel.Ak980).LiveOnlyLighting, "turned off by the user: stays off");
+
+            // Never written by the app: not "not sent" as loaded, but edits after that are (the bar offers to send them).
+            File.WriteAllText(file, """{"StockKeysImported":true}""");
+            var fresh = DeviceSettings.Load(KeyboardModel.Ak980);
+            Check.True(!fresh.NotSent().Contains(SetupSection.Options), "unknown options: nothing to send yet");
+            fresh.KeyboardOptions = fresh.KeyboardOptions with { DisableWinKey = !fresh.KeyboardOptions.DisableWinKey };
+            Check.True(fresh.NotSent().Contains(SetupSection.Options), "changed options are offered by the bar");
         }
         finally
         {

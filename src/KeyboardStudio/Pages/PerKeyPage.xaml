@@ -5,7 +5,8 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <TextBlock x:Name="Title" Text="Per-key colors" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource PageHint}" Text="Paint keys by clicking or dragging: the keyboard shows it as you paint. Save (on the right) keeps the colors in your lighting profile and writes them; that switches the keyboard to its static per-key mode (pick one on Built-in effects to go back)."/>
+            <TextBlock Style="{StaticResource PageHint}" Text="Click or drag to paint keys. The keyboard shows it as you paint."/>
+            <c:LightingProfileBox x:Name="ProfileBox" ForPerKey="True" Margin="0,16,0,0"/>
 
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
@@ -94,7 +95,6 @@
                             <TextBlock x:Name="Status" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
-                    <c:LightingProfileBox x:Name="ProfileBox" ForPerKey="True" Margin="0,16,0,0"/>
                 </StackPanel>
             </Grid>
         </StackPanel>

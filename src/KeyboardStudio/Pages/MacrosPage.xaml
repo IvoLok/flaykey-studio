@@ -16,16 +16,38 @@
         <StackPanel>
             <TextBlock Text="Macros" Style="{StaticResource H1}"/>
             <TextBlock Style="{StaticResource PageHint}" TextWrapping="Wrap"
-                       Text="Recorded key and mouse sequences. They belong to a keys &amp; macros profile (picked on the right): changes go into the profile and onto the keyboard when you press Save."/>
+                       Text="Recorded key and mouse sequences. Each keys &amp; macros profile has its own; give them to keys on Remap keys or Layers."/>
+
+            <!-- The keys & macros profile, one strip at the top as on the Lighting tabs. Save keeps the changes in the
+                 profile; the bar at the bottom of the window writes them to the keyboard. -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="16,12">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="SaveButton" MinWidth="72" Click="Save_Click" AutomationProperties.AutomationId="macros-save" ToolTip="Keep these macros in the profile">
+                                <TextBlock x:Name="SaveText" Text="Save"/>
+                            </Button>
+                            <Button x:Name="UndoButton" Content="Undo" Margin="8,0,0,0" Click="Undo_Click" ToolTip="Back to the macros as last saved in this profile"/>
+                            <Button Content="New…" Margin="8,0,0,0" Click="NewKeys_Click" ToolTip="A new keys &amp; macros profile, for another set of macros"/>
+                        </StackPanel>
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="Profile" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <ComboBox x:Name="KeysProfileBox" Width="220" VerticalAlignment="Center" SelectionChanged="KeysProfile_Changed" AutomationProperties.Name="Keys and macros profile being edited"/>
+                            <TextBlock x:Name="ProfileState" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold"/>
+                        </WrapPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="Status" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
 
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="270"/>
-                    <ColumnDefinition/>
                     <ColumnDefinition Width="290"/>
+                    <ColumnDefinition/>
                 </Grid.ColumnDefinitions>
 
-                <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel VerticalAlignment="Top">
+                <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,12">
                             <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="New_Click" Padding="10,5" AutomationProperties.Name="New">
@@ -86,6 +108,18 @@
                                    Text="The number is the macro's slot on the keyboard. Keys follow their macro when you reorder."/>
                     </StackPanel>
                 </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Storage}"/>
+                                <TextBlock Text="Keyboard memory" Style="{StaticResource CardTitle}"/>
+                            </DockPanel>
+                            <ProgressBar x:Name="MemoryBar" Height="6" Maximum="2700"/>
+                            <TextBlock x:Name="MemoryText" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            <c:LabeledSlider x:Name="DefaultDelay" Label="Default delay" Minimum="10" Maximum="500" Integer="True" Format="{}{0:0} ms" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <Border Grid.Column="1" Style="{StaticResource Card}" Margin="16,0,0,0" VerticalAlignment="Top">
                     <StackPanel x:Name="EditorPanel" IsEnabled="False">
@@ -145,40 +179,6 @@
                         </DockPanel>
                     </StackPanel>
                 </Border>
-
-                <StackPanel Grid.Column="2" Margin="16,0,0,0">
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="Keys &amp; macros profile" Style="{StaticResource CardTitle}"/>
-                            <ComboBox x:Name="KeysProfileBox" Margin="0,8,0,0" SelectionChanged="KeysProfile_Changed" AutomationProperties.Name="Keys and macros profile being edited"/>
-                            <TextBlock x:Name="ProfileState" TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="SemiBold"/>
-                            <Button x:Name="SaveButton" Style="{StaticResource Primary}" Padding="14,9" Margin="0,10,0,0" Click="Save_Click" AutomationProperties.AutomationId="macros-save">
-                                <StackPanel Orientation="Horizontal">
-                                    <c:FluentIcon Style="{StaticResource BtnIcon}" Regular="{StaticResource Ic.ArrowUpload}"/>
-                                    <TextBlock x:Name="SaveText" Text="Save"/>
-                                </StackPanel>
-                            </Button>
-                            <WrapPanel Margin="0,8,0,0">
-                                <Button x:Name="UndoButton" Content="Undo changes" Margin="0,0,6,6" Click="Undo_Click" ToolTip="Back to the macros as last saved in this profile"/>
-                                <Button Content="New profile…" Margin="0,0,6,6" Click="NewKeys_Click" ToolTip="A new keys &amp; macros profile, to make another set of macros"/>
-                            </WrapPanel>
-                            <TextBlock x:Name="Status" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                       Text="Each keys &amp; macros profile has its own macros. Save keeps your changes in the profile above and puts them on the keyboard (that replaces every macro on it). Picking another profile here switches to it. Give macros to keys on the Remap keys or Layers page."/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,10">
-                                <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.Storage}"/>
-                                <TextBlock Text="Keyboard memory" Style="{StaticResource CardTitle}"/>
-                            </DockPanel>
-                            <ProgressBar x:Name="MemoryBar" Height="6" Maximum="2700"/>
-                            <TextBlock x:Name="MemoryText" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            <c:LabeledSlider x:Name="DefaultDelay" Label="Default delay" Minimum="10" Maximum="500" Integer="True" Format="{}{0:0} ms" Margin="0,12,0,0"/>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
             </Grid>
         </StackPanel>
     </ScrollViewer>

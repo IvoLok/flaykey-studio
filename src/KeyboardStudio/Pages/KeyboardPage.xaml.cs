@@ -18,6 +18,8 @@ public partial class KeyboardPage : UserControl
         "Level 5: wired ~17-18 ms, 2.4 GHz ~19-21 ms, Bluetooth ~27-28 ms. Use this if keys double-type.",
     ];
 
+    private bool _loading = true;
+
     public KeyboardPage()
     {
         InitializeComponent();
@@ -37,13 +39,18 @@ public partial class KeyboardPage : UserControl
             ResponsePanel.Children.Add(rb);
         }
         ResponseInfo.Text = ResponseInfoText[Math.Clamp(o.KeyResponse, 1, 5) - 1];
+        foreach (var box in new[] { NoWin, NoAltTab, NoAltF4, FnSwitch }) { box.Checked += (_, _) => Store(); box.Unchecked += (_, _) => Store(); }
+        foreach (var rb in SleepPanel.Children.OfType<RadioButton>().Concat(ResponsePanel.Children.OfType<RadioButton>())) rb.Checked += (_, _) => Store();
+        _loading = false;
     }
 
     private static int Selected(Panel p, int fallback) =>
         p.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as int? ?? fallback;
 
-    private async void Save_Click(object sender, RoutedEventArgs e)
+    /// <summary>Each change is stored right away; the bar at the bottom of the window sends it to the keyboard.</summary>
+    private void Store()
     {
+        if (_loading) return;
         var o = new KeyboardOptions
         {
             DisableWinKey = NoWin.IsChecked == true,
@@ -55,7 +62,5 @@ public partial class KeyboardPage : UserControl
         };
         App.Device.KeyboardOptions = o;
         App.Device.Save();
-        Status.Text = "Saving...";
-        Status.Text = await App.Keyboard.SetOptionsAsync(o) ? "Saved to the keyboard." : App.Keyboard.Status;
     }
 }

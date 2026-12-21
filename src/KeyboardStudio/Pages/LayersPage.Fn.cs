@@ -36,7 +36,7 @@ public partial class LayersPage
         bool any = want.Any(kv => fn.TryGetValue(kv.Key, out var a) && a == kv.Value);
         bool sent = App.Device.KeysHash() == App.Device.KeysAppliedHash;
         FnStatus.Text = saved && sent ? $"Set up on the {App.Model.ShortName}: Fn + 1–5 send F13–F17."
-            : saved ? "Saved here but not on the keyboard yet: press 'Set up Fn + 1–5' again (or Apply on Remap keys)."
+            : saved ? "Saved here but not on the keyboard yet: press 'Set up Fn + 1–5' again (or send it with the bar at the bottom)."
             : $"Not set up on the {App.Model.ShortName} yet. One-time step, writes the keyboard's Fn layer (a backup is kept).";
         FnSetupButton.Content = saved && sent ? "Set up again" : "Set up Fn + 1–5";
         FnRemoveButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
@@ -79,7 +79,7 @@ public partial class LayersPage
         if (!App.Keyboard.IsConnected)
         {
             UpdateFn();
-            FnStatus.Text = "Removed here; it's written to the keyboard when you press Apply on Remap keys with the keyboard connected.";
+            FnStatus.Text = "Removed here; send it with the bar at the bottom to take it off the keyboard.";
             return;
         }
         if (MessageBox.Show(Window.GetWindow(this), "Write the key layers without Fn + 1–5 to the keyboard now? (Fn + 1–5 go back to their normal job.)",

@@ -70,6 +70,11 @@ public sealed class DeviceSettings
 
     /// <summary>What the app last wrote successfully, per section (null sections: not known). Kept up to date by <see cref="KeyboardService"/>.</summary>
     public KeyboardSetup OnKeyboard { get; set; } = new();
+    /// <summary>
+    /// For sections the app has never written (so it doesn't know what the keyboard holds): what they looked like when the
+    /// app first saw them. Changed since then counts as not sent, so the bar at the bottom offers to send it.
+    /// </summary>
+    public Dictionary<SetupSection, string?> UnknownBaseline { get; set; } = new();
 
     // Profiles: lighting profiles and keys & macros profiles hold the setup; a general profile is a pair of them. The
     // active lighting and keys profiles always mirror the current setup (see Save).
@@ -245,6 +250,13 @@ public sealed class DeviceSettings
             save = true;
         }
         // Live-only lighting became the default (fewest writes): on once for older settings too; the user can turn it off.
+        // Sections never written by the app: remember how they look now, so later edits count as not sent.
+        var now = s.CurrentSetup();
+        foreach (var section in KeyboardSetup.AllSections.Where(x => !s.OnKeyboard.Has(x) && !s.UnknownBaseline.ContainsKey(x)))
+        {
+            s.UnknownBaseline[section] = now.Fingerprint(section);
+            save = true;
+        }
         if (!s.LiveOnlyDefaulted)
         {
             s.LiveOnlyDefaulted = true;
@@ -323,6 +335,7 @@ public sealed class DeviceSettings
         {
             SetupSection.Keys when KeysAppliedHash is not null => KeysAppliedHash == KeysHash() ? SectionState.Sent : SectionState.NotSent,
             SetupSection.Macros when MacrosAppliedHash is not null => MacrosAppliedHash == MacrosHash() ? SectionState.Sent : SectionState.NotSent,
+            _ when UnknownBaseline.TryGetValue(s, out var seen) && seen != current.Fingerprint(s) => SectionState.NotSent,
             _ => SectionState.Unknown,
         };
     }

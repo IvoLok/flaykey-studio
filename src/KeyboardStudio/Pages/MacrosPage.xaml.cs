@@ -19,6 +19,9 @@ public partial class MacrosPage : UserControl
     public MacrosPage()
     {
         InitializeComponent();
+        // The status line under the profile strip takes no room while it has nothing to say.
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
+            .AddValueChanged(Status, (_, _) => Status.Visibility = string.IsNullOrEmpty(Status.Text) ? Visibility.Collapsed : Visibility.Visible);
         DefaultDelay.Value = 30;
         DelaySlider.ValueChanged += (_, _) => SetSelectedDelays((int)DelaySlider.Value);
         // Back on the page: the profile may have been switched elsewhere meanwhile.
@@ -411,22 +414,22 @@ public partial class MacrosPage : UserControl
         _loading = true;
         KeysProfileBox.Items.Clear();
         foreach (var p in s.ProfilesOf(ProfileKind.Keys)) KeysProfileBox.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p.Name });
-        if (KeysProfileBox.Items.Count == 0) KeysProfileBox.Items.Add(new ComboBoxItem { Content = "(no profile yet: press New profile…)", Tag = null, IsEnabled = false });
+        if (KeysProfileBox.Items.Count == 0) KeysProfileBox.Items.Add(new ComboBoxItem { Content = "(none yet)", Tag = null, IsEnabled = false });
         KeysProfileBox.SelectedItem = KeysProfileBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == s.ActiveKeyProfile);
         _loading = false;
 
         bool unsaved = s.MacrosUnsaved;
         bool onKeyboard = s.MacrosHash() == s.MacrosAppliedHash;
-        string name = s.ActiveKeyProfile is { } n ? $"“{n}”" : "no profile";
-        ProfileState.Text = (unsaved ? "● Unsaved changes" : s.ActiveKeyProfile is null ? "Not in a profile" : $"✓ Saved in {name}")
-                            + (onKeyboard ? " · on the keyboard" : " · not on the keyboard yet");
-        ProfileState.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !onKeyboard ? "Warn" : "Good");
-        SaveText.Text = unsaved ? "Save" : onKeyboard ? "Saved" : "Put on the keyboard";
-        SaveButton.IsEnabled = unsaved || !onKeyboard;
+        ProfileState.Text = (unsaved ? "● Unsaved" : s.ActiveKeyProfile is null ? "Not in a profile" : "✓ Saved")
+                            + (onKeyboard ? " · on the keyboard" : "");
+        ProfileState.SetResourceReference(TextBlock.ForegroundProperty, unsaved || s.ActiveKeyProfile is null ? "Warn" : "Good");
+        // Save only stores in the profile: the bar at the bottom of the window writes to the keyboard.
+        SaveText.Text = unsaved ? "Save" : "Saved";
+        SaveButton.IsEnabled = unsaved;
         UndoButton.IsEnabled = unsaved;
     }
 
-    private async void Save_Click(object sender, RoutedEventArgs e)
+    private void Save_Click(object sender, RoutedEventArgs e)
     {
         StopRecording();
         if (MacroCodec.Used(Macros) > MacroCodec.BudgetBytes)
@@ -435,17 +438,7 @@ public partial class MacrosPage : UserControl
             return;
         }
         App.Device.SaveMacros();
-        string where = App.Device.ActiveKeyProfile is { } n ? $"Saved in “{n}”" : "Saved";
-        if (!App.Keyboard.IsConnected)
-            Status.Text = $"{where}. The keyboard isn't connected: press the button again once it is.";
-        else
-        {
-            Status.Text = $"{where}. Putting them on the keyboard…";
-            ShowProfile();
-            // The service records what was sent and keeps a backup of the previous macros.
-            bool ok = await App.Keyboard.SetMacrosAsync(Macros.ToList());
-            Status.Text = ok ? $"{where} and on the keyboard ({Macros.Count} macro(s))." : App.Keyboard.Status;
-        }
+        Status.Text = "";
         ShowProfile();
         UpdateMemory();
     }
@@ -508,7 +501,7 @@ public partial class MacrosPage : UserControl
         if (s.Active is { } g) g.KeyProfile = p.Name;
         s.Save();
         RefreshList(0);
-        Status.Text = $"Made “{p.Name}”. Make its macros, then press Save to put them on the keyboard.";
+        Status.Text = $"Made “{p.Name}”. Make its macros, then Save.";
     }
 
     private bool Confirm(string text) =>
