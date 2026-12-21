@@ -30,6 +30,15 @@ public enum LiveEffect
     WindowsAccent,
 }
 
+/// <summary>How the Discord voice meter moves.</summary>
+public enum VoiceStyle
+{
+    /// <summary>Loudness scrolling right to left across the columns.</summary>
+    Scroll,
+    /// <summary>Equalizer bars: low voices on the left column, high on the right.</summary>
+    Pitch,
+}
+
 /// <summary>How the voice meter is colored.</summary>
 public enum VoiceColors
 {
@@ -137,6 +146,7 @@ public sealed record LiveSettings
     public int NightLevel { get; init; } = 30;
     /// <summary>The number pad shows a moving level meter while someone talks in Discord voice chat.</summary>
     public bool DiscordVoice { get; init; }
+    public VoiceStyle DiscordVoiceStyle { get; init; } = VoiceStyle.Scroll;
     public VoiceColors DiscordVoiceColors { get; init; } = VoiceColors.App;
     /// <summary>The color with <see cref="VoiceColors.One"/>, the bottom color with <see cref="VoiceColors.Two"/>.</summary>
     public string DiscordVoiceColor { get; init; } = "#5865F2";

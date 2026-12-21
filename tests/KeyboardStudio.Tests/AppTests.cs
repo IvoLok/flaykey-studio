@@ -884,6 +884,16 @@ internal static class AppTests
         int Loudest(double hz) { var b = Bars(Play(Tone(hz, 0.5), 1)); return Array.IndexOf(b, b.Max()); }
         int low = Loudest(80), mid = Loudest(1000), high = Loudest(8000);
         Check.True(low < 7 && mid is > 9 and < 17 && high > 18, $"loudest bars: 80 Hz → {low}, 1 kHz → {mid}, 8 kHz → {high} (of 24)");
+
+        // Discord pitch bars: 4 columns over voices (80 Hz .. 5 kHz); a deep voice fills the left one, a sharp "s" the right one.
+        int Column(double hz)
+        {
+            var s = Play(Tone(hz, 0.3), 1, new Spectrum(80, 5000));
+            var cols = Enumerable.Range(0, 4).Select(c => s.Range(c / 4.0, (c + 1) / 4.0)).ToArray();
+            return Array.IndexOf(cols, cols.Max());
+        }
+        int deep = Column(120), sharp = Column(4000);
+        Check.True(deep == 0 && sharp == 3, $"voice columns: 120 Hz → {deep}, 4 kHz → {sharp} (of 4)");
     }
 
     private static void SpectrumSilence()

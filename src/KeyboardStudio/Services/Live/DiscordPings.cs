@@ -76,6 +76,19 @@ public static class DiscordPings
 
     private static double _voiceLevel;
 
+    /// <summary>The pitch bars: one per number-pad column, low voices first.</summary>
+    public const int VoiceBands = 4;
+
+    /// <summary>How loud each pitch range of the voices is now, 0..1 (all 0 without the Discord-only capture). Read by the engines.</summary>
+    public static double[] VoicePitch => Volatile.Read(ref _bands);
+
+    private static double[] _bands = new double[VoiceBands];
+
+    /// <summary>Whether Discord's voice is captured on its own right now (so the pitch bars work).</summary>
+    public static bool PitchWorks => Volatile.Read(ref _pitchWorks);
+
+    private static bool _pitchWorks;
+
     /// <summary>What a process's audio is: Discord's message sounds (the audio helper), Discord voice chat (its other processes), or another app's sound.</summary>
     private enum Kind { None, Pings, Voice, Other }
 
@@ -84,6 +97,11 @@ public static class DiscordPings
         var kinds = new Dictionary<uint, Kind>();
         var streams = new List<(uint Pid, Kind Kind, IAudioMeterInformation Meter, PingDetector Detector)>();
         var voice = new VoiceMeter();
+        LoopbackCapture? capture = null;
+        uint capturePid = 0;
+        var pitch = new Spectrum(80, 5000); // voices: from a deep voice to the sharp "s"
+        var samples = new float[1024];
+        var bands = new double[VoiceBands];
         var clock = Stopwatch.StartNew();
         long nextScan = 0;
         while (true)
@@ -94,6 +112,9 @@ public static class DiscordPings
                 if (!pings && !talk)
                 {
                     streams.Clear();
+                    capture?.Dispose();
+                    capture = null;
+                    capturePid = 0;
                     Volatile.Write(ref _voiceLevel, 0);
                     Thread.Sleep(1000);
                     continue;
@@ -104,17 +125,42 @@ public static class DiscordPings
                     Scan(streams, kinds);
                     nextScan = now + 3000;
                 }
-                bool ping = false;
+                bool ping = false, pingSounding = false;
                 float loudest = 0, others = 0;
                 foreach (var (_, kind, meter, detector) in streams)
                 {
                     if (meter.GetPeakValue(out float peak) != 0) continue;
-                    if (kind == Kind.Pings && detector.Feed(peak, now)) ping = true;
+                    if (kind == Kind.Pings)
+                    {
+                        pingSounding |= peak > 0.01f;
+                        if (detector.Feed(peak, now)) ping = true;
+                    }
                     else if (kind == Kind.Voice) loudest = Math.Max(loudest, peak);
                     else if (kind == Kind.Other) others += peak;
                 }
                 if (ping && pings) Pulse();
-                Volatile.Write(ref _voiceLevel, talk ? voice.Feed(VoicePeak(loudest, others)) : 0);
+                float voicePeak = VoicePeak(loudest, others);
+                // Best: hear only what Discord's voice process plays (see ProcessAudio). The levels above stay as the
+                // fallback where Windows can't capture one app.
+                uint voicePid = talk ? streams.FirstOrDefault(s => s.Kind == Kind.Voice).Pid : 0;
+                if (voicePid != capturePid)
+                {
+                    capture?.Dispose();
+                    capture = voicePid == 0 ? null : new LoopbackCapture(voicePid);
+                    capturePid = voicePid;
+                }
+                bool captured = capture is not null && capture.Pull();
+                Volatile.Write(ref _pitchWorks, captured);
+                if (captured)
+                {
+                    capture.Latest(samples);
+                    voicePeak = pingSounding ? 0 : samples.Max(Math.Abs); // a message sound isn't someone talking
+                    pitch.Update(capture, 5, pingSounding ? 0 : 1);
+                    for (int c = 0; c < VoiceBands; c++) bands[c] = pitch.Range((double)c / VoiceBands, (c + 1.0) / VoiceBands);
+                }
+                else Array.Clear(bands);
+                Volatile.Write(ref _bands, (double[])bands.Clone());
+                Volatile.Write(ref _voiceLevel, talk ? voice.Feed(voicePeak) : 0);
                 Thread.Sleep(streams.Count == 0 ? 500 : 25);
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidComObjectException)

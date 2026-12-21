@@ -96,7 +96,7 @@ public sealed partial class LiveEngine
                     // Someone talks: the number pad becomes a scrolling level meter (alerts after this draw over it).
                     EnsureBase(colors);
                     var (bottom, top) = VoiceMeterColors(cfg);
-                    DrawVoicePad(colors, bottom, top);
+                    DrawVoicePad(colors, bottom, top, cfg.DiscordVoiceStyle == VoiceStyle.Pitch);
                     alert = true;
                 }
                 if (_timerEnd is { } end && DateTime.Now >= end)

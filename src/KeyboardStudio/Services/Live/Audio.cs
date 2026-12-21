@@ -94,9 +94,20 @@ internal sealed class EndpointLevels
     }
 }
 
-/// <summary>Loopback capture of the default output device, mixed to mono floats.</summary>
+/// <summary>Loopback capture of the default output device (or of one process, see <see cref="ProcessAudio"/>), mixed to mono floats.</summary>
 internal sealed class LoopbackCapture : IDisposable
 {
+    /// <summary>Captures the default speakers.</summary>
+    public LoopbackCapture() { }
+
+    /// <summary>Captures only what process <paramref name="processId"/> and its children play.</summary>
+    public LoopbackCapture(uint processId) => _pid = processId;
+
+    private readonly uint _pid;
+    private readonly AutoResetEvent _ready = new(false);
+    private const int AUDCLNT_STREAMFLAGS_EVENTCALLBACK = 0x00040000;
+    private const int AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM = unchecked((int)0x80000000);
+    private const int AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY = 0x08000000;
     private const int AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
     private const int AUDCLNT_BUFFERFLAGS_SILENT = 0x2;
     private static readonly Guid FloatSubtype = new("00000003-0000-0010-8000-00aa00389b71");
@@ -122,12 +133,19 @@ internal sealed class LoopbackCapture : IDisposable
         if (DateTime.Now - _lastDeviceCheck > TimeSpan.FromSeconds(3))
         {
             _lastDeviceCheck = DateTime.Now;
+            if (_pid != 0)
+            {
+                if (_client is null) OpenProcess();
+            }
+            else
+            {
             var device = CoreAudio.DefaultEndpoint(CoreAudio.Render);
             var id = device is null ? null : CoreAudio.Id(device);
             if (id != _deviceId || _client is null)
             {
                 Close();
                 if (device is not null) Open(device, id);
+            }
             }
         }
         if (_capture is null) return false;
@@ -235,6 +253,43 @@ internal sealed class LoopbackCapture : IDisposable
         catch (COMException)
         {
             Close();
+        }
+    }
+
+    /// <summary>Process loopback has no mix format to ask for: 48 kHz 16-bit stereo, converted by Windows.</summary>
+    private void OpenProcess()
+    {
+        var client = ProcessAudio.Open(_pid);
+        if (client is null) return;
+        IntPtr format = Marshal.AllocHGlobal(18);
+        try
+        {
+            // WAVEFORMATEX: PCM, stereo, 48 kHz, 4 bytes a frame, 16 bits.
+            Marshal.WriteInt16(format, 0, 1);
+            Marshal.WriteInt16(format, 2, 2);
+            Marshal.WriteInt32(format, 4, 48000);
+            Marshal.WriteInt32(format, 8, 48000 * 4);
+            Marshal.WriteInt16(format, 12, 4);
+            Marshal.WriteInt16(format, 14, 16);
+            Marshal.WriteInt16(format, 16, 0);
+            int flags = AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            if (client.Initialize(0, flags, 2_000_000, 0, format, IntPtr.Zero) != 0) return;
+            // Required with the event flag; packets are still read by polling.
+            if (client.SetEventHandle(_ready.SafeWaitHandle.DangerousGetHandle()) != 0) return;
+            var iid = typeof(IAudioCaptureClient).GUID;
+            if (client.GetService(ref iid, out var svc) != 0 || svc is not IAudioCaptureClient capture) return;
+            if (client.Start() != 0) return;
+            (_channels, _bits, _float, SampleRate) = (2, 16, false, 48000);
+            _client = client;
+            _capture = capture;
+        }
+        catch (COMException)
+        {
+            Close();
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(format);
         }
     }
 

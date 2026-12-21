@@ -441,10 +441,14 @@
                                         <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Speaker2}" Foreground="{DynamicResource Fg1}"/>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowTitle}" Text="Someone's talking"/>
-                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="The number pad turns into a moving sound meter while someone talks in voice chat"/>
+                                            <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="The number pad shows the voices while someone talks in voice chat"/>
                                         </StackPanel>
                                     </DockPanel>
                                     <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=DiscordVoiceBox, Converter={StaticResource BoolToVis}}">
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <RadioButton x:Name="VoiceScroll" Style="{StaticResource Segment}" GroupName="voice-style" Content="Scrolling" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-scroll" ToolTip="Loudness moves across the number pad from right to left"/>
+                                            <RadioButton x:Name="VoicePitch" Style="{StaticResource Segment}" GroupName="voice-style" Content="Pitch bars" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-pitch" ToolTip="Like a stereo's equalizer: low voices on the left column, high on the right"/>
+                                        </WrapPanel>
                                         <WrapPanel Margin="0,0,0,8">
                                             <RadioButton x:Name="VoiceAppColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="Discord's color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-app"/>
                                             <RadioButton x:Name="VoiceOneColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="One color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-one"/>

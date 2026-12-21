@@ -218,20 +218,23 @@ public sealed partial class LiveEngine
     /// The number pad as a level meter: each column fills from the bottom with the voice level, the right column now and
     /// each column to its left a little older; unlit pad keys go dark.
     /// </summary>
-    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb bottom, Rgb top)
+    /// <param name="pitch">Equalizer bars instead (low voices left, high right), when the Discord-only capture gives them.</param>
+    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb bottom, Rgb top, bool pitch = false)
     {
         var pad = _pad ??= _keys.Where(k => k.Code is >= 0x53 and <= 0x63).ToList();
         if (pad.Count == 0) return;
         double minX = pad.Min(k => k.X), maxX = pad.Max(k => k.X + k.W);
         double minY = pad.Min(k => k.Y), maxY = pad.Max(k => k.Y + k.H);
         var history = _voice.ToArray();
+        // Without the Discord-only capture (older Windows), the scrolling meter instead.
+        var bands = pitch && DiscordPings.PitchWorks ? DiscordPings.VoicePitch : null;
         foreach (var k in pad)
         {
             // Column from the key's center (the wide 0 counts as its left column), height 0 at the bottom row.
             int column = Math.Clamp((int)((k.X + k.W / 4.0 - minX) / (maxX - minX) * VoiceColumns), 0, VoiceColumns - 1);
             double height = 1 - (k.Y + k.H / 2.0 - minY) / (maxY - minY);
             int age = (VoiceColumns - 1 - column) * VoiceColumnLag;
-            double level = history.Length > age ? history[history.Length - 1 - age] : 0;
+            double level = bands is not null ? bands[Math.Min(column, bands.Length - 1)] : history.Length > age ? history[history.Length - 1 - age] : 0;
             var color = Rgb.Lerp(bottom, top, height);
             colors[k.Led] = Rgb.Lerp(color * 0.06, color, VoiceKeyFill(level, height));
         }

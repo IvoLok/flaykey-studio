@@ -14,6 +14,19 @@ internal sealed class Spectrum
     private readonly double[] _re = new double[N], _im = new double[N];
     private readonly double[] _levels = new double[Bands];
     private double _peak = 1e-3;
+    private readonly double _lo, _hi;
+
+    /// <summary>Bars from <paramref name="lo"/> to <paramref name="hi"/> Hz: music by default; voices use about 80 Hz .. 5 kHz.</summary>
+    public Spectrum(double lo = 40, double hi = 16000) => (_lo, _hi) = (lo, hi);
+
+    /// <summary>The average level of the bands from <paramref name="x0"/> to <paramref name="x1"/> (0 lowest pitch .. 1 highest).</summary>
+    public double Range(double x0, double x1)
+    {
+        int b0 = Math.Clamp((int)(x0 * Bands), 0, Bands - 1), b1 = Math.Clamp((int)Math.Ceiling(x1 * Bands), b0 + 1, Bands);
+        double sum = 0;
+        for (int b = b0; b < b1; b++) sum += _levels[b];
+        return sum / (b1 - b0);
+    }
 
     public double Bass => (_levels[0] + _levels[1] + _levels[2] + _levels[3]) / 4;
     public double Treble => _levels.Skip(14).Average();
@@ -104,7 +117,7 @@ internal sealed class Spectrum
         }
         Fft(_re, _im);
 
-        double rate = audio.SampleRate, lo = 40, hi = Math.Min(16000, rate / 2);
+        double rate = audio.SampleRate, lo = _lo, hi = Math.Min(_hi, rate / 2);
         var raw = new double[Bands];
         for (int b = 0; b < Bands; b++)
         {

@@ -102,6 +102,7 @@ public partial class LivePage : UserControl
         DiscordVoiceColorButton.Color = ThemeManager.ParseColor(s.DiscordVoiceColor, Colors.SlateBlue);
         DiscordVoiceColor2Button.Color = ThemeManager.ParseColor(s.DiscordVoiceColor2, Colors.HotPink);
         (s.DiscordVoiceColors switch { VoiceColors.One => VoiceOneColor, VoiceColors.Two => VoiceTwoColors, _ => VoiceAppColor }).IsChecked = true;
+        (s.DiscordVoiceStyle == VoiceStyle.Pitch ? VoicePitch : VoiceScroll).IsChecked = true;
         HotkeyBox.IsChecked = s.EffectHotkeys;
         foreach (var b in _flareKeys) b.Refresh();
         foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color"), (MusicStyle.Wave, "Wave") })
@@ -323,6 +324,7 @@ public partial class LivePage : UserControl
         DiscordVoiceColor = Hex(DiscordVoiceColorButton.Color),
         DiscordVoiceColor2 = Hex(DiscordVoiceColor2Button.Color),
         DiscordVoiceColors = VoiceTwoColors.IsChecked == true ? VoiceColors.Two : VoiceOneColor.IsChecked == true ? VoiceColors.One : VoiceColors.App,
+        DiscordVoiceStyle = VoicePitch.IsChecked == true ? VoiceStyle.Pitch : VoiceStyle.Scroll,
         EffectHotkeys = HotkeyBox.IsChecked == true,
     };
 
