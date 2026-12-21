@@ -349,7 +349,7 @@ public sealed class DeviceSettings
     public void UndoMacros() => UndoSection(SetupSection.Macros);
 
     /// <summary>Sections that go into their profile only when saved by hand (the rest follow every edit).</summary>
-    private static readonly SetupSection[] SavedByHand = [SetupSection.Lighting, SetupSection.Macros];
+    public static readonly SetupSection[] SavedByHand = [SetupSection.Lighting, SetupSection.Macros];
 
     /// <summary>The profile kind a section is kept in.</summary>
     public static ProfileKind KindOf(SetupSection s) => s == SetupSection.Lighting ? ProfileKind.Lighting : ProfileKind.Keys;

@@ -99,6 +99,7 @@ internal static class ProfileTests
         s.PerKeyColors = new() { [1] = "#00FF00" };
         s.Save();
         Check.True(s.Unsaved(SetupSection.Lighting), "painting is not saved into the profile by itself");
+        Check.Eq("Lighting", string.Join(",", KeyboardStudio.Services.SendChanges.UnsavedOf(s, [SetupSection.Lighting, SetupSection.Keys])), "Save & send also saves the lighting");
         Check.Eq("#FF0000", s.Find(ProfileKind.Lighting, "Mine")!.Setup.PerKeyColors![1], "profile keeps the saved color");
         s.UndoSection(SetupSection.Lighting);
         Check.Eq("#FF0000", s.PerKeyColors[1], "undo");

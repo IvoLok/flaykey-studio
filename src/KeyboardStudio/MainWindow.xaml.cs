@@ -154,8 +154,12 @@ public partial class MainWindow : Window
             return;
         }
         var list = SendChanges.List(notSent);
-        ApplyText.Text = $"Not on the keyboard yet: {list}.";
-        ApplyBar.ToolTip = "Changed in the app but not written to the keyboard. Send them now, or see Details on the Profiles & backup page.";
+        bool save = SendChanges.UnsavedOf(d.Settings, notSent).Count > 0;
+        ApplyText.Text = save ? $"Not saved or on the keyboard yet: {list}." : $"Not on the keyboard yet: {list}.";
+        ApplySend.Content = save ? "Save & send" : "Send to keyboard";
+        ApplyBar.ToolTip = save
+            ? "Changed in the app but not saved in your profile or written to the keyboard. Save & send does both, the same as Save in the Lighting or Macros box."
+            : "Changed in the app but not written to the keyboard. Send them now, or see Details on the Profiles & backup page.";
         ApplySend.IsEnabled = !d.Service.IsBusy;
         ApplyBar.Visibility = Visibility.Visible;
     }

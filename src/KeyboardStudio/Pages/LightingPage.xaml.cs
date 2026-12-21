@@ -10,7 +10,8 @@ namespace KeyboardStudio.Pages;
 
 public partial class LightingPage : UserControl
 {
-    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    // Each apply is a write to the keyboard's memory: wait until the control is left alone, not after every small step of a drag.
+    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private LightSettings _light;
     private bool _loading;
 
