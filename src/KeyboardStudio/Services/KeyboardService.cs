@@ -254,6 +254,7 @@ public sealed class KeyboardService : IDisposable
     private async Task<bool> WriteAsync(KeyboardSetup target, string? doneMessage, string reason, bool onlyChanged = false)
     {
         target = target.Clone();
+        target.Live = null; // the live effect is drawn by the app: never on the keyboard, in its backups or what it holds
         var sections = onlyChanged ? SectionsToSend(target) : KeyboardSetup.SendOrder.Where(target.Has).ToList();
         if (sections.Count == 0)
         {

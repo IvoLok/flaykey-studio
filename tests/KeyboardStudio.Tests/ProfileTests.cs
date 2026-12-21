@@ -17,6 +17,7 @@ internal static class ProfileTests
         ("Palettes: gradients blend all colors, WASD gets the accent, zones and scatter use the palette", PalettePatterns),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
+        ("Profiles: a lighting profile keeps its live effect; switching plays it, never writes it; older profiles leave it running", LiveLooks),
     ];
 
     private static DeviceSettings Device()
@@ -164,5 +165,57 @@ internal static class ProfileTests
     {
         var p = System.Text.Json.JsonSerializer.Deserialize<Profile>("""{"Name":"Old","Setup":{},"Apps":["wow"]}""")!;
         Check.Eq(ProfileKind.General, p.Kind, "kind");
+    }
+
+    private static void LiveLooks()
+    {
+        var s = Device();
+        s.Live = s.Live with { Effect = KeyboardStudio.Services.Live.LiveEffect.Music, Style = KeyboardStudio.Services.Live.MusicStyle.Wave, Color1 = "#112233", NightDim = true };
+        s.LivePlaying = true;
+        s.Profiles.Add(new Profile { Name = "Music", Kind = ProfileKind.Lighting, Setup = Profile.Part(s.CurrentSetup(), ProfileKind.Lighting) });
+        s.Profiles.Add(new Profile { Name = "Old", Kind = ProfileKind.Lighting, Setup = Profile.Part(s.CurrentSetup(), ProfileKind.Lighting) });
+        s.Find(ProfileKind.Lighting, "Old")!.Setup.Live = null; // saved before profiles kept live effects
+        s.Activate(ProfileKind.Lighting, "Music");
+        Check.True(s.Find(ProfileKind.Lighting, "Music")!.Setup.Live is { On: true, Style: KeyboardStudio.Services.Live.MusicStyle.Wave }, "the profile keeps the effect and that it plays");
+        Check.True(!s.Unsaved(SetupSection.Lighting), "saved at first");
+
+        // Another effect: unsaved, like any lighting change, but nothing to send to the keyboard.
+        var before = s.CurrentSetup().Fingerprint(SetupSection.Lighting);
+        s.Live = s.Live with { Effect = KeyboardStudio.Services.Live.LiveEffect.RainbowWave };
+        s.Save();
+        Check.True(s.Unsaved(SetupSection.Lighting), "a new live effect is an unsaved change");
+        Check.Eq(before, s.CurrentSetup().Fingerprint(SetupSection.Lighting), "the keyboard's lighting is unchanged (the bar offers nothing)");
+        Check.Eq(KeyboardStudio.Services.Live.LiveEffect.Music, s.Find(ProfileKind.Lighting, "Music")!.Setup.Live!.Effect, "not saved by itself");
+        s.LivePlaying = false;
+        s.SaveSection(SetupSection.Lighting);
+        Check.True(s.Find(ProfileKind.Lighting, "Music")!.Setup.Live is { On: false, Effect: KeyboardStudio.Services.Live.LiveEffect.RainbowWave }, "Save keeps the new effect, stopped");
+
+        // Loading a profile's look: effect and playing come back, flares stay.
+        bool raised = false;
+        void Seen(DeviceSettings d) { if (d == s) raised = true; }
+        DeviceSettings.LiveLookLoaded += Seen;
+        try
+        {
+            s.Live = s.Live with { Effect = KeyboardStudio.Services.Live.LiveEffect.Starlight };
+            s.LoadSetup(new KeyboardSetup { Live = new KeyboardStudio.Services.Live.LiveLook { On = true, Effect = KeyboardStudio.Services.Live.LiveEffect.Ripples } });
+            Check.True(raised && s.Live.Effect == KeyboardStudio.Services.Live.LiveEffect.Ripples && s.LivePlaying, "a profile's effect plays");
+            Check.True(s.Live.NightDim, "flares are not part of it");
+
+            // An older profile (no live effect kept): the running effect stays.
+            raised = false;
+            s.LoadSetup(s.Find(ProfileKind.Lighting, "Old")!.Setup);
+            Check.True(!raised && s.Live.Effect == KeyboardStudio.Services.Live.LiveEffect.Ripples && s.LivePlaying, "an older profile leaves the effect running");
+            s.Activate(ProfileKind.Lighting, "Old");
+            s.Save();
+            Check.True(s.Find(ProfileKind.Lighting, "Old")!.Setup.Live is null, "and isn't given one without Save");
+        }
+        finally
+        {
+            DeviceSettings.LiveLookLoaded -= Seen;
+        }
+
+        // Setup files: only effects the app can make.
+        var file = new KeyboardSetup { Live = new KeyboardStudio.Services.Live.LiveLook { Speed = 99 } };
+        Check.True(file.Validate(KeyboardModel.F108Pro).Count == 1, "an impossible live effect is refused");
     }
 }

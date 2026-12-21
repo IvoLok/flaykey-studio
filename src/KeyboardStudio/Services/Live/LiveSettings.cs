@@ -187,3 +187,38 @@ public sealed record LiveSettings
     };
 }
 
+
+/// <summary>
+/// The live effect a lighting profile keeps: which effect, whether it plays, and how it looks. Flares are not part of it
+/// (they stay the same in every profile). Drawn by the app only, so switching to another look never writes the keyboard.
+/// </summary>
+public sealed record LiveLook
+{
+    public bool On { get; init; }
+    public LiveEffect Effect { get; init; } = LiveEffect.Music;
+    public MusicStyle Style { get; init; } = MusicStyle.Bars;
+    public int Speed { get; init; } = 5;
+    public int Brightness { get; init; } = 100;
+    public int Sensitivity { get; init; } = 5;
+    public bool OnlyWhenPlaying { get; init; } = true;
+    public string Color1 { get; init; } = "#00E5FF";
+    public string Color2 { get; init; } = "#B48CFF";
+
+    public static LiveLook From(LiveSettings s, bool on) => new()
+    {
+        On = on, Effect = s.Effect, Style = s.Style, Speed = s.Speed, Brightness = s.Brightness, Sensitivity = s.Sensitivity,
+        OnlyWhenPlaying = s.OnlyWhenPlaying, Color1 = s.Color1, Color2 = s.Color2,
+    };
+
+    /// <summary>The settings with this look's effect (everything else, flares included, as it was).</summary>
+    public LiveSettings ApplyTo(LiveSettings s) => s with
+    {
+        Effect = Effect, Style = Style, Speed = Speed, Brightness = Brightness, Sensitivity = Sensitivity,
+        OnlyWhenPlaying = OnlyWhenPlaying, Color1 = Color1, Color2 = Color2,
+    };
+
+    /// <summary>Only values the app itself can produce (for setup files).</summary>
+    public bool Valid =>
+        Enum.IsDefined(Effect) && Enum.IsDefined(Style) && Speed is >= 1 and <= 10 && Brightness is >= 10 and <= 100
+        && Sensitivity is >= 1 and <= 10 && KeyboardSetup.TryParseColor(Color1, out _) && KeyboardSetup.TryParseColor(Color2, out _);
+}

@@ -58,6 +58,8 @@ public sealed class KeyboardSetup
     public Dictionary<int, KeyAction>? KeyMapTop { get; set; }
     public Dictionary<int, KeyAction>? KeyMapFn { get; set; }
     public List<Macro>? Macros { get; set; }
+    /// <summary>The live effect, kept with the lighting in a lighting profile (null: not kept; switching leaves the running effect as it is). Never sent to the keyboard.</summary>
+    public KeyboardStudio.Services.Live.LiveLook? Live { get; set; }
 
     public static string Name(SetupSection s) => s switch
     {
@@ -124,6 +126,7 @@ public sealed class KeyboardSetup
                 if (c.Light is not null) Light = c.Light;
                 if (c.PerKeyColors is not null) PerKeyColors = c.PerKeyColors;
                 if (c.PerKeyBrightness is not null) PerKeyBrightness = c.PerKeyBrightness;
+                if (c.Live is not null) Live = c.Live;
                 break;
             case SetupSection.Keys:
                 KeyMapTop = c.KeyMapTop;
@@ -165,6 +168,7 @@ public sealed class KeyboardSetup
             if (colors.Values.Any(v => !TryParseColor(v, out _))) errors.Add("per-key colors that aren't #RRGGBB");
         }
         if (PerKeyBrightness is < 0 or > LightSettings.MaxLevel) errors.Add("per-key brightness out of range");
+        if (Live is { Valid: false }) errors.Add("live effect settings the app can't produce");
         if (Options is { } o)
         {
             if (o.SleepTime is < 0 or > 3) errors.Add("sleep timer out of range");

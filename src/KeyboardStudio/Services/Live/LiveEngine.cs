@@ -44,6 +44,14 @@ public sealed partial class LiveEngine : IDisposable
         _maxY = _keys.Max(k => k.Y + k.H / 2f);
         _cfg = device.Settings.Live;
         _effectOn = _cfg.StartWithApp && _cfg.Effect != LiveEffect.Off;
+        device.Settings.LivePlaying = _effectOn;
+        // A lighting profile with its own live effect was loaded: play it (or stop) as that profile keeps it.
+        DeviceSettings.LiveLookLoaded += s =>
+        {
+            if (s != _device.Settings) return;
+            _cfg = s.Live;
+            _effectOn = s.LivePlaying;
+        };
         _thread = new Thread(Loop) { IsBackground = true, Name = $"Live lighting {device.Model.Id}", Priority = ThreadPriority.AboveNormal };
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
@@ -59,7 +67,11 @@ public sealed partial class LiveEngine : IDisposable
     public bool EffectOn
     {
         get => _effectOn;
-        set => _effectOn = value;
+        set
+        {
+            _effectOn = value;
+            _device.Settings.LivePlaying = value;
+        }
     }
 
     /// <summary>Whether the volume alert wants to hear the volume keys (to flash when they hit the end of the scale).</summary>

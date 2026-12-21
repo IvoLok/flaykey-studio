@@ -95,6 +95,13 @@ public sealed class DeviceSettings
     /// <summary>Live lighting choices (not part of profiles: nothing of it is stored on the keyboard).</summary>
     public KeyboardStudio.Services.Live.LiveSettings Live { get; set; } = new();
 
+    /// <summary>Whether the live effect is playing now (kept by the engine; not saved: the engine starts from Start with app).</summary>
+    [JsonIgnore]
+    public bool LivePlaying { get; set; }
+
+    /// <summary>A profile's live effect was loaded (switch, undo): the engine and the Live tab pick it up.</summary>
+    public static event Action<DeviceSettings>? LiveLookLoaded;
+
     /// <summary>The active general profile.</summary>
     [JsonIgnore]
     public Profile? Active => ActiveOf(ProfileKind.General);
@@ -306,6 +313,7 @@ public sealed class DeviceSettings
         KeyMapTop = KeyMapTop,
         KeyMapFn = KeyMapFn,
         Macros = Macros,
+        Live = KeyboardStudio.Services.Live.LiveLook.From(Live, LivePlaying),
     }.Clone();
 
     /// <summary>Shows <paramref name="setup"/> in the pages: every section it includes replaces the current one (nothing is sent).</summary>
@@ -323,6 +331,12 @@ public sealed class DeviceSettings
             KeyMapFn = c.KeyMapFn!;
         }
         if (c.Macros is not null) Macros = c.Macros;
+        if (c.Live is { } look)
+        {
+            Live = look.ApplyTo(Live);
+            LivePlaying = look.On;
+            LiveLookLoaded?.Invoke(this);
+        }
     }
 
     /// <summary>Whether a section in the app matches what was last written to the keyboard.</summary>
@@ -383,7 +397,10 @@ public sealed class DeviceSettings
 
     /// <summary>The section differs from what is saved in its active profile.</summary>
     public bool Unsaved(SetupSection s) =>
-        ActiveOf(KindOf(s)) is { } p && p.Setup.Has(s) && p.Setup.Fingerprint(s) != CurrentSetup().Fingerprint(s);
+        ActiveOf(KindOf(s)) is { } p && p.Setup.Has(s)
+        && (p.Setup.Fingerprint(s) != CurrentSetup().Fingerprint(s)
+            // A lighting profile that keeps a live effect: changing the effect is an unsaved change too.
+            || s == SetupSection.Lighting && p.Setup.Live is { } look && look != CurrentSetup().Live);
 
     /// <summary>Keeps the section in its active profile.</summary>
     public void SaveSection(SetupSection s)
@@ -411,7 +428,11 @@ public sealed class DeviceSettings
                 var part = Profile.Part(CurrentSetup(), kind);
                 // Lighting and macros go into their profile only on Save (their pages), so it's clear when they are kept.
                 foreach (var own in SavedByHand)
-                    if (part.Has(own) && profile.Setup.Has(own)) part.CopySection(profile.Setup, own);
+                    if (part.Has(own) && profile.Setup.Has(own))
+                    {
+                        part.CopySection(profile.Setup, own);
+                        if (own == SetupSection.Lighting) part.Live = profile.Setup.Live; // the live effect too, also when it keeps none
+                    }
                 profile.Setup = part;
             }
         Directory.CreateDirectory(Folder);

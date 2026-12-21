@@ -110,13 +110,8 @@ public partial class LivePage : UserControl
             rb.Checked += Setting_Changed;
             StylePanel.Children.Add(rb);
         }
-        SpeedSlider.Value = s.Speed;
-        BrightnessSlider.Value = s.Brightness;
-        SensitivitySlider.Value = s.Sensitivity;
-        Color1.Color = ThemeManager.ParseColor(s.Color1, Colors.Cyan);
-        Color2.Color = ThemeManager.ParseColor(s.Color2, Colors.MediumPurple);
+        ShowLook(s);
         StartWithAppBox.IsChecked = s.StartWithApp;
-        OnlyPlayingBox.IsChecked = s.OnlyWhenPlaying;
         MicBox.IsChecked = s.MicMuteAlert;
         VolumeBox.IsChecked = s.VolumeAlert;
         CapsBox.IsChecked = s.CapsLockAlert;
@@ -156,8 +151,8 @@ public partial class LivePage : UserControl
 
         _ui.Tick += (_, _) => Tick();
         // The engine raises frames on its own thread 25 times a second; the page only picks up the latest.
-        Loaded += (_, _) => { _engine.Frame += OnFrame; _ui.Start(); SyncFlares(); Services.Live.FlareToggles.Changed += SyncFlares; };
-        Unloaded += (_, _) => { _engine.Frame -= OnFrame; _ui.Stop(); Services.Live.FlareToggles.Changed -= SyncFlares; };
+        Loaded += (_, _) => { _engine.Frame += OnFrame; _ui.Start(); SyncFlares(); Services.Live.FlareToggles.Changed += SyncFlares; DeviceSettings.LiveLookLoaded += OnLookLoaded; ShowLook(_device.Settings.Live); UpdateControls(); };
+        Unloaded += (_, _) => { _engine.Frame -= OnFrame; _ui.Stop(); Services.Live.FlareToggles.Changed -= SyncFlares; DeviceSettings.LiveLookLoaded -= OnLookLoaded; };
     }
 
     private void OnFrame(IReadOnlyDictionary<int, (byte R, byte G, byte B)>? frame, string status)
@@ -412,6 +407,35 @@ public partial class LivePage : UserControl
         _loading = false;
         UpdateControls();
     }
+    /// <summary>The effect controls as in <paramref name="s"/> (on start, and when a lighting profile brings its own effect).</summary>
+    private void ShowLook(LiveSettings s)
+    {
+        bool wasLoading = _loading;
+        _loading = true;
+        var effect = s.Effect == LiveEffect.Off ? LiveEffect.Music : s.Effect;
+        foreach (var rb in _effectButtons) rb.IsChecked = (LiveEffect)rb.Tag == effect;
+        foreach (var rb in StylePanel.Children.OfType<RadioButton>()) rb.IsChecked = (MusicStyle)rb.Tag == s.Style;
+        SpeedSlider.Value = s.Speed;
+        BrightnessSlider.Value = s.Brightness;
+        SensitivitySlider.Value = s.Sensitivity;
+        Color1.Color = ThemeManager.ParseColor(s.Color1, Colors.Cyan);
+        Color2.Color = ThemeManager.ParseColor(s.Color2, Colors.MediumPurple);
+        OnlyPlayingBox.IsChecked = s.OnlyWhenPlaying;
+        _loading = wasLoading;
+    }
+
+    /// <summary>A lighting profile with its own live effect was loaded (switch, undo): show it.</summary>
+    private void OnLookLoaded(DeviceSettings s)
+    {
+        if (s != _device.Settings) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            ShowLook(s.Live);
+            UpdateControls();
+            ProfileBox.Refresh();
+        });
+    }
+
     private void Setting_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading || _engine is null) return;
@@ -421,6 +445,7 @@ public partial class LivePage : UserControl
         _engine.Settings = s;
         EffectHotkeys.Update();
         UpdateControls();
+        ProfileBox.Refresh();
     }
 
     /// <summary>Shows only the controls the chosen effect uses.</summary>
@@ -473,6 +498,7 @@ public partial class LivePage : UserControl
         if (_engine is null) return;
         _engine.Settings = _device.Settings.Live = Read();
         _engine.EffectOn = !_engine.EffectOn;
+        ProfileBox.Refresh();
         TypingWatcher.Check();
         ActionStatus.Text = _engine.EffectOn
             ? _device.Service.IsConnected ? "" : "It starts as soon as the keyboard is connected by USB."
@@ -608,9 +634,11 @@ public partial class LivePage : UserControl
         Title.Text = "Flares";
         Title.Visibility = effects ? Visibility.Collapsed : Visibility.Visible;
         Intro.Text = effects
-            ? "Effects the app draws while it runs, also from the tray: nothing is written to the keyboard (USB cable needed)."
+            ? "Drawn by the app while it runs, nothing is written to the keyboard (needs the USB cable). Each lighting profile keeps its own."
             : "The keyboard reacts to what's going on: notifications, Discord, volume, CPU warnings, games and more. Drawn by the app while it runs, nothing is written to the keyboard.";
         TabBar.Visibility = effects ? Visibility.Collapsed : Visibility.Visible;
+        // Live effects belong to the lighting profile (flares don't): the same profile row as the other Lighting tabs.
+        ProfileBox.Visibility = effects && _engine is not null ? Visibility.Visible : Visibility.Collapsed;
         EffectsPane.Margin = new Thickness(0, effects ? 16 : 0, 0, 0);
         EffectsTab.Visibility = effects ? Visibility.Visible : Visibility.Collapsed;
         if (effects) EffectsTab.IsChecked = true;

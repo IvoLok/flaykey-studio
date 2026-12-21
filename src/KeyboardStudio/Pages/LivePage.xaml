@@ -27,6 +27,7 @@
             <TextBlock x:Name="Intro" Style="{StaticResource PageHint}"
                        Text="Lighting the app draws while it runs, also from the tray. Nothing is saved on the keyboard, and it needs the USB cable."/>
             <TextBlock x:Name="Unsupported" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource Warn}"/>
+            <c:LightingProfileBox x:Name="ProfileBox" ForLive="True" Margin="0,16,0,0" Visibility="Collapsed"/>
 
             <StackPanel x:Name="Body" Margin="0,20,0,0">
                 <!-- What the keyboard shows right now -->

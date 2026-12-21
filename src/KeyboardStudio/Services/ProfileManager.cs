@@ -129,9 +129,12 @@ public static class AutoSwitcher
         if (d.Live is { } live) live.AppLighting = false;
     }
 
-    /// <summary>Whether a lighting profile can be drawn live instead of written: per-key colors, keyboard on USB.</summary>
-    private static bool CanShowLive(DeviceContext d, Profile p) =>
-        d.Live?.CanDraw == true && Profile.Part(d.Settings.SetupOf(p), ProfileKind.Lighting).Lighting == LightingKind.PerKey;
+    /// <summary>Whether a lighting profile can be drawn live instead of written: per-key colors or its own live effect, keyboard on USB.</summary>
+    private static bool CanShowLive(DeviceContext d, Profile p)
+    {
+        var part = Profile.Part(d.Settings.SetupOf(p), ProfileKind.Lighting);
+        return d.Live?.CanDraw == true && (part.Lighting == LightingKind.PerKey || part.Live is { On: true });
+    }
 
     /// <summary>"wow.exe", "C:\Games\Wow.exe" → "wow": how apps are named in profiles.</summary>
     public static string NormalizeApp(string name)
