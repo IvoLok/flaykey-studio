@@ -41,12 +41,15 @@ public partial class LivePage : UserControl
     private bool _frameChanged;
     private bool _loading = true;
     private readonly List<Controls.FlareKeyButton> _flareKeys = new();
+    /// <summary>Each flare's on/off switch on this page and its id in <see cref="Services.Live.FlareToggles"/>.</summary>
+    private readonly List<(CheckBox Box, string Id)> _flareBoxes;
 
     public LivePage()
     {
         InitializeComponent();
         // A "Key…" button on each flare that a software-layer key can turn on and off.
-        foreach (var (box, id) in new (CheckBox, string)[] { (CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys"), (NumLockBox, "numlock"), (LanguageBox, "language"), (RemapBox, "remap"), (ClipboardBox, "copy"), (StatsPadBox, "statspad") })
+        _flareBoxes = [(CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys"), (NumLockBox, "numlock"), (LanguageBox, "language"), (RemapBox, "remap"), (ClipboardBox, "copy"), (StatsPadBox, "statspad")];
+        foreach (var (box, id) in _flareBoxes)
             if (Controls.FlareKeyButton.Attach(box, id) is { } b) _flareKeys.Add(b);
         _engine = _device.Live;
         if (_engine is null)
@@ -402,19 +405,9 @@ public partial class LivePage : UserControl
     {
         var s = _device.Settings.Live;
         _loading = true;
-        CpuSensorBox.IsChecked = s.CpuSensorAlert;
-        NightBox.IsChecked = s.NightDim;
-        LockedBox.IsChecked = s.LockedGlow;
-        AttentionBox.IsChecked = s.AttentionAlert;
-        DiscordVoiceBox.IsChecked = s.DiscordVoice;
-        DiscordSoundBox.IsChecked = s.DiscordSoundAlert;
-        WowBox.IsChecked = s.WowKeybinds;
-        ShortcutBox.IsChecked = s.ShortcutHelper;
-        MicBox.IsChecked = s.MicMuteAlert;
-        VolumeBox.IsChecked = s.VolumeAlert;
-        CapsBox.IsChecked = s.CapsLockAlert;
-        SteamBox.IsChecked = s.SteamDownloadBar;
-        HotkeyBox.IsChecked = s.EffectHotkeys;
+        // Every flare a key can toggle, from the same list as the Key… buttons (one key may flip several).
+        foreach (var (box, id) in _flareBoxes)
+            if (Services.Live.FlareToggles.Find(id) is { } flare) box.IsChecked = flare.Get(s);
         foreach (var b in _flareKeys) b.Refresh();
         _loading = false;
         UpdateControls();
