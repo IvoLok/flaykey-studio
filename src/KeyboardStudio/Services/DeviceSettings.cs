@@ -339,6 +339,17 @@ public sealed class DeviceSettings
         }
     }
 
+    /// <summary>
+    /// Shows a lighting profile's live effect: its own (see <see cref="LoadSetup"/>), or none: a profile that keeps no live
+    /// effect stops the one playing. Call after loading the profile's setup.
+    /// </summary>
+    public void ShowProfileLook(KeyboardSetup profileSetup)
+    {
+        if (profileSetup.Live is not null || !LivePlaying) return;
+        LivePlaying = false;
+        LiveLookLoaded?.Invoke(this);
+    }
+
     /// <summary>Whether a section in the app matches what was last written to the keyboard.</summary>
     public SectionState StateOf(SetupSection s, KeyboardSetup? current = null)
     {
@@ -399,8 +410,8 @@ public sealed class DeviceSettings
     public bool Unsaved(SetupSection s) =>
         ActiveOf(KindOf(s)) is { } p && p.Setup.Has(s)
         && (p.Setup.Fingerprint(s) != CurrentSetup().Fingerprint(s)
-            // A lighting profile that keeps a live effect: changing the effect is an unsaved change too.
-            || s == SetupSection.Lighting && p.Setup.Live is { } look && look != CurrentSetup().Live);
+            // The live effect is part of the lighting: another one (or playing one in a profile that keeps none) is unsaved too.
+            || s == SetupSection.Lighting && (p.Setup.Live is { } look ? look != CurrentSetup().Live : LivePlaying));
 
     /// <summary>Keeps the section in its active profile.</summary>
     public void SaveSection(SetupSection s)
@@ -416,6 +427,7 @@ public sealed class DeviceSettings
         var only = new KeyboardSetup();
         only.CopySection(p.Setup, s);
         LoadSetup(only);
+        if (s == SetupSection.Lighting) ShowProfileLook(p.Setup);
         Save();
     }
 

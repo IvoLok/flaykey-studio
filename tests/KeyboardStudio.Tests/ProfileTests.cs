@@ -17,7 +17,7 @@ internal static class ProfileTests
         ("Palettes: gradients blend all colors, WASD gets the accent, zones and scatter use the palette", PalettePatterns),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
-        ("Profiles: a lighting profile keeps its live effect; switching plays it, never writes it; older profiles leave it running", LiveLooks),
+        ("Profiles: a lighting profile keeps its live effect; switching plays it (or stops it if it keeps none), never writes it", LiveLooks),
     ];
 
     private static DeviceSettings Device()
@@ -201,13 +201,19 @@ internal static class ProfileTests
             Check.True(raised && s.Live.Effect == KeyboardStudio.Services.Live.LiveEffect.Ripples && s.LivePlaying, "a profile's effect plays");
             Check.True(s.Live.NightDim, "flares are not part of it");
 
-            // An older profile (no live effect kept): the running effect stays.
+            // A profile that keeps no live effect (older ones too): switching to it stops the one playing.
             raised = false;
-            s.LoadSetup(s.Find(ProfileKind.Lighting, "Old")!.Setup);
-            Check.True(!raised && s.Live.Effect == KeyboardStudio.Services.Live.LiveEffect.Ripples && s.LivePlaying, "an older profile leaves the effect running");
+            var old = s.Find(ProfileKind.Lighting, "Old")!.Setup;
+            s.LoadSetup(old);
+            s.ShowProfileLook(old);
+            Check.True(raised && !s.LivePlaying, "a profile without a live effect stops it");
             s.Activate(ProfileKind.Lighting, "Old");
             s.Save();
-            Check.True(s.Find(ProfileKind.Lighting, "Old")!.Setup.Live is null, "and isn't given one without Save");
+            Check.True(s.Find(ProfileKind.Lighting, "Old")!.Setup.Live is null && !s.Unsaved(SetupSection.Lighting), "stopped is what it keeps: nothing unsaved");
+            s.LivePlaying = true;
+            Check.True(s.Unsaved(SetupSection.Lighting), "starting an effect there is an unsaved change");
+            s.UndoSection(SetupSection.Lighting);
+            Check.True(!s.LivePlaying, "Undo stops it again");
         }
         finally
         {

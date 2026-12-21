@@ -47,7 +47,11 @@ public static class ProfileManager
         if (change)
         {
             s.Save(); // stores the current edits in the profiles being left
-            if (lighting is not null) s.LoadSetup(lighting.Setup);
+            if (lighting is not null)
+            {
+                s.LoadSetup(lighting.Setup);
+                s.ShowProfileLook(lighting.Setup);
+            }
             if (keys is not null) s.LoadSetup(keys.Setup);
             s.Activate(target.Kind, target.Name);
             // Picked by hand while a general profile is on: it becomes that profile's choice. (An app's lighting is only

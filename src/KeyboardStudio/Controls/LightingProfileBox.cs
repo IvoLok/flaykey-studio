@@ -37,7 +37,7 @@ public sealed class LightingProfileBox : Border
     /// <summary>On the Per-key colors page (else the Effects page): says when editing here changes what the profile uses.</summary>
     public bool ForPerKey { get; set; }
 
-    /// <summary>On the Live effects tab: a profile that keeps no live effect yet can take the one playing (Save).</summary>
+    /// <summary>On the Live effects tab: says whether the profile keeps a live effect.</summary>
     public bool ForLive { get; set; }
 
     public LightingProfileBox()
@@ -101,15 +101,15 @@ public sealed class LightingProfileBox : Border
         bool perKey = S.ActiveLighting == LightingKind.PerKey;
         string effect = Sonix.Keyboard.LightMode.For(App.Model).FirstOrDefault(m => m.Id == S.Light.Mode)?.Name ?? "an effect";
         _uses.Text = ForLive
-            ? S.ActiveOf(ProfileKind.Lighting) is not { } lp ? "" : lp.Setup.Live is null ? "Keeps no live effect yet" : "Keeps its own live effect"
+            ? S.ActiveOf(ProfileKind.Lighting) is not { } lp ? "" : lp.Setup.Live is { On: true } ? "Keeps a live effect" : "No live effect"
             : perKey ? "Per-key colors" : $"Effect: {effect}";
-        _uses.ToolTip = ForLive ? "Switching to this profile plays its live effect (or stops it). Flares stay the same in every profile."
+        _uses.ToolTip = ForLive ? "Switching to this profile plays its saved live effect, or stops it if it keeps none. Flares stay the same in every profile."
             : ForPerKey && !perKey ? "Painting switches this profile to per-key colors."
             : !ForPerKey && perKey ? "Picking an effect switches this profile to that effect." : null;
 
-        // A profile from before live effects were kept: on the Live tab, Save adds the effect to it.
-        bool noLook = ForLive && S.ActiveOf(ProfileKind.Lighting) is { Setup.Live: null };
-        bool unsaved = S.Unsaved(SetupSection.Lighting) || noLook;
+
+
+        bool unsaved = S.Unsaved(SetupSection.Lighting);
         bool onKeyboard = S.StateOf(SetupSection.Lighting) == SectionState.Sent;
         bool live = ProfileManager.LiveOnly(Context);
         bool inProfile = S.ActiveLightingProfile is not null;
@@ -121,7 +121,7 @@ public sealed class LightingProfileBox : Border
         _save.ToolTip = inProfile ? "Keep these changes in the profile" : "Make a profile first (New…)";
         // Both are about the keyboard's own lighting: the Live tab writes nothing.
         _put.Visibility = !ForLive && live && !onKeyboard ? Visibility.Visible : Visibility.Collapsed;
-        _undo.IsEnabled = unsaved && !noLook;
+        _undo.IsEnabled = unsaved;
         _liveOnly.IsChecked = S.LiveOnlyLighting;
         _liveOnly.Visibility = !ForLive && Context?.Live is not null ? Visibility.Visible : Visibility.Collapsed;
     }
