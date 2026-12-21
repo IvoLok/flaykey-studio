@@ -1,0 +1,362 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using KeyboardStudio.Controls;
+using KeyboardStudio.Services.Layers;
+using Sonix.Keyboard;
+using Sonix.Keyboard.Layout;
+
+namespace KeyboardStudio.Pages;
+
+public partial class LayersPage
+{
+    // ------------------------------------------------------------ key editor
+
+    private SoftKey? Current => _key is not null && S.Layers[_layer].Keys.TryGetValue(_key.Code, out var k) ? k : null;
+
+    private void Set(SoftKey? key)
+    {
+        if (_key is null) return;
+        var keys = S.Layers[_layer].Keys;
+        if (key is null || (key.Tap is null && key.TapLayer is null && !key.IsTapHold)) keys.Remove(_key.Code);
+        else keys[_key.Code] = key;
+        SoftLayers.Apply();
+        BuildLayerTabs();
+        BuildReach();
+        BuildExamples();
+        RefreshBoard();
+    }
+
+    private void Select(LayoutKey key)
+    {
+        if (_picking)
+        {
+            AddHoldKey(key.Code);
+            return;
+        }
+        StopCapture();
+        _key = key;
+        Board.Selected = key.Index;
+        KeyTitle.Text = (_layer == 0 ? "" : $"{S.LayerName(_layer)}: ") + key.Name;
+        Editor.Children.Clear();
+        _captureButton = null;
+        if (key.Code == 0xAF)
+        {
+            KeyHint.Text = "The keyboard keeps Fn to itself, so this app can't change it. Use Remap keys → While Fn is held for Fn combinations.";
+            return;
+        }
+        if (S.UsesLayerKey && key.Code == S.LayerKey)
+        {
+            KeyHint.Text = "This is your stay-on key. Under More options → \"Lock a layer on\", pick Fn + 1–5 or Nothing to give this key a job.";
+            return;
+        }
+        if (_layer != 0 && S.Layers[0].Keys.TryGetValue(key.Code, out var h) && h.HoldLayer == _layer)
+        {
+            KeyHint.Text = $"You hold this key to get to {S.LayerName(_layer)}, so it has no job of its own here. Remove it in step 1 to free it.";
+            return;
+        }
+        KeyHint.Text = _layer == 0 ? "What this key does all the time (and on layers that don't change it)." : "What this key does while this layer is on.";
+        BuildEditor();
+    }
+
+    private TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 10, 0, 4), FontWeight = FontWeights.SemiBold };
+
+    private void BuildEditor()
+    {
+        Editor.Children.Clear();
+        _captureButton = null;
+        var cur = Current ?? new SoftKey();
+        AddTapEditor(cur);
+        AddHoldEditor(cur);
+
+        var reset = new Button { Content = "Reset this key", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0), Style = (Style)FindResource("Ghost") };
+        reset.Click += (_, _) => { Set(null); BuildEditor(); };
+        Editor.Children.Add(reset);
+    }
+
+    /// <summary>The "when pressed" (or "when tapped") part of the key editor.</summary>
+    private void AddTapEditor(SoftKey cur)
+    {
+        Editor.Children.Add(Label(cur.IsTapHold ? "When tapped" : "When pressed"));
+        var tapBox = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+        System.Windows.Automation.AutomationProperties.SetName(tapBox, "When pressed");
+        foreach (var (label, _) in TapKinds) tapBox.Items.Add(label);
+        var tapKind = cur.TapFlare is not null ? TapKind.Flare : cur.TapLayer is not null ? TapKind.Layer : cur.Tap?.Kind switch
+        {
+            null or KeyActionKind.Default => TapKind.Normal,
+            KeyActionKind.Disabled => TapKind.Nothing,
+            KeyActionKind.Mouse => TapKind.Mouse,
+            KeyActionKind.Media => TapKind.Media,
+            KeyActionKind.Macro => TapKind.Macro,
+            _ => TapKind.Key,
+        };
+        tapBox.SelectedIndex = Array.FindIndex(TapKinds, t => t.Kind == tapKind);
+        tapBox.SelectionChanged += (_, _) =>
+        {
+            var kind = TapKinds[tapBox.SelectedIndex].Kind;
+            var c = (Current ?? new SoftKey()) with { TapFlare = null };
+            Set(kind switch
+            {
+                TapKind.Flare => c with { Tap = null, TapLayer = null, TapFlare = Services.Live.FlareToggles.All[0].Id },
+                TapKind.Normal => c with { Tap = null, TapLayer = null },
+                TapKind.Nothing => c with { Tap = new KeyAction { Kind = KeyActionKind.Disabled }, TapLayer = null },
+                TapKind.Key => c with { Tap = new KeyAction { Kind = KeyActionKind.Key, Code = (byte)Math.Clamp(_key!.Code, 0, 0xFF) }, TapLayer = null },
+                TapKind.Mouse => c with { Tap = new KeyAction { Kind = KeyActionKind.Mouse }, TapLayer = null },
+                TapKind.Media => c with { Tap = new KeyAction { Kind = KeyActionKind.Media, Usage = MediaKeys.All[0].Usage }, TapLayer = null },
+                TapKind.Macro => c with { Tap = new KeyAction { Kind = KeyActionKind.Macro, MacroIndex = 0, MacroMode = MacroPlayMode.Once, MacroCount = 1 }, TapLayer = null },
+                _ => c with { Tap = null, TapLayer = _layer == 1 ? 2 : 1 },
+            });
+            BuildEditor();
+        };
+        Editor.Children.Add(tapBox);
+        switch (tapKind)
+        {
+            case TapKind.Key:
+                AddKeyEditor(cur.Tap!, hold: false);
+                break;
+            case TapKind.Mouse:
+            {
+                var box = new ComboBox();
+                foreach (var n in KeyAction.MouseNames) box.Items.Add(n);
+                box.SelectedIndex = (int)cur.Tap!.Mouse;
+                box.SelectionChanged += (_, _) => Set(Current! with { Tap = Current!.Tap! with { Mouse = (MouseFunction)box.SelectedIndex } });
+                Editor.Children.Add(box);
+                break;
+            }
+            case TapKind.Media:
+            {
+                var box = new ComboBox { MaxDropDownHeight = 320 };
+                foreach (var (name, usage) in MediaKeys.All) box.Items.Add(new ComboBoxItem { Content = name, Tag = usage });
+                box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (ushort)i.Tag == cur.Tap!.Usage);
+                box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem i) Set(Current! with { Tap = Current!.Tap! with { Usage = (ushort)i.Tag } }); };
+                Editor.Children.Add(box);
+                break;
+            }
+            case TapKind.Macro:
+                AddMacroEditor(cur.Tap!);
+                break;
+            case TapKind.Layer:
+            {
+                Editor.Children.Add(LayerCombo(cur.TapLayer ?? 1, includeNormal: true, l => Set(Current! with { TapLayer = l })));
+                Editor.Children.Add(new TextBlock { Text = "Stays on that layer; press the key again there (or use your layer key) to come back.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+                break;
+            }
+            case TapKind.Flare:
+            {
+                var box = new ComboBox { MaxDropDownHeight = 320 };
+                System.Windows.Automation.AutomationProperties.SetName(box, "Flare");
+                foreach (var f in Services.Live.FlareToggles.All) box.Items.Add(new ComboBoxItem { Content = f.Name, Tag = f.Id });
+                box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == cur.TapFlare) ?? box.Items[0];
+                box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem i) Set(Current! with { TapFlare = (string)i.Tag }); };
+                Editor.Children.Add(box);
+                Editor.Children.Add(new TextBlock { Text = "Each press turns it on or off (same as its box on Live lighting → Flares); a popup says which.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+                break;
+            }
+        }
+    }
+
+    /// <summary>The "when held" part: nothing extra, a modifier, a key or a layer (anything but nothing makes it a tap/hold key).</summary>
+    private void AddHoldEditor(SoftKey cur)
+    {
+        Editor.Children.Add(Label("When held"));
+        var holdBox = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+        System.Windows.Automation.AutomationProperties.SetName(holdBox, "When held");
+        foreach (var (label, _) in HoldKinds) holdBox.Items.Add(label);
+        var holdKind = cur.HoldLayer is not null ? HoldKind.Layer
+            : cur.Hold is not { } h ? HoldKind.None
+            : h is { Modifiers: KeyModifiers.None, Code: 0xE0 } ? HoldKind.Ctrl
+            : h is { Modifiers: KeyModifiers.None, Code: 0xE1 } ? HoldKind.Shift
+            : h is { Modifiers: KeyModifiers.None, Code: 0xE2 } ? HoldKind.Alt
+            : h is { Modifiers: KeyModifiers.None, Code: 0xE3 } ? HoldKind.Win
+            : HoldKind.Key;
+        holdBox.SelectedIndex = Array.FindIndex(HoldKinds, k => k.Kind == holdKind);
+        holdBox.SelectionChanged += (_, _) =>
+        {
+            var kind = HoldKinds[holdBox.SelectedIndex].Kind;
+            var c = Current ?? new SoftKey();
+            KeyAction Mod(byte code) => new() { Kind = KeyActionKind.Key, Code = code };
+            Set(kind switch
+            {
+                HoldKind.None => c with { Hold = null, HoldLayer = null },
+                HoldKind.Ctrl => c with { Hold = Mod(0xE0), HoldLayer = null },
+                HoldKind.Shift => c with { Hold = Mod(0xE1), HoldLayer = null },
+                HoldKind.Alt => c with { Hold = Mod(0xE2), HoldLayer = null },
+                HoldKind.Win => c with { Hold = Mod(0xE3), HoldLayer = null },
+                HoldKind.Key => c with { Hold = Mod(0x29), HoldLayer = null },
+                _ => c with { Hold = null, HoldLayer = _layer == 1 ? 2 : 1 },
+            });
+            BuildEditor();
+        };
+        Editor.Children.Add(holdBox);
+        if (holdKind == HoldKind.Key) AddKeyEditor(cur.Hold!, hold: true);
+        else if (holdKind == HoldKind.Layer) Editor.Children.Add(LayerCombo(cur.HoldLayer ?? 1, includeNormal: false, l => Set(Current! with { HoldLayer = l })));
+        Editor.Children.Add(new TextBlock
+        {
+            Text = holdKind == HoldKind.None
+                ? "Leave this as 'Nothing extra' for a plain key. Pick something to make it a tap/hold key."
+                : $"A tap (shorter than {S.HoldMs} ms) does the job above; holding it does this.",
+            Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap,
+        });
+    }
+
+    private ComboBox LayerCombo(int selected, bool includeNormal, Action<int> changed)
+    {
+        var box = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+        for (int i = includeNormal ? 0 : 1; i <= LayerSettings.Count; i++)
+            box.Items.Add(new ComboBoxItem { Content = i == 0 ? "Normal" : $"{i} · {S.LayerName(i)}", Tag = i });
+        box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == selected);
+        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem i) changed((int)i.Tag); };
+        return box;
+    }
+
+    /// <summary>Key + modifiers editor for a key action; <paramref name="with"/> puts the new action into the binding.</summary>
+    private void AddKeyEditor(KeyAction action, bool hold)
+    {
+        if (!hold)
+        {
+            _captureButton = new Button { Content = "Press a key or shortcut to capture it…", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
+            _captureButton.Click += (_, _) => StartCapture();
+            Editor.Children.Add(_captureButton);
+        }
+        var keyBox = new ComboBox { Margin = new Thickness(0, 0, 0, 6), MaxDropDownHeight = 320 };
+        foreach (var (name, code) in HidKeys.All.Where(k => k.Code != 0xAF))
+            keyBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+        keyBox.SelectedItem = keyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (byte)i.Tag == action.Code);
+        keyBox.SelectionChanged += (_, _) =>
+        {
+            if (keyBox.SelectedItem is ComboBoxItem i) Set(WithPart(hold, Part(hold) with { Code = (byte)i.Tag }));
+        };
+        Editor.Children.Add(keyBox);
+        var mods = new WrapPanel();
+        foreach (var (name, flag) in new[] { ("Ctrl", KeyModifiers.Ctrl), ("Shift", KeyModifiers.Shift), ("Alt", KeyModifiers.Alt), ("Win", KeyModifiers.Win) })
+        {
+            var cb = new CheckBox { Content = name, IsChecked = action.Modifiers.HasFlag(flag), Margin = new Thickness(0, 0, 14, 0) };
+            cb.Click += (_, _) =>
+            {
+                var a = Part(hold);
+                Set(WithPart(hold, a with { Modifiers = cb.IsChecked == true ? a.Modifiers | flag : a.Modifiers & ~flag }));
+            };
+            mods.Children.Add(cb);
+        }
+        Editor.Children.Add(mods);
+    }
+
+    private static readonly (string Label, MacroPlayMode Mode)[] MacroModes =
+    [
+        ("Play once", MacroPlayMode.Once), ("Play several times", MacroPlayMode.Repeat),
+        ("Play while the key is held", MacroPlayMode.Hold), ("Press to start, press again to stop", MacroPlayMode.Toggle),
+    ];
+
+    /// <summary>Which macro (from the Macros page) a layer key plays, and how.</summary>
+    private void AddMacroEditor(KeyAction a)
+    {
+        var macros = App.Device.Macros;
+        if (macros.Count == 0)
+        {
+            Editor.Children.Add(new TextBlock { Text = "No macros yet. Record one on the Macros page first; it shows up here.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+            return;
+        }
+        var box = new ComboBox { Margin = new Thickness(0, 0, 0, 6), MaxDropDownHeight = 320 };
+        System.Windows.Automation.AutomationProperties.SetName(box, "Macro");
+        for (int i = 0; i < macros.Count; i++) box.Items.Add($"{i + 1} · {macros[i].Name}");
+        box.SelectedIndex = Math.Clamp(a.MacroIndex, 0, macros.Count - 1);
+        box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) Set(Current! with { Tap = Current!.Tap! with { MacroIndex = box.SelectedIndex } }); };
+        Editor.Children.Add(box);
+
+        var mode = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+        System.Windows.Automation.AutomationProperties.SetName(mode, "How it plays");
+        foreach (var (label, _) in MacroModes) mode.Items.Add(label);
+        mode.SelectedIndex = Math.Max(0, Array.FindIndex(MacroModes, m => m.Mode == a.MacroMode));
+        mode.SelectionChanged += (_, _) =>
+        {
+            if (mode.SelectedIndex < 0) return;
+            Set(Current! with { Tap = Current!.Tap! with { MacroMode = MacroModes[mode.SelectedIndex].Mode } });
+            BuildEditor();
+        };
+        Editor.Children.Add(mode);
+        if (a.MacroMode == MacroPlayMode.Repeat)
+        {
+            var count = new LabeledSlider { Label = "Times", Minimum = 2, Maximum = 20, Integer = true, Format = "{0:0}×", Value = Math.Clamp(a.MacroCount, 2, 20), Margin = new Thickness(0, 4, 0, 6) };
+            count.ValueChanged += (_, _) => Set(Current! with { Tap = Current!.Tap! with { MacroCount = (int)count.Value } });
+            Editor.Children.Add(count);
+        }
+        Editor.Children.Add(new TextBlock
+        {
+            Text = "KeyGlow plays it (with its recorded pauses) while layers are on, so edits on the Macros page count right away, no sending needed.",
+            Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap,
+        });
+    }
+
+    /// <summary>The tap or hold part of the selected key.</summary>
+    private KeyAction Part(bool hold) => (hold ? Current?.Hold : Current?.Tap) ?? KeyAction.Default;
+
+    private SoftKey WithPart(bool hold, KeyAction a) => hold ? (Current ?? new SoftKey()) with { Hold = a } : (Current ?? new SoftKey()) with { Tap = a };
+
+    // ------------------------------------------------------------ capture
+
+    private void StartCapture()
+    {
+        _capturing = true;
+        _pendingModifier = 0;
+        if (_captureButton is not null) _captureButton.Content = "Listening… press the key or shortcut";
+        Focus();
+        Keyboard.Focus(this);
+    }
+
+    private void StopCapture()
+    {
+        _capturing = false;
+        if (_captureButton is not null) _captureButton.Content = "Press a key or shortcut to capture it…";
+    }
+
+    private static int Vk(KeyEventArgs e) => KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
+
+    private void Page_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_picking)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (e.Key == Key.Escape) { StopPicking(); return; }
+            byte held = HidKeys.FromVirtualKey(Vk(e));
+            if (held is >= 0xE0 and <= 0xE7) _pendingModifier = held; // chosen on release: Right Alt comes with a fake Ctrl
+            else if (held != 0) AddHoldKey(held);
+            return;
+        }
+        if (!_capturing) return;
+        e.Handled = true;
+        if (e.IsRepeat) return;
+        byte code = HidKeys.FromVirtualKey(Vk(e));
+        if (code is >= 0xE0 and <= 0xE7)
+        {
+            _pendingModifier = code;
+            return;
+        }
+        if (code == 0) return;
+        var m = Keyboard.Modifiers;
+        var mods = (m.HasFlag(ModifierKeys.Control) ? KeyModifiers.Ctrl : 0) | (m.HasFlag(ModifierKeys.Shift) ? KeyModifiers.Shift : 0)
+                   | (m.HasFlag(ModifierKeys.Alt) ? KeyModifiers.Alt : 0) | (m.HasFlag(ModifierKeys.Windows) ? KeyModifiers.Win : 0);
+        FinishCapture(new KeyAction { Kind = KeyActionKind.Key, Modifiers = mods, Code = code });
+    }
+
+    private void Page_PreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (_picking)
+        {
+            e.Handled = true;
+            if (_pendingModifier != 0 && HidKeys.FromVirtualKey(Vk(e)) == _pendingModifier) AddHoldKey(_pendingModifier);
+            return;
+        }
+        if (!_capturing) return;
+        e.Handled = true;
+        if (_pendingModifier != 0 && HidKeys.FromVirtualKey(Vk(e)) == _pendingModifier)
+            FinishCapture(new KeyAction { Kind = KeyActionKind.Key, Code = _pendingModifier });
+    }
+
+    private void FinishCapture(KeyAction a)
+    {
+        StopCapture();
+        Set((Current ?? new SoftKey()) with { Tap = a, TapLayer = null });
+        BuildEditor();
+    }
+}
