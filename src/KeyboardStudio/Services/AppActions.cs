@@ -329,9 +329,83 @@ public static class AppActions
     private static string Open(string? file)
     {
         if (string.IsNullOrWhiteSpace(file)) return "Pick the program for this key on the Layers page";
+        var before = TopWindows();
         Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+        // Windows keeps a program started from the background behind the window in front (it looked like nothing
+        // happened): wait for its new window and bring it forward.
+        _ = Task.Run(async () =>
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                await Task.Delay(100);
+                var fresh = TopWindows().Except(before).FirstOrDefault();
+                if (fresh == IntPtr.Zero) continue;
+                ToFront(fresh);
+                return;
+            }
+        });
         return $"▶ {System.IO.Path.GetFileNameWithoutExtension(file)}";
     }
+
+    /// <summary>The visible top-level windows with a title, newest first (the order Windows keeps them in).</summary>
+    private static List<IntPtr> TopWindows()
+    {
+        var list = new List<IntPtr>();
+        EnumWindows((h, _) =>
+        {
+            if (IsWindowVisible(h) && GetWindowTextLength(h) > 0) list.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    /// <summary>Brings a window to the front, also from the background (borrowing the front window's input for a moment).</summary>
+    private static void ToFront(IntPtr window)
+    {
+        var front = GetForegroundWindow();
+        if (front == window) return;
+        uint frontThread = GetWindowThreadProcessId(front, out _), mine = GetCurrentThreadId();
+        bool attached = frontThread != 0 && frontThread != mine && AttachThreadInput(mine, frontThread, true);
+        try
+        {
+            if (IsIconic(window)) ShowWindow(window, 9); // SW_RESTORE
+            BringWindowToTop(window);
+            SetForegroundWindow(window);
+        }
+        finally
+        {
+            if (attached) AttachThreadInput(mine, frontThread, false);
+        }
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int cmd);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
