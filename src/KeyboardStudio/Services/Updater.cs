@@ -14,7 +14,7 @@ public static class Updater
         Environment.GetEnvironmentVariable("KBSTUDIO_INSTALL_DIR") is { Length: > 0 } d ? d
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KeyboardStudio");
 
-    public static string InstalledExe => Path.Combine(InstallDir, "KeyboardStudio.exe");
+    public static string InstalledExe => Path.Combine(InstallDir, "KeyGlowStudio.exe");
 
     /// <summary>The project folder (the one holding scripts\install.cmd), or null if it isn't known or is gone.</summary>
     public static string? SourceFolder

@@ -29,7 +29,9 @@ internal static class Program
     private static string MenuDir => Env("KBSTUDIO_MENU_DIR", Environment.GetFolderPath(Environment.SpecialFolder.Programs));
     private static string UninstallKey => Env("KBSTUDIO_UNINSTALL_KEY", @"Software\Microsoft\Windows\CurrentVersion\Uninstall\KeyboardStudio");
     private static bool TouchAutostart => Environment.GetEnvironmentVariable("KBSTUDIO_NO_AUTOSTART") != "1";
-    private static string AppExe => Path.Combine(InstallDir, "KeyboardStudio.exe");
+    private static string AppExe => Path.Combine(InstallDir, "KeyGlowStudio.exe");
+    /// <summary>The program's name up to 1.0; removed when installing over it.</summary>
+    private static string OldExe => Path.Combine(InstallDir, "KeyboardStudio.exe");
     private static string UninstallExe => Path.Combine(InstallDir, "Uninstall.exe");
     private static string Shortcut => Path.Combine(MenuDir, AppName + ".lnk");
     /// <summary>The shortcut's name before the app was renamed to KeyGlow Studio.</summary>
@@ -68,11 +70,12 @@ internal static class Program
     /// <summary>The installed copy, if it's running (the setup can't replace or remove a running program).</summary>
     private static void FailIfRunning()
     {
-        foreach (var p in Process.GetProcessesByName("KeyboardStudio"))
+        foreach (var p in Process.GetProcessesByName("KeyGlowStudio").Concat(Process.GetProcessesByName("KeyboardStudio")))
         {
             string? path = null;
             try { path = p.MainModule?.FileName; } catch { }
-            if (path is not null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(AppExe), StringComparison.OrdinalIgnoreCase))
+            if (path is not null && (string.Equals(Path.GetFullPath(path), Path.GetFullPath(AppExe), StringComparison.OrdinalIgnoreCase)
+                                     || string.Equals(Path.GetFullPath(path), Path.GetFullPath(OldExe), StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException(
                     "KeyGlow Studio is running. Quit it from its tray icon (right-click, Exit), then try again.");
         }
@@ -85,13 +88,14 @@ internal static class Program
         Directory.CreateDirectory(InstallDir);
 
         // The program: written next to its place first, so a failed copy never leaves half a program behind.
-        using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream("KeyboardStudio.exe")
+        using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream("KeyGlowStudio.exe")
                          ?? throw new InvalidOperationException("This setup doesn't contain the program. Build it with scripts\\make-setup.cmd."))
         {
             string tmp = AppExe + ".new";
             using (var dst = File.Create(tmp)) src.CopyTo(dst);
             if (File.Exists(AppExe)) File.Delete(AppExe);
             File.Move(tmp, AppExe);
+            if (File.Exists(OldExe)) File.Delete(OldExe);
         }
 
         // The MIT license (donglover69's and IvoLok's copyright notice) goes with every copy of the program.
@@ -154,13 +158,14 @@ internal static class Program
         if (TouchAutostart)
         {
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (run?.GetValue(RunValue) is string v && v.IndexOf(AppExe, StringComparison.OrdinalIgnoreCase) >= 0)
+            if (run?.GetValue(RunValue) is string v && (v.IndexOf(AppExe, StringComparison.OrdinalIgnoreCase) >= 0 || v.IndexOf(OldExe, StringComparison.OrdinalIgnoreCase) >= 0))
                 run.DeleteValue(RunValue);
         }
         if (File.Exists(Shortcut)) File.Delete(Shortcut);
         if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         if (File.Exists(AppExe)) File.Delete(AppExe);
+        if (File.Exists(OldExe)) File.Delete(OldExe);
         if (File.Exists(LicenseFile)) File.Delete(LicenseFile);
 
         // This uninstaller can't delete itself while it runs: a hidden command removes the folder once it has exited.

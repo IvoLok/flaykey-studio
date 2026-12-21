@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading;
 using System.Windows;
 using KeyboardStudio.Services;
@@ -49,6 +50,40 @@ public partial class App : Application
         CurrentChanged?.Invoke();
     }
 
+    /// <summary>
+    /// The program was KeyboardStudio.exe up to 1.0. An older app restarts that name after an update (install.cmd
+    /// refreshes it with the new build for this): started as KeyboardStudio.exe with KeyGlowStudio.exe next to it, this
+    /// starts KeyGlowStudio.exe instead and quits. Started as KeyGlowStudio.exe, it removes the leftover old file.
+    /// </summary>
+    private static bool HandOverToNewName(string[] args)
+    {
+        try
+        {
+            if (Environment.ProcessPath is not { } self) return false;
+            string dir = Path.GetDirectoryName(self)!;
+            string newExe = Path.Combine(dir, "KeyGlowStudio.exe"), oldExe = Path.Combine(dir, "KeyboardStudio.exe");
+            if (string.Equals(Path.GetFileName(self), "KeyboardStudio.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(newExe))
+            {
+                var start = new System.Diagnostics.ProcessStartInfo(newExe) { UseShellExecute = false, WorkingDirectory = dir };
+                foreach (var a in args) start.ArgumentList.Add(a);
+                System.Diagnostics.Process.Start(start);
+                return true;
+            }
+            if (string.Equals(Path.GetFileName(self), "KeyGlowStudio.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(oldExe))
+                Task.Run(async () =>
+                {
+                    // The old copy may still be closing after handing over.
+                    for (int i = 0; i < 20 && File.Exists(oldExe); i++)
+                    {
+                        try { File.Delete(oldExe); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                        await Task.Delay(500);
+                    }
+                });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        return false;
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // Drawn by the CPU, not the graphics card: on GPU rendering WPF leaves faint 1-px lines along the edges of
@@ -60,6 +95,11 @@ public partial class App : Application
         {
             if (Services.Live.HwInfo.SetUpElevated() is { } error)
                 MessageBox.Show("Couldn't set up HWiNFO: " + error, "KeyGlow Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown();
+            return;
+        }
+        if (HandOverToNewName(e.Args))
+        {
             Shutdown();
             return;
         }

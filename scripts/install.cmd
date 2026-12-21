@@ -1,7 +1,7 @@
 @echo off
 setlocal
 rem Builds KeyGlow Studio from this folder and installs it for the current user (no admin rights needed):
-rem   - %LOCALAPPDATA%\Programs\KeyboardStudio\KeyboardStudio.exe
+rem   - %LOCALAPPDATA%\Programs\KeyboardStudio\KeyGlowStudio.exe
 rem   - a "KeyGlow Studio" Start menu shortcut
 rem   - if KeyGlow Studio already starts with Windows, that now starts the installed copy
 rem Settings stay where they are (%LOCALAPPDATA%\KeyboardStudio). Run this again to update; uninstall.cmd removes it.
@@ -10,7 +10,9 @@ rem Needs the .NET 8 SDK to build; the installed app needs the .NET 8 Desktop Ru
 cd /d "%~dp0.."
 if not defined KBSTUDIO_INSTALL_DIR set "KBSTUDIO_INSTALL_DIR=%LOCALAPPDATA%\Programs\KeyboardStudio"
 if not defined KBSTUDIO_MENU_DIR set "KBSTUDIO_MENU_DIR=%APPDATA%\Microsoft\Windows\Start Menu\Programs"
-set "EXE=%KBSTUDIO_INSTALL_DIR%\KeyboardStudio.exe"
+set "EXE=%KBSTUDIO_INSTALL_DIR%\KeyGlowStudio.exe"
+rem The program was KeyboardStudio.exe up to 1.0.
+set "OLDEXE=%KBSTUDIO_INSTALL_DIR%\KeyboardStudio.exe"
 set "PUB=%TEMP%\KeyboardStudio-publish"
 
 where dotnet >nul 2>nul || (
@@ -18,7 +20,7 @@ where dotnet >nul 2>nul || (
     exit /b 1
 )
 
-powershell -NoProfile -Command "if (Get-Process KeyboardStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:EXE }) { exit 1 }"
+powershell -NoProfile -Command "if (Get-Process KeyGlowStudio, KeyboardStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:EXE -or $_.Path -eq $env:OLDEXE }) { exit 1 }"
 if errorlevel 1 (
     echo The installed KeyGlow Studio is running. Quit it from its tray icon ^(right-click, Exit^), then run this again.
     exit /b 1
@@ -43,10 +45,13 @@ if errorlevel 1 (
 
 echo Installing to %KBSTUDIO_INSTALL_DIR%...
 if not exist "%KBSTUDIO_INSTALL_DIR%" mkdir "%KBSTUDIO_INSTALL_DIR%"
-copy /y "%PUB%\KeyboardStudio.exe" "%EXE%" >nul || (
+copy /y "%PUB%\KeyGlowStudio.exe" "%EXE%" >nul || (
     echo Couldn't copy the program. Is the installed copy still running?
     exit /b 1
 )
+rem An app from before the rename restarts KeyboardStudio.exe after updating: that copy gets the new build too,
+rem hands over to KeyGlowStudio.exe when it starts, and KeyGlowStudio.exe deletes it.
+if exist "%OLDEXE%" copy /y "%EXE%" "%OLDEXE%" >nul
 rmdir /s /q "%PUB%"
 (echo %CD%)> "%KBSTUDIO_INSTALL_DIR%\source.txt"
 

@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Makes publish\KeyboardStudio-Setup.exe: one file that installs KeyGlow Studio for the current user (no admin
+rem Makes publish\KeyGlowStudio-Setup.exe: one file that installs KeyGlow Studio for the current user (no admin
 rem rights), with a Start menu shortcut and an entry under Settings > Apps to uninstall it. Runs the tests first.
 rem The app is published self-contained and the setup runs on .NET Framework 4.8, so the PC needs nothing installed.
 
@@ -32,14 +32,14 @@ if errorlevel 1 (
 
 echo Building the setup...
 rem The setup itself targets .NET Framework 4.8 (in every Windows 10/11), so it is a plain build.
-dotnet build src\Setup -c Release -p:DebugType=none "-p:AppExe=%PUB%\app\KeyboardStudio.exe" -o "%PUB%\setup" -nologo -v q
+dotnet build src\Setup -c Release -p:DebugType=none "-p:AppExe=%PUB%\app\KeyGlowStudio.exe" -o "%PUB%\setup" -nologo -v q
 if errorlevel 1 (
     echo The setup build failed.
     exit /b 1
 )
 
 if not exist publish mkdir publish
-copy /y "%PUB%\setup\KeyboardStudio-Setup.exe" publish\KeyboardStudio-Setup.exe >nul || exit /b 1
+copy /y "%PUB%\setup\KeyGlowStudio-Setup.exe" publish\KeyGlowStudio-Setup.exe >nul || exit /b 1
 rmdir /s /q "%PUB%"
 echo.
-echo Done: %CD%\publish\KeyboardStudio-Setup.exe
+echo Done: %CD%\publish\KeyGlowStudio-Setup.exe

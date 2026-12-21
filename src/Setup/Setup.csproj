@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- KeyboardStudio-Setup.exe: installs the published KeyboardStudio.exe (embedded) for the current user.
-       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published KeyboardStudio.exe>.
+  <!-- KeyGlowStudio-Setup.exe: installs the published KeyGlowStudio.exe (embedded) for the current user.
+       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published KeyGlowStudio.exe>.
        It targets .NET Framework 4.8, which every Windows 10/11 PC has, so the setup runs without installing anything;
        the embedded app is published self-contained for the same reason. -->
   <PropertyGroup>
@@ -11,7 +11,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>KeyboardStudio-Setup</AssemblyName>
+    <AssemblyName>KeyGlowStudio-Setup</AssemblyName>
     <Product>KeyGlow Studio Setup</Product>
     <ApplicationIcon>..\KeyboardStudio\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,11 +25,11 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(AppExe)' != ''">
-    <EmbeddedResource Include="$(AppExe)" LogicalName="KeyboardStudio.exe" />
+    <EmbeddedResource Include="$(AppExe)" LogicalName="KeyGlowStudio.exe" />
   </ItemGroup>
 
   <Target Name="NeedAppExe" BeforeTargets="Build" Condition="'$(AppExe)' == ''">
-    <Error Text="Build the setup with scripts\make-setup.cmd (it passes -p:AppExe=path to the published KeyboardStudio.exe)." />
+    <Error Text="Build the setup with scripts\make-setup.cmd (it passes -p:AppExe=path to the published KeyGlowStudio.exe)." />
   </Target>
 
 </Project>
