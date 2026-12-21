@@ -133,7 +133,8 @@ public sealed partial class LiveEngine
         try
         {
             var s = _device.Settings;
-            _preview = s.ActiveLighting == LightingKind.PerKey && s.StateOf(SetupSection.Lighting) == SectionState.NotSent;
+            // Painting not written yet, or live-only lighting: the app draws the per-key colors.
+            _preview = s.ActiveLighting == LightingKind.PerKey && (s.LiveOnlyLighting || s.StateOf(SetupSection.Lighting) == SectionState.NotSent);
         }
         catch (InvalidOperationException)
         {
@@ -145,7 +146,8 @@ public sealed partial class LiveEngine
     private void EnsureBase(Dictionary<int, Rgb> colors, bool onKeyboard = false)
     {
         if (colors.Count > 0) return;
-        if (OwnColorsValid || onKeyboard && _ownColors is not null && _ownColorsWrites == _device.Service.Writes)
+        // Colors read back from the keyboard, unless the app draws the lighting itself (then those are the stored ones, not these).
+        if (!AppLighting && !PreviewWanted() && (OwnColorsValid || onKeyboard && _ownColors is not null && _ownColorsWrites == _device.Service.Writes))
         {
             foreach (var k in _keys) colors[k.Led] = _ownColors!.GetValueOrDefault(k.Led);
             return;

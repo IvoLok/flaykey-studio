@@ -72,8 +72,7 @@
                     <c:LightingProfileBox x:Name="ProfileBox" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <Button x:Name="ApplyButton" Style="{StaticResource Primary}" Content="Apply to keyboard" Padding="14,9" Click="Apply_Click"/>
-                            <CheckBox x:Name="LiveBox" Content="Apply changes instantly" Margin="0,12,0,0" Click="Live_Click"/>
+                            <CheckBox x:Name="LiveBox" Content="Show each change on the keyboard right away" ToolTip="Effects run inside the keyboard, so each change is written to it (about a second after you stop changing). Off: nothing is written until you press Save above." Click="Live_Click"/>
                             <CheckBox x:Name="RestoreBox" Content="Re-apply on connect" ToolTip="Send this effect again whenever the keyboard is plugged in" Margin="0,8,0,0" Click="Restore_Click"/>
                             <TextBlock x:Name="ApplyStatus" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                         </StackPanel>

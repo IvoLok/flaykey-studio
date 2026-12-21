@@ -164,7 +164,6 @@ public partial class LightingPage : UserControl
         ProfileBox.Refresh();
     }
 
-    private async void Apply_Click(object sender, RoutedEventArgs e) => await ApplyAsync();
 
     private void Live_Click(object sender, RoutedEventArgs e)
     {

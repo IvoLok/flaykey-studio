@@ -76,6 +76,8 @@ public partial class MainWindow : Window
         var parts = new List<string> { kb.IsConnected ? "USB" : kb.IsWireless ? "2.4G" : "not connected" };
         if (d.Settings.Active is { } profile) parts.Add(profile.Name);
         var notSent = d.Settings.NotSent();
+        // Live-only lighting is shown by the app on purpose: not something left to send.
+        if (Services.ProfileManager.LiveOnly(d)) notSent = notSent.Where(s => s != Services.SetupSection.Lighting).ToList();
         if (notSent.Count > 0) parts.Add($"{notSent.Count} not sent");
         state.Text = string.Join(" · ", parts);
         button.ToolTip = notSent.Count > 0
@@ -147,6 +149,8 @@ public partial class MainWindow : Window
     {
         var d = App.ActiveDevice;
         var notSent = d.Settings.NotSent();
+        // Live-only lighting is shown by the app on purpose: not something left to send.
+        if (Services.ProfileManager.LiveOnly(d)) notSent = notSent.Where(s => s != Services.SetupSection.Lighting).ToList();
         if (notSent.Count == 0)
         {
             ApplyBar.Visibility = Visibility.Collapsed;

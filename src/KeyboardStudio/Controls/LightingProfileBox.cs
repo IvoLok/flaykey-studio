@@ -18,6 +18,8 @@ public sealed class LightingProfileBox : Border
     private readonly Button _undo = new() { Content = "Undo changes", Margin = new Thickness(0, 0, 6, 6) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _uses = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly Button _put = new() { Content = "Put on the keyboard", Margin = new Thickness(0, 0, 6, 6), ToolTip = "Write these colors to the keyboard once, so it shows them without the app too" };
+    private readonly CheckBox _liveOnly = new() { Content = new TextBlock { Text = "Live only: the app shows per-key colors, nothing is written", TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 10, 0, 0) };
     private bool _loading;
 
     /// <summary>The lighting in the settings changed (switch, undo, new): the page shows it again.</summary>
@@ -34,10 +36,12 @@ public sealed class LightingProfileBox : Border
         _save.SetResourceReference(StyleProperty, "Primary");
         AutomationProperties.SetName(_box, "Lighting profile being edited");
         AutomationProperties.SetAutomationId(_save, "lighting-save");
+        AutomationProperties.SetName(_liveOnly, "Live only lighting");
         var title = new TextBlock { Text = "Lighting profile" };
         title.SetResourceReference(StyleProperty, "CardTitle");
         var newButton = new Button { Content = "New profile…", Margin = new Thickness(0, 0, 6, 6), ToolTip = "A new lighting profile from the colors you see now" };
         var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        buttons.Children.Add(_put);
         buttons.Children.Add(_undo);
         buttons.Children.Add(newButton);
         var hint = new TextBlock
@@ -47,12 +51,15 @@ public sealed class LightingProfileBox : Border
         };
         hint.SetResourceReference(StyleProperty, "Hint");
         var panel = new StackPanel();
-        foreach (var e in new UIElement[] { title, _box, _uses, _state, _save, buttons, _status, hint }) panel.Children.Add(e);
+        _liveOnly.ToolTip = "Per-key colors are drawn by KeyGlow over USB while it runs: saving and switching profiles write nothing. With the app closed (or the PC asleep) the keyboard shows the lighting stored on it.";
+        foreach (var e in new UIElement[] { title, _box, _uses, _state, _save, buttons, _status, _liveOnly, hint }) panel.Children.Add(e);
         Child = panel;
 
         _box.SelectionChanged += async (_, _) => await PickAsync();
         _save.Click += async (_, _) => await SaveAsync();
         _undo.Click += async (_, _) => await UndoAsync();
+        _put.Click += async (_, _) => await PutAsync();
+        _liveOnly.Click += (_, _) => { S.LiveOnlyLighting = _liveOnly.IsChecked == true; S.Save(); Refresh(); };
         newButton.Click += (_, _) => New();
         IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); };
         // Saved anywhere (the other lighting page, the Profiles page, a switch): show it here too.
@@ -84,19 +91,26 @@ public sealed class LightingProfileBox : Border
 
         bool unsaved = S.Unsaved(SetupSection.Lighting);
         bool onKeyboard = S.StateOf(SetupSection.Lighting) == SectionState.Sent;
+        bool live = ProfileManager.LiveOnly(Context);
         _state.Text = (unsaved ? "● Unsaved changes" : S.ActiveLightingProfile is { } n ? $"✓ Saved in “{n}”" : "Not in a profile")
-                      + (onKeyboard ? " · on the keyboard" : " · not written to the keyboard yet");
-        _state.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !onKeyboard ? "Warn" : "Good");
-        _save.Content = unsaved ? "Save" : onKeyboard ? "Saved" : "Write to the keyboard";
-        _save.IsEnabled = unsaved || !onKeyboard;
+                      + (onKeyboard ? " · on the keyboard" : live ? " · shown live by the app" : " · not written to the keyboard yet");
+        _state.SetResourceReference(TextBlock.ForegroundProperty, unsaved || !onKeyboard && !live ? "Warn" : "Good");
+        // Live only: Save keeps it in the profile and writes nothing; Put on the keyboard writes, when asked.
+        _save.Content = unsaved ? "Save" : onKeyboard || live ? "Saved" : "Write to the keyboard";
+        _save.IsEnabled = unsaved || !onKeyboard && !live;
+        _put.Visibility = live && !onKeyboard ? Visibility.Visible : Visibility.Collapsed;
         _undo.IsEnabled = unsaved;
+        _liveOnly.IsChecked = S.LiveOnlyLighting;
+        _liveOnly.Visibility = Context?.Live is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async Task SaveAsync()
     {
         S.SaveSection(SetupSection.Lighting);
         string where = S.ActiveLightingProfile is { } n ? $"Saved in “{n}”" : "Saved";
-        if (!App.Keyboard.IsConnected)
+        if (ProfileManager.LiveOnly(Context))
+            _status.Text = $"{where}. Shown live by the app, nothing written (Put on the keyboard keeps it without the app).";
+        else if (!App.Keyboard.IsConnected)
             _status.Text = $"{where}. The keyboard isn't connected: press the button again once it is.";
         else
         {
@@ -115,7 +129,7 @@ public sealed class LightingProfileBox : Border
         S.UndoSection(SetupSection.Lighting);
         Reloaded?.Invoke();
         // Changes that were already written (Apply changes instantly): the saved lighting goes back on the keyboard too.
-        if (S.StateOf(SetupSection.Lighting) == SectionState.NotSent && App.Keyboard.IsConnected)
+        if (S.StateOf(SetupSection.Lighting) == SectionState.NotSent && App.Keyboard.IsConnected && !ProfileManager.LiveOnly(Context))
         {
             _status.Text = "Back to the saved lighting. Putting it back on the keyboard…";
             Refresh();
@@ -123,6 +137,20 @@ public sealed class LightingProfileBox : Border
             _status.Text = ok ? "Back to the saved lighting, on the keyboard too." : App.Keyboard.Status;
         }
         else _status.Text = "Back to the saved lighting.";
+        Refresh();
+    }
+
+    /// <summary>Live only: writes the colors once, so the keyboard shows them without the app too.</summary>
+    private async Task PutAsync()
+    {
+        if (!App.Keyboard.IsConnected)
+        {
+            _status.Text = "The keyboard isn't connected by USB.";
+            return;
+        }
+        _status.Text = "Writing these colors to the keyboard…";
+        bool ok = await App.Keyboard.SendSetupAsync(Profile.Part(S.CurrentSetup(), ProfileKind.Lighting), "Lighting");
+        _status.Text = ok ? "On the keyboard: it shows these colors without the app too." : App.Keyboard.Status;
         Refresh();
     }
 

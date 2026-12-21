@@ -79,6 +79,11 @@ public sealed class DeviceSettings
     public string? ActiveLightingProfile { get; set; }
     public string? ActiveKeyProfile { get; set; }
     public bool AutoSwitchProfiles { get; set; }
+    /// <summary>
+    /// Per-key colors are drawn by the app while it runs and never written: switching or saving lighting profiles writes
+    /// nothing ("Put on the keyboard" does, once). Closed, the keyboard shows the lighting stored on it.
+    /// </summary>
+    public bool LiveOnlyLighting { get; set; }
 
     /// <summary>Live lighting choices (not part of profiles: nothing of it is stored on the keyboard).</summary>
     public KeyboardStudio.Services.Live.LiveSettings Live { get; set; } = new();

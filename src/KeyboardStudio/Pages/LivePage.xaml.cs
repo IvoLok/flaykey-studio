@@ -482,23 +482,32 @@ public partial class LivePage : UserControl
     {
         if (_engine?.Snapshot(Read()) is not { } still) return;
         var s = _device.Settings;
-        string msg = $"Save this {LiveEngine.Describe(Read())} as your per-key colors?\n\n"
-                     + "Unlike the live effect, these stay on the keyboard without the app. Your current key colors are backed up first, so you can undo it on the Profiles & backup page.";
+        string where = s.ActiveLightingProfile is { } n ? $"your lighting profile “{n}”" : "your lighting";
+        bool live = s.LiveOnlyLighting;
+        string msg = $"Save this {LiveEngine.Describe(Read())} as the per-key colors of {where}?\n\n"
+                     + (live ? "Live-only lighting is on, so the app shows them and nothing is written to the keyboard."
+                             : "They're written to the keyboard once, so they show without the app too. What's on the keyboard now is backed up first.");
         if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
 
+        // One step: the profile, the app and the keyboard all get the same colors (no "unsaved" left behind).
         s.PerKeyColors = still.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");
         s.PerKeyBrightness = Sonix.Keyboard.LightSettings.MaxLevel;
         s.ActiveLighting = LightingKind.PerKey;
-        s.Save();
+        s.SaveSection(SetupSection.Lighting);
         _engine.EffectOn = false; // so the saved colors show
+        if (ProfileManager.LiveOnly(_device))
+        {
+            ActionStatus.Text = $"Saved in {where}, shown live by the app.";
+            return;
+        }
         if (!_device.Service.IsConnected)
         {
-            ActionStatus.Text = "Saved in the app. Connect the keyboard by USB and apply it on the Per-key colors page.";
+            ActionStatus.Text = $"Saved in {where}. Connect the keyboard by USB and press Save & send at the bottom to put it on the keyboard.";
             return;
         }
         ActionStatus.Text = "Saving to the keyboard…";
-        ActionStatus.Text = await _device.Service.SetPerKeyColorsAsync(s.PerKeyColors, s.PerKeyBrightness)
-            ? "Saved: these are now your key colors, also without the app."
+        ActionStatus.Text = await _device.Service.SendSetupAsync(Profile.Part(s.CurrentSetup(), ProfileKind.Lighting), "Saved live look")
+            ? $"Saved in {where} and on the keyboard, also without the app."
             : _device.Service.Status;
     }
 

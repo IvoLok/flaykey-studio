@@ -14,6 +14,10 @@ public static class ProfileManager
     /// <summary>Raised when a device's settings were replaced wholesale (profile switch, backup restore, import), so pages reload.</summary>
     public static event Action<DeviceContext>? DataReplaced;
 
+    /// <summary>Live-only lighting is on and can show now: per-key colors, the app drawing them over USB. Lighting is then not written.</summary>
+    public static bool LiveOnly(DeviceContext? d) =>
+        d is not null && d.Settings.LiveOnlyLighting && d.Settings.ActiveLighting == LightingKind.PerKey && d.Live?.CanDraw == true;
+
     public static void NotifyReplaced(DeviceContext d) => DataReplaced?.Invoke(d);
 
     /// <summary>Profile names are unique per keyboard and kind; returns <paramref name="name"/> or "name (2)", "name (3)"...</summary>
@@ -59,7 +63,7 @@ public static class ProfileManager
             return new(false, $"Switched to \"{target.Name}\". Connect the keyboard by USB and press \"Send\" to put it on the keyboard.");
         // Only this kind's parts: a lighting switch never sends key edits that weren't sent yet, and the other way round.
         var send = Profile.Part(s.CurrentSetup(), target.Kind);
-        if (holdLighting) send = Without(send, SetupSection.Lighting);
+        if (holdLighting || LiveOnly(d)) send = Without(send, SetupSection.Lighting);
         if (!send.Sections.Any()) return new(true, $"Switched to \"{target.Name}\".");
         bool ok = await d.Service.SendSetupAsync(send, $"Profile: {target.Name}");
         return new(ok, ok ? $"\"{target.Name}\" is on the keyboard." : d.Service.Status);
