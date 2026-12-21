@@ -52,6 +52,7 @@ public sealed partial class LiveEngine
                     MusicStyle.Pulse => Pulse(c1, c2, spectrum, x),
                     MusicStyle.Color => Rgb.Lerp(c1, c2, spectrum.Level),
                     MusicStyle.BarsColor => VolumeBar(c1, c2, spectrum, x, y),
+                    MusicStyle.Wave => Wave(c1, c2, spectrum, x, y),
                     _ => Bar(c1, c2, spectrum, x, y),
                 },
                 _ => c2 * 0.15,
@@ -102,6 +103,15 @@ public sealed partial class LiveEngine
         var color = Rgb.Lerp(quiet, loud, s.Level);
         double height = 1 - y;
         return height > s.Band(x) + 0.04 ? color * 0.05 : color;
+    }
+
+    /// <summary>Loudness scrolling right to left: the right column is now; each column fills from the bottom row.</summary>
+    private static Rgb Wave(Rgb c1, Rgb c2, Spectrum s, double x, double y)
+    {
+        double level = s.LevelAgo(1 - x);
+        double height = 1 - y; // bottom row is 0
+        if (height > level + 0.04) return c2 * 0.05;
+        return Rgb.Lerp(c1, c2, height);
     }
 
     private static Rgb Pulse(Rgb c1, Rgb c2, Spectrum s, double x)

@@ -252,6 +252,7 @@ public sealed partial class LiveEngine : IDisposable
             MusicStyle.Pulse => "music visualizer (pulse)",
             MusicStyle.Color => "music visualizer (color)",
             MusicStyle.BarsColor => "music visualizer (bars + color)",
+            MusicStyle.Wave => "music visualizer (wave)",
             _ => "music visualizer (bars)",
         },
         LiveEffect.RainbowWave => "rainbow wave",

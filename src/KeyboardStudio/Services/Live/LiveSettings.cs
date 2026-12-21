@@ -50,6 +50,8 @@ public enum MusicStyle
     Color,
     /// <summary>Spectrum bars whose color goes from the quiet color to the loud color with the volume.</summary>
     BarsColor,
+    /// <summary>Loudness scrolling across the keyboard: the right column is now, each column to its left a moment older.</summary>
+    Wave,
 }
 
 /// <summary>Live-lighting choices for one keyboard, saved with its settings. Immutable: the engine thread reads a snapshot.</summary>

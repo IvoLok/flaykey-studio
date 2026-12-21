@@ -896,6 +896,11 @@ internal static class AppTests
     {
         double full = Bars(Play(Tone(1000, 0.5), 1)).Max(), quarter = Bars(Play(Tone(1000, 0.5), 0.25)).Max(), tenth = Bars(Play(Tone(1000, 0.5), 0.1)).Max();
         Check.True(full > 0.95 && quarter is > 0.6 and < 0.85 && tenth is > 0.2 and < 0.4, $"tallest bar at 100% / 25% / 10% volume: {full:0.00} / {quarter:0.00} / {tenth:0.00}");
+
+        // The wave: loud, then quiet. A moment later the loud part has moved to the left (older), the right (now) is low.
+        var wave = Play(Tone(1000, 0.5), 1, frames: 20);
+        Play(_ => 0, 1, wave, frames: 20);
+        Check.True(wave.LevelAgo(0.6) > 0.5 && wave.LevelAgo(0) < 0.2, $"wave: older {wave.LevelAgo(0.6):0.00}, now {wave.LevelAgo(0):0.00}");
     }
 
     private static void SpectrumLevel()

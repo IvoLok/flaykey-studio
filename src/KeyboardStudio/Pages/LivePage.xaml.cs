@@ -104,7 +104,7 @@ public partial class LivePage : UserControl
         (s.DiscordVoiceColors switch { VoiceColors.One => VoiceOneColor, VoiceColors.Two => VoiceTwoColors, _ => VoiceAppColor }).IsChecked = true;
         HotkeyBox.IsChecked = s.EffectHotkeys;
         foreach (var b in _flareKeys) b.Refresh();
-        foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color") })
+        foreach (var (style, name) in new[] { (MusicStyle.Bars, "Bars"), (MusicStyle.Pulse, "Pulse"), (MusicStyle.Color, "Color"), (MusicStyle.BarsColor, "Bars + color"), (MusicStyle.Wave, "Wave") })
         {
             var rb = new RadioButton { Content = name, Tag = style, GroupName = "live-style", Style = (Style)FindResource("Segment"), IsChecked = style == s.Style };
             rb.Checked += Setting_Changed;

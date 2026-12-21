@@ -45,6 +45,18 @@ internal sealed class Spectrum
     /// </summary>
     public double Level { get; private set; }
 
+    /// <summary>The last <see cref="Level"/>s, one per frame (about 1.6 s at 30 frames a second), for the scrolling wave.</summary>
+    private const int HistoryLength = 48;
+    private readonly double[] _history = new double[HistoryLength];
+    private int _historyAt;
+
+    /// <summary><see cref="Level"/> a while ago: <paramref name="age"/> 0 is now, 1 the oldest kept.</summary>
+    public double LevelAgo(double age)
+    {
+        int back = (int)Math.Round(Math.Clamp(age, 0, 1) * (HistoryLength - 1));
+        return _history[(_historyAt - 1 - back + 2 * HistoryLength) % HistoryLength];
+    }
+
     private double _loudPeak;
 
     /// <summary>The loudness that counts as "loud" at the very least: the RMS of a −16 dBFS tone, shifted by the sensitivity like <see cref="PeakFloor"/>.</summary>
@@ -56,6 +68,8 @@ internal sealed class Spectrum
         double reference = Math.Max(_loudPeak, LoudFloor(sensitivity));
         double target = Loudness < SilenceRms ? 0 : Math.Clamp(1 + 20 * Math.Log10(Loudness / reference) / 18, 0, 1);
         Level += (target - Level) * (target > Level ? 0.35 : 0.08); // quick to rise, gentle to fall
+        _history[_historyAt] = Level;
+        _historyAt = (_historyAt + 1) % HistoryLength;
     }
 
     public void Silence()
