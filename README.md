@@ -28,6 +28,7 @@ Nothing is sent to a keyboard when the app starts unless you turn that on. Comin
 - **Flares:** the keyboard reacts to what's going on: notifications, mic mute, volume, Caps Lock, Discord voice and pings, World of Warcraft keybinds, Steam downloads, PC stats, CPU temperature/voltage warnings (via HWiNFO), dimming when you're away or at night.
 - **Remap keys and macros:** on the normal and Fn layers, stored on the keyboard.
 - **Software layers:** five extra layers with a layer key or Fn + 1–5, tap/hold keys, macros, and keys that turn flares on and off.
+- **Key actions:** any layer key can mute the mic, push-to-talk, switch the sound output, change an app's volume, switch lighting profiles or effects, dim the lights, start a timer, lock the PC or open a program.
 - **Profiles:** lighting and keys & macros profiles, switched by hand, from the tray or by the app in front; backups and undo for every write.
 - **Screen:** animations, text banners and slideshows for the little LCD.
 - **Also:** key tester with chatter detection, optional typing stats, battery history for 2.4G.
