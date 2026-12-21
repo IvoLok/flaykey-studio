@@ -26,7 +26,7 @@
                                 </StackPanel>
                                 <TextBlock Text="Layouts" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg1}"/>
                                 <ComboBox x:Name="LayoutBox" Width="200" SelectionChanged="Layout_Changed" AutomationProperties.Name="Saved layouts"/>
-                                <Button x:Name="LayoutMenuButton" Content="⋯" Width="32" Margin="6,0,0,0" Click="LayoutMenu_Click" ToolTip="Replace, rename or delete this layout"
+                                <Button x:Name="LayoutMenuButton" Content="•••" MinWidth="40" Padding="8,4" Margin="6,0,0,0" Click="LayoutMenu_Click" ToolTip="Replace, rename or delete this layout"
                                         AutomationProperties.Name="Layout options" HorizontalAlignment="Left"/>
                             </DockPanel>
                             <Viewbox Stretch="Uniform" MaxHeight="360">

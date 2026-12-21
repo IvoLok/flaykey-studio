@@ -56,7 +56,7 @@ public static class Palettes
     internal static readonly HashSet<int> HotKeys = [0x1A, 0x04, 0x16, 0x07, 0x52, 0x51, 0x50, 0x4F, 0x2C, 0xE1, 0xE0, 0x29];
 
     /// <summary>Colors for every key (by LED): <paramref name="colors"/> as "#RRGGBB", painted in <paramref name="pattern"/>.</summary>
-    public static Dictionary<int, string> Paint(IReadOnlyList<LayoutKey> keys, IReadOnlyList<string> colors, Pattern pattern, int seed = 0, ZoneStyle zones = ZoneStyle.Classic)
+    public static Dictionary<int, string> Paint(IReadOnlyList<LayoutKey> keys, IReadOnlyList<string> colors, Pattern pattern, int seed = 0, ZoneStyle zones = ZoneStyle.Classic, IReadOnlyDictionary<int, int>? layoutZones = null)
     {
         var c = colors.Count > 0 ? colors : ["#FFFFFF"];
         var rows = keys.Select(k => (k.Y + k.H / 2) / 20).Distinct().OrderBy(y => y).ToList();
@@ -69,7 +69,7 @@ public static class Palettes
                 Pattern.GradientX => Blend(c, Math.Clamp((k.X + k.W / 2.0 - 24) / 752.0, 0, 1)),
                 Pattern.GradientY => Blend(c, Math.Clamp((k.Y + k.H / 2.0 - 40) / 240.0, 0, 1)),
                 Pattern.Highlight => HotKeys.Contains(k.Code) ? c[Math.Min(1, c.Count - 1)] : c[0],
-                Pattern.Zones => c[ZoneOf(zones, k, split) % c.Count],
+                Pattern.Zones => c[(layoutZones?.GetValueOrDefault(k.Led) ?? ZoneOf(zones, k, split)) % c.Count],
                 Pattern.Rows => c[rows.IndexOf((k.Y + k.H / 2) / 20) % c.Count],
                 _ => c[random.Next(c.Count)],
             };
@@ -166,5 +166,22 @@ public static class Palettes
                      .GroupBy(h => h).OrderByDescending(g => g.Count()).Select(g => g.Key))
             if (list.Count < 8 && !list.Contains(hex)) list.Add(hex);
         return list;
+    }
+
+    /// <summary>
+    /// A saved layout as a zone shape: keys that share a color form one zone. Zones are in the order a palette taken
+    /// from that layout lists its colors (see <see cref="FromKeys"/>), black (unlit) keys last, so painting the layout's
+    /// own palette gives the layout back. Returns each key's zone (by LED) and a short name per zone.
+    /// </summary>
+    public static (Dictionary<int, int> ZoneOf, List<string> Names) ZonesFromLayout(IReadOnlyList<LayoutKey> keys, IReadOnlyDictionary<int, string> colors)
+    {
+        var order = FromKeys(keys, colors);
+        foreach (var hex in colors.Values.Select(h => h.ToUpperInvariant()).GroupBy(h => h).OrderByDescending(g => g.Count()).Select(g => g.Key))
+            if (!order.Contains(hex)) order.Add(hex);
+        var zoneOf = new Dictionary<int, int>();
+        foreach (var k in keys)
+            zoneOf[k.Led] = colors.TryGetValue(k.Led, out var hex) ? Math.Max(0, order.IndexOf(hex.ToUpperInvariant())) : order.Count;
+        var names = order.Select((hex, i) => hex == "#000000" ? "unlit keys" : $"zone {i + 1}").ToList();
+        return (zoneOf, names);
     }
 }

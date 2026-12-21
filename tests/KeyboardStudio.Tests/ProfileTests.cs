@@ -81,6 +81,13 @@ internal static class ProfileTests
         var gaming = Palettes.Paint(keys, pal, Palettes.Pattern.Zones, 0, Palettes.ZoneStyle.Gaming);
         Check.True(gaming[1] == "#111111" && gaming[2] == "#222222" && gaming[3] == "#333333", "gaming zones: WASD, around it (Q), 1–5");
         Check.Eq("#111111", Palettes.Paint(keys, pal, Palettes.Pattern.Zones, 0, Palettes.ZoneStyle.HomeRow)[2] == "#222222" ? "#111111" : "x", "home row: Q is another letter");
+        // A layout as a zone shape: painting it with its own palette gives the layout back, even where it differs from Classic.
+        var layout = new Dictionary<int, string> { [1] = "#FF0000", [2] = "#00FF00", [3] = "#00FF00", [4] = "#000000" };
+        var (zoneOf, names) = Palettes.ZonesFromLayout(keys, layout);
+        var again = Palettes.Paint(keys, Palettes.FromKeys(keys, layout), Palettes.Pattern.Zones, 0, Palettes.ZoneStyle.Classic, zoneOf);
+        Check.True(again[1] == "#FF0000" && again[2] == "#00FF00" && again[3] == "#00FF00", "layout zones: its own palette paints it back");
+        Check.True(zoneOf[2] == zoneOf[3] && zoneOf[1] != zoneOf[2], "same color, same zone");
+        Check.Eq("unlit keys", names[zoneOf[4]], "black keys are their own zone");
     }
 
     private static void LightingSave()

@@ -169,6 +169,8 @@ public partial class PerKeyPage : UserControl
         LayoutBox.SelectedItem = LayoutBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as PerKeyPreset)?.Name == select) ?? LayoutBox.Items[0];
         LayoutMenuButton.IsEnabled = SelectedLayout is not null;
         _layoutsLoading = false;
+        // Layouts are zone shapes too.
+        if (ZoneStyleBox.Items.Count > 0) RefreshZoneStyles();
     }
 
     private void Layout_Changed(object sender, SelectionChangedEventArgs e)
@@ -263,13 +265,27 @@ public partial class PerKeyPage : UserControl
 
     private Palettes.ZoneStyle ZoneStyle => ZoneStyleBox.SelectedItem is ComboBoxItem { Tag: Palettes.ZoneStyle z } ? z : Palettes.ZoneStyle.Classic;
 
+    /// <summary>A saved layout picked as the zone style: each group of same-colored keys in it is one zone.</summary>
+    private (Dictionary<int, int> ZoneOf, List<string> Names)? LayoutZones =>
+        ZoneStyleBox.SelectedItem is ComboBoxItem { Tag: PerKeyPreset layout }
+            ? Palettes.ZonesFromLayout(_keys.Select(k => k.Def).ToList(), layout.Colors)
+            : null;
+
+    /// <summary>The built-in zone styles, then one per saved layout ("Like: name").</summary>
+    private void RefreshZoneStyles()
+    {
+        object? keep = (ZoneStyleBox.SelectedItem as ComboBoxItem)?.Tag;
+        string? keepLayout = (keep as PerKeyPreset)?.Name;
+        ZoneStyleBox.Items.Clear();
+        foreach (var (style, name) in Palettes.ZoneStyles) ZoneStyleBox.Items.Add(new ComboBoxItem { Content = name, Tag = style });
+        foreach (var l in Layouts) ZoneStyleBox.Items.Add(new ComboBoxItem { Content = $"Like: {l.Name}", Tag = l, ToolTip = "Zones shaped like this saved layout: keys of one color are one zone" });
+        ZoneStyleBox.SelectedItem = ZoneStyleBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i =>
+            keepLayout is not null ? (i.Tag as PerKeyPreset)?.Name == keepLayout : Equals(i.Tag, keep)) ?? ZoneStyleBox.Items[0];
+    }
+
     private void RefreshPalettes(string? select = null)
     {
-        if (ZoneStyleBox.Items.Count == 0)
-        {
-            foreach (var (style, name) in Palettes.ZoneStyles) ZoneStyleBox.Items.Add(new ComboBoxItem { Content = name, Tag = style });
-            ZoneStyleBox.SelectedIndex = 0;
-        }
+        if (ZoneStyleBox.Items.Count == 0) RefreshZoneStyles();
         string? keep = select ?? Palette?.Name;
         PaletteBox.Items.Clear();
         PaletteBox.Items.Add(new ComboBoxItem { Content = BrushPalette.Name, Tag = BrushPalette });
@@ -298,7 +314,7 @@ public partial class PerKeyPage : UserControl
     {
         PaletteSwatches.Children.Clear();
         if (_working.Count == 0) return;
-        var zones = Palettes.ZoneNames(ZoneStyle);
+        var zones = LayoutZones?.Names ?? (IReadOnlyList<string>)Palettes.ZoneNames(ZoneStyle);
         for (int i = 0; i < _working.Count; i++)
         {
             int at = i;
@@ -346,7 +362,7 @@ public partial class PerKeyPage : UserControl
             _working = [Hex(Brush.Color), Hex(SecondColor.Color)]; // the pickers may have changed meanwhile
         var pattern = Enum.Parse<Palettes.Pattern>(name);
         if (pattern == Palettes.Pattern.Scatter) _scatterSeed++;
-        var painted = Palettes.Paint(_keys.Select(k => k.Def).ToList(), _working, pattern, _scatterSeed, ZoneStyle);
+        var painted = Palettes.Paint(_keys.Select(k => k.Def).ToList(), _working, pattern, _scatterSeed, ZoneStyle, LayoutZones?.ZoneOf);
         Fill(k => painted.TryGetValue(k.Led, out var hex) ? ThemeManager.ParseColor(hex, Colors.Black) : Colors.Black);
         ShowSwatches();
         Status.Text = $"{p.Name}: {((Button)sender).Content}. Press Save to keep it.";
