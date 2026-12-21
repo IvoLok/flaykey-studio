@@ -244,6 +244,9 @@ internal static class LayerTests
         core.OnKey(Ev(C, true));
         Outputs(core.OnKey(Ev(C, false)), "flare tapped", new FlareKey("cpu"));
         Check.True(KeyboardStudio.Services.Live.FlareToggles.Find("night") is not null && KeyboardStudio.Services.Live.FlareToggles.All.Select(f => f.Id).Distinct().Count() == KeyboardStudio.Services.Live.FlareToggles.All.Count, "flare ids are known and unique");
+        // A fresh install: every flare is off and nothing lights the keyboard until the user turns something on.
+        var fresh = new KeyboardStudio.Services.Live.LiveSettings();
+        Check.True(!fresh.AnyAlert && !fresh.StartWithApp && KeyboardStudio.Services.Live.FlareToggles.All.All(f => !f.Get(fresh)), "all flares are off by default");
     }
 
     private static void ReleaseFollowsPress()

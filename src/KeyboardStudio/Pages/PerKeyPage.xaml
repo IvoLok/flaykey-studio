@@ -51,7 +51,8 @@
                                     <c:ColorButton x:Name="SecondColor"/>
                                 </StackPanel>
                                 <TextBlock Text="Zone style" VerticalAlignment="Center" Margin="0,0,8,6" Foreground="{DynamicResource Fg1}"/>
-                                <ComboBox x:Name="ZoneStyleBox" Width="140" Margin="0,0,0,6" SelectionChanged="ZoneStyle_Changed" AutomationProperties.Name="Zone style"/>
+                                <ComboBox x:Name="ZoneStyleBox" Width="140" Margin="0,0,6,6" SelectionChanged="ZoneStyle_Changed" AutomationProperties.Name="Zone style"/>
+                                <Button Content="Apply zones" Margin="0,0,0,6" Click="Pattern_Click" Tag="Zones" ToolTip="Paint the zones with this palette and zone style"/>
                             </WrapPanel>
                             <WrapPanel x:Name="PaletteSwatches" Margin="0,8,0,0"/>
                             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,8"
