@@ -304,6 +304,10 @@ internal static class AppTests
         Check.Eq(1, FeedPings(new PingDetector(), (0, 300, 0.22f), (300, 400, 0.015f), (400, 1000, 0)), "the fading tail stays part of the ping");
         Check.True(DiscordPings.IsAudioHelperCommandLine("\"C:\\Discord.exe\" --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US"), "audio helper");
         Check.True(!DiscordPings.IsAudioHelperCommandLine("\"C:\\Discord.exe\" --type=renderer"), "the window's process (voice) isn't");
+        // Measured: a tone (0.092) and Edge (0.070, then 0.168) played; Discord, only listening, read the mix (0.149, 0.238).
+        Check.True(DiscordPings.VoicePeak(0.149f, 0.092f + 0.070f) == 0 && DiscordPings.VoicePeak(0.238f, 0.092f + 0.168f) == 0, "music Discord only listens to is not talking");
+        Check.True(DiscordPings.VoicePeak(0.3f, 0) > 0.29f, "a voice with nothing else playing shows fully");
+        Check.True(DiscordPings.VoicePeak(0.45f, 0.2f) > VoiceMeter.Floor, "a voice over music still shows");
     }
 
     private static void SteamDiskProgress()

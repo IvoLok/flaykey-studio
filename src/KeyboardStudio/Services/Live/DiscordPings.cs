@@ -76,8 +76,8 @@ public static class DiscordPings
 
     private static double _voiceLevel;
 
-    /// <summary>What a Discord process's audio is: its message sounds (the audio helper) or voice chat (the rest).</summary>
-    private enum Kind { None, Pings, Voice }
+    /// <summary>What a process's audio is: Discord's message sounds (the audio helper), Discord voice chat (its other processes), or another app's sound.</summary>
+    private enum Kind { None, Pings, Voice, Other }
 
     private static void Run()
     {
@@ -105,15 +105,16 @@ public static class DiscordPings
                     nextScan = now + 3000;
                 }
                 bool ping = false;
-                float loudest = 0;
+                float loudest = 0, others = 0;
                 foreach (var (_, kind, meter, detector) in streams)
                 {
                     if (meter.GetPeakValue(out float peak) != 0) continue;
                     if (kind == Kind.Pings && detector.Feed(peak, now)) ping = true;
                     else if (kind == Kind.Voice) loudest = Math.Max(loudest, peak);
+                    else if (kind == Kind.Other) others += peak;
                 }
                 if (ping && pings) Pulse();
-                Volatile.Write(ref _voiceLevel, talk ? voice.Feed(loudest) : 0);
+                Volatile.Write(ref _voiceLevel, talk ? voice.Feed(VoicePeak(loudest, others)) : 0);
                 Thread.Sleep(streams.Count == 0 ? 500 : 25);
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidComObjectException)
@@ -150,12 +151,21 @@ public static class DiscordPings
         streams.AddRange(found);
     }
 
+    /// <summary>
+    /// How loud Discord voices are. Discord also listens to everything the PC plays (for its echo cancellation), and
+    /// Windows reports that as Discord's own level, so music would look like talking. The other apps' levels are taken
+    /// off: a mix is never louder than its parts added up, so sound Discord only listens to cancels out, and real
+    /// voices still show (alone fully, over music a little less).
+    /// </summary>
+    internal static float VoicePeak(float discord, float others) => Math.Max(0, discord - others);
+
     private static Kind KindOf(uint pid)
     {
         try
         {
             using var p = Process.GetProcessById((int)pid);
-            if (!IsDiscordName(p.ProcessName)) return Kind.None;
+            if (pid == Environment.ProcessId) return Kind.None; // our own music visualizer listens to everything too
+            if (!IsDiscordName(p.ProcessName)) return Kind.Other;
             return CommandLine(p) is { } cl && IsAudioHelperCommandLine(cl) ? Kind.Pings : Kind.Voice;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
