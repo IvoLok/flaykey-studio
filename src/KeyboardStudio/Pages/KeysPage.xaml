@@ -15,8 +15,13 @@
                     <ColumnDefinition Width="330"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel>
-                    <Border Style="{StaticResource Card}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- The keyboard across the whole page: as large as on every other page. -->
+                <Border Style="{StaticResource Card}" Grid.ColumnSpan="2">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
                                 <TextBlock x:Name="Summary" DockPanel.Dock="Right" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
@@ -29,11 +34,12 @@
                                          AutomationProperties.AutomationId="keys-search" AutomationProperties.Name="Find a key"/>
                                 <WrapPanel x:Name="SearchResults" Margin="8,0,0,0" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <c:KeyboardView x:Name="Board"/>
+                            <c:KeyboardView x:Name="Board" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                    <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
                                 <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.ArrowSwap}"/>
@@ -45,7 +51,7 @@
                     </Border>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                <StackPanel Grid.Row="1" Grid.Column="1" Margin="16,16,0,0">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock x:Name="KeyTitle" Text="Pick a key" FontWeight="SemiBold" FontSize="15"/>

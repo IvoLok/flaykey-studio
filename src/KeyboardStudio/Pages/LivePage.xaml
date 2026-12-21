@@ -36,7 +36,7 @@
                             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{DynamicResource Fg2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <TextBlock x:Name="Status" Foreground="{DynamicResource Fg1}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <c:KeyboardView x:Name="Preview" MaxHeight="240" HorizontalAlignment="Center"/>
+                        <c:KeyboardView x:Name="Preview" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 

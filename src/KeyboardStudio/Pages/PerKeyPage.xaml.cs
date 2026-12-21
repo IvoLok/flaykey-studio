@@ -39,6 +39,8 @@ public partial class PerKeyPage : UserControl
         IsVisibleChanged += (_, _) => { if (IsVisible) Reload(); };
     }
 
+    /// <summary>The layout position drawn at the canvas's top left corner.</summary>
+    private Point _origin;
     private static readonly Color DefaultColor = Color.FromRgb(0xA6, 0x25, 0xF3);
 
     private bool _reloading;
@@ -60,11 +62,13 @@ public partial class PerKeyPage : UserControl
     private void BuildKeys()
     {
         var layout = KeyboardLayout.Load(App.Model);
-        // The picture is only as tall as the keys (no empty strip under them).
-        double top = layout.Keys.Min(k => k.Y) - 2;
-        KeyCanvas.Height = Math.Max(120, layout.Keys.Max(k => k.Y + k.H) + 4 - top);
-        // Drawn shifted up by the layout's top margin; mouse positions on the canvas still come out in layout units.
-        KeyCanvas.RenderTransform = new TranslateTransform(0, -top);
+        // Cropped to the keys and drawn as wide as every other keyboard picture (see KeyboardView), so keys look the same on
+        // every page. Positions on the canvas are layout positions minus _origin.
+        const int pad = 6;
+        _origin = new Point(layout.Keys.Min(k => k.X) - pad, layout.Keys.Min(k => k.Y) - pad);
+        KeyCanvas.Width = layout.Keys.Max(k => k.X + k.W) + pad - _origin.X;
+        KeyCanvas.Height = layout.Keys.Max(k => k.Y + k.H) + pad - _origin.Y;
+        KeyArea.MaxWidth = Controls.KeyboardView.BoardWidth;
         foreach (var k in layout.Keys)
         {
             var label = new TextBlock
@@ -80,8 +84,8 @@ public partial class PerKeyPage : UserControl
                 ToolTip = $"{k.Name}  (LED {k.Led})", Cursor = Cursors.Pen,
             };
             view.SetResourceReference(Border.BorderBrushProperty, "Line");
-            Canvas.SetLeft(view, k.X + 1);
-            Canvas.SetTop(view, k.Y + 1);
+            Canvas.SetLeft(view, k.X - _origin.X + 1);
+            Canvas.SetTop(view, k.Y - _origin.Y + 1);
             KeyCanvas.Children.Add(view);
             _keys.Add((k, view, label));
             _colors.TryAdd(k.Led, DefaultColor);
@@ -123,12 +127,12 @@ public partial class PerKeyPage : UserControl
     {
         _painting = true;
         KeyCanvas.CaptureMouse();
-        PaintAt(e.GetPosition(KeyCanvas));
+        PaintAt(e.GetPosition(KeyCanvas) + (Vector)_origin);
     }
 
     private void Canvas_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_painting) PaintAt(e.GetPosition(KeyCanvas));
+        if (_painting) PaintAt(e.GetPosition(KeyCanvas) + (Vector)_origin);
     }
 
     private void Canvas_MouseUp(object sender, MouseButtonEventArgs e)

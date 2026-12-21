@@ -51,7 +51,7 @@
                     </DockPanel>
                     <TextBlock x:Name="LayerSummary" Style="{StaticResource RowHint}" Margin="0,4,0,0"/>
                     <WrapPanel x:Name="ExamplesPanel" Margin="0,10,0,0"/>
-                    <c:KeyboardView x:Name="Board" MaxHeight="380" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                    <c:KeyboardView x:Name="Board" HorizontalAlignment="Center" Margin="0,12,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}" Margin="0,12,0,0" MaxWidth="900" HorizontalAlignment="Left" MinWidth="520">

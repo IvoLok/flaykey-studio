@@ -29,7 +29,7 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock x:Name="Summary" Style="{StaticResource RowTitle}" Margin="0,0,0,12"/>
-                    <c:KeyboardView x:Name="Board" MaxHeight="380" HorizontalAlignment="Center"/>
+                    <c:KeyboardView x:Name="Board" HorizontalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
                         <TextBlock Text="fewer" Style="{StaticResource RowHint}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Border x:Name="Legend" Width="180" Height="8" CornerRadius="4"/>

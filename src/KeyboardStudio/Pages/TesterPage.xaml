@@ -15,7 +15,7 @@
                        Text="KeyGlow Studio isn't the window in front, so key presses aren't counted. Click here to test."/>
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                <c:KeyboardView x:Name="Board" MaxHeight="380" HorizontalAlignment="Center"/>
+                <c:KeyboardView x:Name="Board" HorizontalAlignment="Center"/>
             </Border>
 
             <Grid Margin="0,16,0,0">

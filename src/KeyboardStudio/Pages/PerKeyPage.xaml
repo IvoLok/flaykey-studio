@@ -12,9 +12,13 @@
                     <ColumnDefinition/>
                     <ColumnDefinition Width="280"/>
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                <StackPanel>
-                    <Border Style="{StaticResource Card}">
+                <!-- The keyboard across the whole page: as large as on every other page. -->
+                <Border Style="{StaticResource Card}" Grid.ColumnSpan="2">
                         <StackPanel>
                             <!-- Layouts and saving, right above the keys they save -->
                             <DockPanel Margin="0,0,0,10">
@@ -29,14 +33,15 @@
                                 <Button x:Name="LayoutMenuButton" Content="•••" MinWidth="40" Padding="8,4" Margin="6,0,0,0" Click="LayoutMenu_Click" ToolTip="Replace, rename or delete this layout"
                                         AutomationProperties.Name="Layout options" HorizontalAlignment="Left"/>
                             </DockPanel>
-                            <Viewbox Stretch="Uniform" MaxHeight="360">
-                                <Canvas x:Name="KeyCanvas" Width="800" Height="300" Background="Transparent"
+                            <Viewbox x:Name="KeyArea" Stretch="Uniform" HorizontalAlignment="Center">
+                                <Canvas x:Name="KeyCanvas" Background="Transparent"
                                         MouseLeftButtonDown="Canvas_MouseDown" MouseMove="Canvas_MouseMove" MouseLeftButtonUp="Canvas_MouseUp"/>
                             </Viewbox>
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                    <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
                                 <c:FluentIcon Style="{StaticResource CardIcon}" Regular="{StaticResource Ic.PaintBucket}"/>
@@ -71,8 +76,8 @@
                     </Border>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Margin="16,0,0,0">
-                    <c:LightingProfileBox x:Name="ProfileBox" ForPerKey="True" Margin="0,0,0,16"/>
+                <!-- Brush first: it is used while painting, right under the keys. -->
+                <StackPanel Grid.Row="1" Grid.Column="1" Margin="16,16,0,0">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,12">
@@ -89,6 +94,7 @@
                             <TextBlock x:Name="Status" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
+                    <c:LightingProfileBox x:Name="ProfileBox" ForPerKey="True" Margin="0,16,0,0"/>
                 </StackPanel>
             </Grid>
         </StackPanel>

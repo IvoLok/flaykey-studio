@@ -71,8 +71,12 @@ public sealed class KeyboardView : UserControl
             _canvas.Children.Add(button);
             _keys[k.Index] = new KeyVisual { Key = k, Box = box, Name = name, Detail = detail };
         }
-        Content = new Viewbox { Stretch = Stretch.Uniform, Child = _canvas, MaxHeight = 380 };
+        Content = new Viewbox { Stretch = Stretch.Uniform, Child = _canvas, MaxWidth = BoardWidth };
     }
+
+    /// <summary>How wide every keyboard picture is drawn (Live, Per-key, Remap, Layers, Key tester, Typing stats), so the keys
+    /// look the same on every page. Narrower cards shrink it to fit.</summary>
+    public const double BoardWidth = 840;
 
     /// <summary>Keys narrower than this show a dot instead of the remapped function (the tooltip and list have the full text).</summary>
     private const int DetailMinWidth = 44;
