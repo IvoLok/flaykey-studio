@@ -1,6 +1,6 @@
 # KeyGlow Studio
 
-An open replacement for the stock driver app of the **AULA F108 Pro** and **AJAZZ AK980 V2** keyboards: lighting, live effects, key remaps, macros, software layers and the little screen, in one Windows app.
+An open replacement for the stock driver app of the **AULA F108 Pro** keyboard: lighting, live effects, key remaps, macros, software layers and the little screen, in one Windows app.
 
 KeyGlow Studio is by IvoLok, built on [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69, who reverse-engineered the keyboards' USB protocol. MIT licensed.
 
@@ -9,9 +9,9 @@ KeyGlow Studio is by IvoLok, built on [Sonix Keyboard Studio](https://github.com
 | Keyboard | Wired | 2.4G dongle | Live lighting |
 |---|---|---|---|
 | AULA F108 Pro | ✔ | battery only | ✔ |
-| AJAZZ AK980 V2 | ✔ | battery only | – |
+| AJAZZ AK980 V2 | untested | battery only | – |
 
-Both stock apps are builds of the same SONiX driver, so other keyboards from that family are mostly a new entry in `src/Sonix.Keyboard/KeyboardModel.cs` (see [AGENTS.md](AGENTS.md)).
+KeyGlow Studio is built and tested on the AULA F108 Pro only. The AJAZZ AK980 V2 is still in the code from the original app, but none of the new features were tried on it: for the AK980 V2, [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69 is the tested, lighter choice.
 
 ## Install
 
