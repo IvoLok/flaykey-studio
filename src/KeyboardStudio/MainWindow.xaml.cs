@@ -12,7 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly Dictionary<string, UserControl> _pages = new();
     private readonly Dictionary<DeviceContext, (RadioButton Button, Ellipse Dot, TextBlock State)> _deviceRows = new();
-    private string _page = "screen";
+    private string _page = "lighting";
 
     public MainWindow()
     {
@@ -191,7 +191,17 @@ public partial class MainWindow : Window
                 foreach (var c in All(child)) yield return c;
             }
         }
+        // The pages that became tabs of Lighting.
+        LightingHubPage.Tab? tab = tag switch
+        {
+            "perkey" => LightingHubPage.Tab.PerKey,
+            "live" => LightingHubPage.Tab.Live,
+            "builtin" or "effects" => LightingHubPage.Tab.BuiltIn,
+            _ => null,
+        };
+        if (tab is not null) tag = "lighting";
         if (All(this).OfType<RadioButton>().FirstOrDefault(r => r.GroupName == "nav" && Equals(r.Tag, tag)) is { } item) item.IsChecked = true;
+        if (tab is { } t && _pages.TryGetValue("lighting", out var hub)) ((LightingHubPage)hub).ShowTab(t);
     }
     private void Battery_Click(object sender, RoutedEventArgs e) =>
         Controls.BatteryWindow.Show(this, App.ActiveDevice);
@@ -215,14 +225,34 @@ public partial class MainWindow : Window
             Show(tag);
     }
 
+    /// <summary>The one Live lighting page: its effects are a tab of Lighting, its flares the Flares page.</summary>
+    private LivePage SharedLivePage()
+    {
+        if (!_pages.TryGetValue("live", out var page)) _pages["live"] = page = new LivePage();
+        return (LivePage)page;
+    }
+
     private void Show(string tag)
     {
         _page = tag;
+        if (tag == "flares")
+        {
+            var live = SharedLivePage();
+            live.ShowSection(Pages.LivePage.Section.Flares);
+            if (!ReferenceEquals(PageHost.Content, live))
+            {
+                PageHost.Content = null;
+                LightingHubPage.Detach(live);
+                PageHost.Content = live;
+            }
+            return;
+        }
         if (!_pages.TryGetValue(tag, out var page))
         {
             page = tag switch
             {
-                "lighting" => new LightingPage(),
+                "lighting" => new LightingHubPage(SharedLivePage, App.ActiveDevice.Live is not null),
+                "builtin" => new LightingPage(),
                 "perkey" => new PerKeyPage(),
                 "keys" => new KeysPage(),
                 "macros" => new MacrosPage(),

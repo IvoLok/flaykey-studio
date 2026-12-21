@@ -213,4 +213,7 @@ public partial class LightingPage : UserControl
         App.Device.Save();
         RefreshPresets();
     }
+
+    /// <summary>Shown as a tab of the Lighting page, under its title.</summary>
+    public void HideTitle() => Title.Visibility = Visibility.Collapsed;
 }

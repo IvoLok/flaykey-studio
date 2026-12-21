@@ -594,4 +594,26 @@ public partial class LivePage : UserControl
         AlertsPane.Visibility = AlertsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         GamingPane.Visibility = GamingTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    public enum Section { Effects, Flares }
+
+    /// <summary>
+    /// One page, shown in two places: its effects as the Live effects tab of the Lighting page, its flares and gaming
+    /// helpers as the Flares page. Only one copy exists, so the two never overwrite each other's settings.
+    /// </summary>
+    public void ShowSection(Section section)
+    {
+        bool effects = section == Section.Effects;
+        Title.Text = "Flares";
+        Title.Visibility = effects ? Visibility.Collapsed : Visibility.Visible;
+        Intro.Text = effects
+            ? "Effects the app draws while it runs, also from the tray: nothing is written to the keyboard (USB cable needed)."
+            : "The keyboard reacts to what's going on: notifications, Discord, volume, CPU warnings, games and more. Drawn by the app while it runs, nothing is written to the keyboard.";
+        TabBar.Visibility = effects ? Visibility.Collapsed : Visibility.Visible;
+        EffectsPane.Margin = new Thickness(0, effects ? 16 : 0, 0, 0);
+        EffectsTab.Visibility = effects ? Visibility.Visible : Visibility.Collapsed;
+        if (effects) EffectsTab.IsChecked = true;
+        else if (EffectsTab.IsChecked == true) AlertsTab.IsChecked = true;
+        Tab_Changed(this, new RoutedEventArgs());
+    }
 }

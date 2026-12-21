@@ -39,6 +39,8 @@ public partial class PerKeyPage : UserControl
         IsVisibleChanged += (_, _) => { if (IsVisible) Reload(); };
     }
 
+    private static readonly Color DefaultColor = Color.FromRgb(0xA6, 0x25, 0xF3);
+
     private bool _reloading;
 
     /// <summary>Shows the per-key colors from the settings again (another profile, Undo).</summary>
@@ -49,6 +51,8 @@ public partial class PerKeyPage : UserControl
         _reloading = false;
         _colors.Clear();
         foreach (var (led, hex) in App.Device.PerKeyColors) _colors[led] = ThemeManager.ParseColor(hex, Colors.Black);
+        // Keys without a saved color (a fresh install has none yet) keep the default, as when the page was built.
+        foreach (var (def, _, _) in _keys) _colors.TryAdd(def.Led, DefaultColor);
         Redraw();
         ProfileBox.Refresh();
     }
@@ -56,6 +60,11 @@ public partial class PerKeyPage : UserControl
     private void BuildKeys()
     {
         var layout = KeyboardLayout.Load(App.Model);
+        // The picture is only as tall as the keys (no empty strip under them).
+        double top = layout.Keys.Min(k => k.Y) - 2;
+        KeyCanvas.Height = Math.Max(120, layout.Keys.Max(k => k.Y + k.H) + 4 - top);
+        // Drawn shifted up by the layout's top margin; mouse positions on the canvas still come out in layout units.
+        KeyCanvas.RenderTransform = new TranslateTransform(0, -top);
         foreach (var k in layout.Keys)
         {
             var label = new TextBlock
@@ -75,7 +84,7 @@ public partial class PerKeyPage : UserControl
             Canvas.SetTop(view, k.Y + 1);
             KeyCanvas.Children.Add(view);
             _keys.Add((k, view, label));
-            if (!_colors.ContainsKey(k.Led)) _colors[k.Led] = Color.FromRgb(0xA6, 0x25, 0xF3);
+            _colors.TryAdd(k.Led, DefaultColor);
         }
         Redraw();
     }
@@ -84,7 +93,7 @@ public partial class PerKeyPage : UserControl
     {
         foreach (var (def, view, label) in _keys)
         {
-            var c = _colors[def.Led];
+            var c = _colors.GetValueOrDefault(def.Led, DefaultColor);
             view.Background = new SolidColorBrush(c);
             double lum = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
             label.Foreground = lum > 0.5 ? Brushes.Black : Brushes.White;
@@ -100,12 +109,12 @@ public partial class PerKeyPage : UserControl
         if (key is null) return;
         if (Eyedropper.IsChecked == true)
         {
-            Brush.Color = _colors[key.Led];
+            Brush.Color = _colors.GetValueOrDefault(key.Led, DefaultColor);
             Eyedropper.IsChecked = false;
             _painting = false;
             return;
         }
-        if (_colors[key.Led] == Brush.Color) return;
+        if (_colors.GetValueOrDefault(key.Led, DefaultColor) == Brush.Color) return;
         _colors[key.Led] = Brush.Color;
         Redraw();
     }
@@ -393,4 +402,7 @@ public partial class PerKeyPage : UserControl
         App.Device.Save();
         RefreshPalettes();
     }
+
+    /// <summary>Shown as a tab of the Lighting page, under its title.</summary>
+    public void HideTitle() => Title.Visibility = Visibility.Collapsed;
 }

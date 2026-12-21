@@ -23,8 +23,8 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,8,0">
-            <TextBlock Text="Live lighting" Style="{StaticResource H1}"/>
-            <TextBlock Style="{StaticResource PageHint}"
+            <TextBlock x:Name="Title" Text="Live lighting" Style="{StaticResource H1}"/>
+            <TextBlock x:Name="Intro" Style="{StaticResource PageHint}"
                        Text="Lighting the app draws while it runs, also from the tray. Nothing is saved on the keyboard, and it needs the USB cable."/>
             <TextBlock x:Name="Unsupported" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource Warn}"/>
 
@@ -40,14 +40,14 @@
                     </StackPanel>
                 </Border>
 
-                <StackPanel Orientation="Horizontal" Margin="2,22,0,12">
+                <StackPanel x:Name="TabBar" Orientation="Horizontal" Margin="2,22,0,12">
                     <RadioButton x:Name="EffectsTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Effects" IsChecked="True" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-effects"/>
                     <RadioButton x:Name="AlertsTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Flares" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-alerts"/>
                     <RadioButton x:Name="GamingTab" Style="{StaticResource Tab}" GroupName="live-tab" Content="Gaming" Checked="Tab_Changed" AutomationProperties.AutomationId="live-tab-gaming"/>
                 </StackPanel>
 
                 <!-- ============================================================ Effects -->
-                <Border x:Name="EffectsPane" Style="{StaticResource Card}" MaxWidth="900" HorizontalAlignment="Left">
+                <Border x:Name="EffectsPane" Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="Animated" Style="{StaticResource GroupLabel}" Margin="0,0,0,6"/>
                         <WrapPanel x:Name="AnimatedPanel"/>

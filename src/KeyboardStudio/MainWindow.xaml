@@ -82,22 +82,16 @@
                     <StackPanel x:Name="DevicePanel"/>
 
                     <TextBlock Text="LIGHTING" Style="{StaticResource NavHeader}"/>
-                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="lighting" AutomationProperties.Name="Effects" Checked="Nav_Checked">
+                    <RadioButton x:Name="LightingNav" Style="{StaticResource NavItem}" GroupName="nav" Tag="lighting" AutomationProperties.Name="Lighting" IsChecked="True" Checked="Nav_Checked">
                         <StackPanel Orientation="Horizontal">
                             <c:FluentIcon Regular="{StaticResource Ic.Lightbulb}" Filled="{StaticResource Ic.Lightbulb.F}" IsFilled="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Margin="0,0,12,0"/>
-                            <TextBlock Text="Effects" VerticalAlignment="Center"/>
+                            <TextBlock Text="Lighting" VerticalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="perkey" AutomationProperties.Name="Per-key colors" Checked="Nav_Checked">
-                        <StackPanel Orientation="Horizontal">
-                            <c:FluentIcon Regular="{StaticResource Ic.PaintBrush}" Filled="{StaticResource Ic.PaintBrush.F}" IsFilled="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Margin="0,0,12,0"/>
-                            <TextBlock Text="Per-key colors" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="live" AutomationProperties.Name="Live lighting" Checked="Nav_Checked">
+                    <RadioButton x:Name="FlaresNav" Style="{StaticResource NavItem}" GroupName="nav" Tag="flares" AutomationProperties.Name="Flares" Checked="Nav_Checked">
                         <StackPanel Orientation="Horizontal">
                             <c:FluentIcon Regular="{StaticResource Ic.Pulse}" Filled="{StaticResource Ic.Pulse.F}" IsFilled="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Margin="0,0,12,0"/>
-                            <TextBlock Text="Live lighting" VerticalAlignment="Center"/>
+                            <TextBlock Text="Flares" VerticalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
                     <TextBlock Text="KEYS" Style="{StaticResource NavHeader}"/>
@@ -132,7 +126,7 @@
                         </StackPanel>
                     </RadioButton>
                     <TextBlock Text="DEVICE" Style="{StaticResource NavHeader}"/>
-                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="screen" AutomationProperties.Name="Screen" IsChecked="True" Checked="Nav_Checked">
+                    <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="screen" AutomationProperties.Name="Screen" Checked="Nav_Checked">
                         <StackPanel Orientation="Horizontal">
                             <c:FluentIcon Regular="{StaticResource Ic.Image}" Filled="{StaticResource Ic.Image.F}" IsFilled="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Margin="0,0,12,0"/>
                             <TextBlock Text="Screen" VerticalAlignment="Center"/>

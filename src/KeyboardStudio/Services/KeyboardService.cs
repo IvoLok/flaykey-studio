@@ -62,6 +62,8 @@ public sealed class KeyboardService : IDisposable
     private async Task PollAsync()
     {
         if (IsBusy) return;
+        // For UI checks of a test copy: never touch a keyboard (KEYBOARDSTUDIO_NO_DEVICE=1, only with KEYBOARDSTUDIO_HOME).
+        if (AppSettings.IsSandboxed && Environment.GetEnvironmentVariable("KEYBOARDSTUDIO_NO_DEVICE") == "1") return;
         var (usb, dongle) = await Task.Run(() => SonixKeyboard.Detect(Model));
 
         if (usb && _kb is null)
@@ -114,7 +116,7 @@ public sealed class KeyboardService : IDisposable
     /// <summary>Asks the keyboard for its charge over the dongle, like the stock app does every 15 s in 2.4G mode.</summary>
     private async Task PollBatteryAsync()
     {
-        if (_batteryPolling) return;
+        if (_batteryPolling || AppSettings.IsSandboxed && Environment.GetEnvironmentVariable("KEYBOARDSTUDIO_NO_DEVICE") == "1") return;
         _batteryPolling = true;
         _lastBatteryPoll = DateTime.Now;
         try
