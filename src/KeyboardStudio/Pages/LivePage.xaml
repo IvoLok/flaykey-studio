@@ -454,6 +454,10 @@
                                             <RadioButton x:Name="VoiceMine" Style="{StaticResource Segment}" GroupName="voice-source" Content="Me" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-mine" ToolTip="Your own voice: reads only your microphone's level, never the sound"/>
                                             <RadioButton x:Name="VoiceBoth" Style="{StaticResource Segment}" GroupName="voice-source" Content="Both" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-both" ToolTip="Everyone: your microphone's level and the others"/>
                                         </WrapPanel>
+                                        <StackPanel x:Name="VoiceMyColorRow" Orientation="Horizontal" Margin="0,0,0,8">
+                                            <TextBlock Text="Your color" Style="{StaticResource OptionLabel}"/>
+                                            <c:ColorButton x:Name="DiscordVoiceMyColorButton" ColorChanged="Setting_Changed" AutomationProperties.AutomationId="live-voice-my-color"/>
+                                        </StackPanel>
                                         <WrapPanel Margin="0,0,0,8">
                                             <RadioButton x:Name="VoiceAppColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="Discord's color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-app"/>
                                             <RadioButton x:Name="VoiceOneColor" Style="{StaticResource Segment}" GroupName="voice-colors" Content="One color" Checked="Setting_Changed" AutomationProperties.AutomationId="live-voice-one"/>

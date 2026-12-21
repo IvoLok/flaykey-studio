@@ -172,7 +172,16 @@ public partial class LayersPage
     {
         var (id, setting) = Services.AppActions.Parse(spec);
         var action = Services.AppActions.Find(id) ?? Services.AppActions.All[0];
-        void Store(string newId, string? newSetting) => Set(Current! with { TapAction = Services.AppActions.Spec(newId, newSetting) });
+        // The editor is rebuilt on every change, and a text box saves when it loses focus: by then another key (or
+        // another action) may be showing. Only save into the key and action this editor was built for.
+        var forKey = _key;
+        int forLayer = _layer;
+        void Store(string newId, string? newSetting)
+        {
+            if (_key != forKey || _layer != forLayer || Current?.TapAction is not { } now) return;
+            if (newId == action.Id && Services.AppActions.Parse(now).Id != action.Id) return;
+            Set(Current with { TapAction = Services.AppActions.Spec(newId, newSetting) });
+        }
 
         var box = new ComboBox { MaxDropDownHeight = 420, Margin = new Thickness(0, 0, 0, 6) };
         System.Windows.Automation.AutomationProperties.SetName(box, "App action");
@@ -188,11 +197,13 @@ public partial class LayersPage
             box.Items.Add(item);
             if (a == action) box.SelectedItem = item;
         }
+        // What the setting box holds right now, also before it was left (switching volume up to down keeps the app).
+        string? typed = setting;
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedItem is not ComboBoxItem { Tag: string picked } || picked == action.Id) return;
             var next = Services.AppActions.Find(picked)!;
-            Store(picked, next.Setting switch
+            Store(picked, next.Setting == action.Setting ? typed : next.Setting switch
             {
                 Services.ActionSetting.App => "discord",
                 Services.ActionSetting.Minutes => "25",
@@ -209,7 +220,9 @@ public partial class LayersPage
             {
                 var text = new TextBox { Text = setting ?? "", Margin = new Thickness(0, 0, 0, 4) };
                 System.Windows.Automation.AutomationProperties.SetName(text, "Program name");
+                text.TextChanged += (_, _) => typed = Services.AutoSwitcher.NormalizeApp(text.Text);
                 text.LostFocus += (_, _) => Store(action.Id, Services.AutoSwitcher.NormalizeApp(text.Text));
+                text.KeyDown += (_, e) => { if (e.Key == Key.Enter) Store(action.Id, Services.AutoSwitcher.NormalizeApp(text.Text)); };
                 Editor.Children.Add(text);
                 Editor.Children.Add(Hint("The program's name, like discord or wow (Task Manager → Details shows it, without .exe). Each press: 10% louder or quieter."));
                 break;
@@ -269,7 +282,7 @@ public partial class LayersPage
         string? note = action.Id switch
         {
             "mic" => "Mutes your microphone for every app, Discord and games included.",
-            "ptt" => "The mic is on while you hold the key and mutes when you let go, in every app.",
+            "ptt" => "The mic is on while you hold the key and mutes when you let go, in every app. Double tap: push-to-talk off, the mic stays on until the next press.",
 
             "mutefront" => "Mutes or unmutes the sound of the app you're in.",
             "voice" => "Switches what the number pad shows while Someone's talking is on: the others, your voice, or both.",

@@ -75,20 +75,10 @@ public static class DiscordPings
     private static VoiceSource Source() =>
         App.Devices.FirstOrDefault(d => d.Live is not null && d.Settings.Live.DiscordVoice)?.Settings.Live.DiscordVoiceSource ?? VoiceSource.Others;
 
-    /// <summary>
-    /// What the meter shows for <paramref name="source"/>: the loudness, the pitch bars and whether they are real. Your
-    /// own voice is a level only, so it fills every bar alike. Pure, for the tests.
-    /// </summary>
-    internal static (float Peak, double[] Bands, bool BandsWork) Combine(VoiceSource source, float others, double[] otherBands, bool captured, float mine)
-    {
-        double own = Math.Clamp((mine - VoiceMeter.Floor) / (VoiceMeter.Full - VoiceMeter.Floor), 0, 1);
-        return source switch
-        {
-            VoiceSource.Mine => (mine, Enumerable.Repeat(own, otherBands.Length).ToArray(), true),
-            VoiceSource.Both => (Math.Max(others, mine), otherBands.Select(b => Math.Max(captured ? b : 0, own)).ToArray(), true),
-            _ => (others, (double[])otherBands.Clone(), captured),
-        };
-    }
+    /// <summary>How loud your own voice is right now, 0..1 (0 unless the meter shows you: Me or Both). Read by the engines.</summary>
+    public static double MyLevel => Volatile.Read(ref _myLevel);
+
+    private static double _myLevel;
 
     /// <summary>How loud voice chat is right now, 0..1 (0 when nobody talks or the indicator is off). Read by the engines.</summary>
     public static double VoiceLevel => Volatile.Read(ref _voiceLevel);
@@ -122,6 +112,7 @@ public static class DiscordPings
         var samples = new float[1024];
         var bands = new double[VoiceBands];
         var mic = new MicLevel();
+        var myVoice = new VoiceMeterForMic();
         var clock = Stopwatch.StartNew();
         long nextScan = 0;
         while (true)
@@ -181,10 +172,11 @@ public static class DiscordPings
                 // Your own voice (opt-in): the microphone's level only, never its sound.
                 var source = talk ? Source() : VoiceSource.Others;
                 float mine = source == VoiceSource.Others ? 0 : mic.Peak();
-                var (shownPeak, shown, works) = Combine(source, voicePeak, bands, captured, mine);
-                Volatile.Write(ref _pitchWorks, works);
-                Volatile.Write(ref _bands, shown);
-                Volatile.Write(ref _voiceLevel, talk ? voice.Feed(shownPeak) : 0);
+                // Each kept apart, so the pad can color them apart (Both).
+                Volatile.Write(ref _pitchWorks, captured);
+                Volatile.Write(ref _bands, (double[])bands.Clone());
+                Volatile.Write(ref _voiceLevel, talk && source != VoiceSource.Mine ? voice.Feed(voicePeak) : 0);
+                Volatile.Write(ref _myLevel, source == VoiceSource.Others ? 0 : myVoice.Feed(mine));
                 Thread.Sleep(streams.Count == 0 && source == VoiceSource.Others ? 500 : 25);
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidComObjectException)
@@ -331,5 +323,24 @@ internal sealed class MicLevel
             _volume = null;
             return 0;
         }
+    }
+}
+
+/// <summary>
+/// Your own voice as 0..1: like <see cref="VoiceMeter"/>, but scaled to how loud you usually talk (microphones differ
+/// far more than what Discord plays), so a normal sentence fills about the same as someone else's.
+/// </summary>
+internal sealed class VoiceMeterForMic
+{
+    private readonly VoiceMeter _shape = new();
+    private float _loud = 0.1f;
+
+    public double Feed(float peak)
+    {
+        if (peak < 0.015f) peak = 0; // the microphone's own hiss and the room
+        // Your loudest lately, forgotten over about half a minute; never so low that breathing fills the pad.
+        _loud = Math.Max(Math.Max(peak, _loud * 0.9985f), 0.05f);
+        float scaled = peak / _loud * VoiceMeter.Full;
+        return _shape.Feed(scaled);
     }
 }

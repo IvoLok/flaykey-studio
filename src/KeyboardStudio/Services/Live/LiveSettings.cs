@@ -163,6 +163,8 @@ public sealed record LiveSettings
     public string DiscordVoiceColor { get; init; } = "#5865F2";
     /// <summary>The top color with <see cref="VoiceColors.Two"/>.</summary>
     public string DiscordVoiceColor2 { get; init; } = "#FF33B3";
+    /// <summary>Your own voice's color (Me and Both), Discord's talking green unless changed.</summary>
+    public string DiscordVoiceMyColor { get; init; } = "#23A55A";
     /// <summary>While World of Warcraft is in front, the keys bound to action bars light up in each bar's color.</summary>
     public bool WowKeybinds { get; init; }
     /// <summary>Colors of action bars 1..8 and of other spells (stance, pet, macros), see <see cref="WowBindings.Bars"/>.</summary>

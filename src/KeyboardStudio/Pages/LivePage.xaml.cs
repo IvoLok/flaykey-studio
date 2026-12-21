@@ -101,6 +101,7 @@ public partial class LivePage : UserControl
         DiscordVoiceBox.IsChecked = s.DiscordVoice;
         DiscordVoiceColorButton.Color = ThemeManager.ParseColor(s.DiscordVoiceColor, Colors.SlateBlue);
         DiscordVoiceColor2Button.Color = ThemeManager.ParseColor(s.DiscordVoiceColor2, Colors.HotPink);
+        DiscordVoiceMyColorButton.Color = ThemeManager.ParseColor(s.DiscordVoiceMyColor, Colors.SeaGreen);
         (s.DiscordVoiceColors switch { VoiceColors.One => VoiceOneColor, VoiceColors.Two => VoiceTwoColors, _ => VoiceAppColor }).IsChecked = true;
         (s.DiscordVoiceStyle == VoiceStyle.Pitch ? VoicePitch : VoiceScroll).IsChecked = true;
         (s.DiscordVoiceSource switch { VoiceSource.Mine => VoiceMine, VoiceSource.Both => VoiceBoth, _ => VoiceOthers }).IsChecked = true;
@@ -324,6 +325,7 @@ public partial class LivePage : UserControl
         DiscordVoice = DiscordVoiceBox.IsChecked == true,
         DiscordVoiceColor = Hex(DiscordVoiceColorButton.Color),
         DiscordVoiceColor2 = Hex(DiscordVoiceColor2Button.Color),
+        DiscordVoiceMyColor = Hex(DiscordVoiceMyColorButton.Color),
         DiscordVoiceColors = VoiceTwoColors.IsChecked == true ? VoiceColors.Two : VoiceOneColor.IsChecked == true ? VoiceColors.One : VoiceColors.App,
         DiscordVoiceStyle = VoicePitch.IsChecked == true ? VoiceStyle.Pitch : VoiceStyle.Scroll,
         DiscordVoiceSource = VoiceMine.IsChecked == true ? VoiceSource.Mine : VoiceBoth.IsChecked == true ? VoiceSource.Both : VoiceSource.Others,
@@ -480,6 +482,7 @@ public partial class LivePage : UserControl
         SpeedSlider.Visibility = music || cpu || typingSpeed || s.Effect == LiveEffect.WindowsAccent ? Visibility.Collapsed : Visibility.Visible;
         VoiceColorRow.Visibility = s.DiscordVoiceColors == VoiceColors.App ? Visibility.Collapsed : Visibility.Visible;
         VoiceAppHint.Visibility = s.DiscordVoiceColors == VoiceColors.App ? Visibility.Visible : Visibility.Collapsed;
+        VoiceMyColorRow.Visibility = s.DiscordVoiceSource == VoiceSource.Others ? Visibility.Collapsed : Visibility.Visible;
         VoiceTopLabel.Visibility = DiscordVoiceColor2Button.Visibility = s.DiscordVoiceColors == VoiceColors.Two ? Visibility.Visible : Visibility.Collapsed;
         VoiceColorLabel.Text = s.DiscordVoiceColors == VoiceColors.Two ? "Bottom" : "Color";
         HotkeyChooseButton.Visibility = s.EffectHotkeys ? Visibility.Visible : Visibility.Collapsed;

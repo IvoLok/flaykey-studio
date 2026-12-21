@@ -91,12 +91,12 @@ public sealed partial class LiveEngine
                         alert = true;
                     }
                 }
-                if (cfg.DiscordVoice && VoiceHistory(DiscordPings.VoiceLevel))
+                if (cfg.DiscordVoice && VoiceHistory(DiscordPings.VoiceLevel, DiscordPings.MyLevel))
                 {
                     // Someone talks: the number pad becomes a scrolling level meter (alerts after this draw over it).
                     EnsureBase(colors);
                     var (bottom, top) = VoiceMeterColors(cfg);
-                    DrawVoicePad(colors, bottom, top, cfg.DiscordVoiceStyle == VoiceStyle.Pitch);
+                    DrawVoicePad(colors, bottom, top, cfg.DiscordVoiceStyle == VoiceStyle.Pitch, ColorOr(cfg.DiscordVoiceMyColor, new Rgb(0x23 / 255.0, 0xA5 / 255.0, 0x5A / 255.0)));
                     alert = true;
                 }
                 if (_timerEnd is { } end && DateTime.Now >= end)

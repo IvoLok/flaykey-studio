@@ -82,7 +82,7 @@ public static class AppActions
             text = id switch
             {
                 "mic" => Mic(null),
-                "ptt" => Mic(!down) is { } t && down ? "Mic on while held" : null,
+                "ptt" => PushToTalk(down),
                 "output" => SwitchOutput(setting),
                 "volup" => AppVolume(setting, +0.1f),
                 "voldown" => AppVolume(setting, -0.1f),
@@ -109,6 +109,30 @@ public static class AppActions
     }
 
     // ------------------------------------------------------------------ sound
+
+    private static DateTime _lastTalkPress = DateTime.MinValue;
+    private static bool _talkOpen;
+
+    /// <summary>Two presses this close together are a double tap.</summary>
+    internal static readonly TimeSpan DoubleTap = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>
+    /// Push-to-talk: the mic is on while the key is held and mutes when it's let go. A double tap turns push-to-talk
+    /// off (the mic stays on); the next press is push-to-talk again.
+    /// </summary>
+    private static string? PushToTalk(bool down)
+    {
+        if (!down)
+        {
+            if (!_talkOpen) Mic(true);
+            return null;
+        }
+        var now = DateTime.Now;
+        _talkOpen = now - _lastTalkPress < DoubleTap;
+        _lastTalkPress = _talkOpen ? DateTime.MinValue : now; // a third quick tap starts over
+        Mic(false);
+        return _talkOpen ? "🎙 Push-to-talk off: mic stays on" : "🎙 Mic on while held";
+    }
 
     /// <summary>Mutes (true), unmutes (false) or toggles (null) the default microphone, for apps and for calls.</summary>
     private static string? Mic(bool? mute)

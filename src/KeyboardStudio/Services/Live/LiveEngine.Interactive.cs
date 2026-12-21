@@ -206,26 +206,33 @@ public sealed partial class LiveEngine
 
     private const int VoiceColumns = 4;
 
-    /// <summary>Adds this frame's level; true while any of the shown levels is above zero (someone talks, or just stopped).</summary>
-    private bool VoiceHistory(double level)
+    /// <summary>Your own voice's levels, like <see cref="_voice"/> (Me and Both).</summary>
+    private readonly Queue<double> _myVoice = new();
+
+    /// <summary>Adds this frame's levels; true while any of the shown levels is above zero (someone talks, or just stopped).</summary>
+    private bool VoiceHistory(double level, double mine = 0)
     {
         _voice.Enqueue(level);
+        _myVoice.Enqueue(mine);
         while (_voice.Count > VoiceColumnLag * (VoiceColumns - 1) + 1) _voice.Dequeue();
-        return _voice.Any(v => v > 0);
+        while (_myVoice.Count > VoiceColumnLag * (VoiceColumns - 1) + 1) _myVoice.Dequeue();
+        return _voice.Any(v => v > 0) || _myVoice.Any(v => v > 0);
     }
 
     /// <summary>
     /// The number pad as a level meter: each column fills from the bottom with the voice level, the right column now and
-    /// each column to its left a little older; unlit pad keys go dark.
+    /// each column to its left a little older; unlit pad keys go dark. Your own voice is drawn in <paramref name="mine"/>'s
+    /// color; where both fill a key, it shows whoever is louder there (mixed when close).
     /// </summary>
     /// <param name="pitch">Equalizer bars instead (low voices left, high right), when the Discord-only capture gives them.</param>
-    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb bottom, Rgb top, bool pitch = false)
+    private void DrawVoicePad(Dictionary<int, Rgb> colors, Rgb bottom, Rgb top, bool pitch = false, Rgb? mine = null)
     {
         var pad = _pad ??= _keys.Where(k => k.Code is >= 0x53 and <= 0x63).ToList();
         if (pad.Count == 0) return;
         double minX = pad.Min(k => k.X), maxX = pad.Max(k => k.X + k.W);
         double minY = pad.Min(k => k.Y), maxY = pad.Max(k => k.Y + k.H);
         var history = _voice.ToArray();
+        var myHistory = _myVoice.ToArray();
         // Without the Discord-only capture (older Windows), the scrolling meter instead.
         var bands = pitch && DiscordPings.PitchWorks ? DiscordPings.VoicePitch : null;
         foreach (var k in pad)
@@ -235,8 +242,12 @@ public sealed partial class LiveEngine
             double height = 1 - (k.Y + k.H / 2.0 - minY) / (maxY - minY);
             int age = (VoiceColumns - 1 - column) * VoiceColumnLag;
             double level = bands is not null ? bands[Math.Min(column, bands.Length - 1)] : history.Length > age ? history[history.Length - 1 - age] : 0;
+            // Your voice has no pitch (only the microphone's level): it scrolls, also with pitch bars.
+            double my = myHistory.Length > age ? myHistory[myHistory.Length - 1 - age] : 0;
             var color = Rgb.Lerp(bottom, top, height);
-            colors[k.Led] = Rgb.Lerp(color * 0.06, color, VoiceKeyFill(level, height));
+            double theirs = VoiceKeyFill(level, height), own = mine is null ? 0 : VoiceKeyFill(my, height);
+            if (own > 0) color = Rgb.Lerp(color, mine!.Value, own / (theirs + own));
+            colors[k.Led] = Rgb.Lerp(color * 0.06, color, Math.Max(theirs, own));
         }
     }
 
