@@ -1,8 +1,8 @@
-# KeyGlow Studio
+# FlayKey Studio
 
 An open replacement for the stock driver app of the **AULA F108 Pro** keyboard: lighting, live effects, key remaps, macros, software layers and the little screen, in one Windows app.
 
-KeyGlow Studio is by IvoLok, built on [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69, who reverse-engineered the keyboards' USB protocol. MIT licensed.
+FlayKey Studio (formerly KeyGlow Studio) is by IvoLok, built on [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69, who reverse-engineered the keyboards' USB protocol. MIT licensed.
 
 ## Supported keyboards
 
@@ -11,11 +11,11 @@ KeyGlow Studio is by IvoLok, built on [Sonix Keyboard Studio](https://github.com
 | AULA F108 Pro | ✔ | battery only | ✔ |
 | AJAZZ AK980 V2 | untested | battery only | – |
 
-KeyGlow Studio is built and tested on the AULA F108 Pro only. The AJAZZ AK980 V2 is still in the code from the original app, but none of the new features were tried on it: for the AK980 V2, [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69 is the tested, lighter choice.
+FlayKey Studio is built and tested on the AULA F108 Pro only. The AJAZZ AK980 V2 is still in the code from the original app, but none of the new features were tried on it: for the AK980 V2, [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69 is the tested, lighter choice.
 
 ## Install
 
-- **Setup file:** download the setup file from [the latest release](https://github.com/IvoLok/keyglow-studio/releases/latest) and run it (Windows may warn about an unknown publisher because it isn't code-signed: More info → Run anyway). It installs for your user only (no admin rights) and uninstalls from Settings → Apps; your settings are kept.
+- **Setup file:** download the setup file from [the latest release](https://github.com/IvoLok/flaykey-studio/releases/latest) and run it (Windows may warn about an unknown publisher because it isn't code-signed: More info → Run anyway). It installs for your user only (no admin rights) and uninstalls from Settings → Apps; your settings are kept.
 - **From source:** double-click `scripts\install.cmd` (needs the .NET 8 SDK). It runs the tests, builds and installs; run it again, or press Settings → Updates → Install update in the app, to update.
 
 Nothing is sent to a keyboard when the app starts unless you turn that on. Coming from the stock app or AK980/F108 Studio, the first start imports your remaps, macros and animations.

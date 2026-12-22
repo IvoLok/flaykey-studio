@@ -27,7 +27,7 @@ public static class BatteryWindow
         var now = DateTime.Now;
         var shown = readings.Where(r => r.Time >= now - Range).ToList();
         panel.Children.Add(shown.Count >= 2 ? Chart(shown, now) : Hint("The graph fills in as readings come in.", new Thickness(0, 0, 0, 8)));
-        panel.Children.Add(Hint("The keyboard only reports its battery in 2.4G mode, while KeyGlow Studio runs (Settings → Battery sets how often it asks). Gaps are times it was on the cable, off, or the app was closed.",
+        panel.Children.Add(Hint("The keyboard only reports its battery in 2.4G mode, while FlayKey Studio runs (Settings → Battery sets how often it asks). Gaps are times it was on the cable, off, or the app was closed.",
             new Thickness(0, 12, 0, 0), wrap: true));
 
         var close = new Button { Content = "Close", IsCancel = true, IsDefault = true, MinWidth = 80, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
@@ -35,7 +35,7 @@ public static class BatteryWindow
 
         var w = new Window
         {
-            Title = "KeyGlow Studio", Content = panel, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight,
+            Title = "FlayKey Studio", Content = panel, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
         };
         w.SetResourceReference(Window.BackgroundProperty, "Bg1");

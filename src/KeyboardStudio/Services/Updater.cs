@@ -14,7 +14,7 @@ public static class Updater
         Environment.GetEnvironmentVariable("KBSTUDIO_INSTALL_DIR") is { Length: > 0 } d ? d
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KeyboardStudio");
 
-    public static string InstalledExe => Path.Combine(InstallDir, "KeyGlowStudio.exe");
+    public static string InstalledExe => Path.Combine(InstallDir, "FlayKeyStudio.exe");
 
     /// <summary>The project folder (the one holding scripts\install.cmd), or null if it isn't known or is gone.</summary>
     public static string? SourceFolder
@@ -68,8 +68,8 @@ public static class Updater
     /// <summary>The console script that waits for this process to end, installs, and starts the app again.</summary>
     internal static string Script(string sourceFolder, int pid, string exe) => $"""
         @echo off
-        title Updating KeyGlow Studio
-        echo Waiting for KeyGlow Studio to close...
+        title Updating FlayKey Studio
+        echo Waiting for FlayKey Studio to close...
         :wait
         tasklist /fi "PID eq {pid}" /nh 2>nul | find " {pid} " >nul && (ping -n 2 127.0.0.1 >nul & goto wait)
         call "{Path.Combine(sourceFolder, "scripts", "install.cmd")}"
@@ -88,7 +88,7 @@ public static class Updater
     /// <summary>Starts the update; the caller then quits the app. Throws if the console can't start.</summary>
     public static void Start(string sourceFolder)
     {
-        var script = Path.Combine(Path.GetTempPath(), "KeyGlowStudio-update.cmd");
+        var script = Path.Combine(Path.GetTempPath(), "FlayKeyStudio-update.cmd");
         File.WriteAllText(script, Script(sourceFolder, Environment.ProcessId, InstalledExe).Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"));
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{script}\"\"")
         {

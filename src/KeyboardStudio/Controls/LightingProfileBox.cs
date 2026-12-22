@@ -136,7 +136,7 @@ public sealed class LightingProfileBox : Border
 
     private async Task UndoAsync()
     {
-        if (MessageBox.Show(Window.GetWindow(this), "Undo every lighting change since the last Save?", "KeyGlow Studio",
+        if (MessageBox.Show(Window.GetWindow(this), "Undo every lighting change since the last Save?", "FlayKey Studio",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         S.UndoSection(SetupSection.Lighting);
         Reloaded?.Invoke();
@@ -171,7 +171,7 @@ public sealed class LightingProfileBox : Border
     {
         if (!S.Unsaved(SetupSection.Lighting)) return true;
         var answer = MessageBox.Show(Window.GetWindow(this), $"Save the lighting changes in “{S.ActiveLightingProfile}” first?\n\nNo leaves that profile as it was saved.",
-            "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            "FlayKey Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel) return false;
         if (answer == MessageBoxResult.Yes) S.SaveSection(SetupSection.Lighting);
         return true;

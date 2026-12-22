@@ -83,7 +83,7 @@ public partial class StatsPage : UserControl
 
     private void Clear_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(Window.GetWindow(this), "Delete all key counts? This can't be undone.", "KeyGlow Studio",
+        if (MessageBox.Show(Window.GetWindow(this), "Delete all key counts? This can't be undone.", "FlayKey Studio",
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
         KeyStats.Clear();
         foreach (var key in Board.Layout.Keys) Board.SetDetail(key.Led, null);

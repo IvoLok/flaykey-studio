@@ -8,12 +8,12 @@ namespace KeyboardStudio.Services.Live;
 /// <summary>One reading from HWiNFO: what it is, its label as HWiNFO shows it, and the value in volts or °C.</summary>
 public readonly record struct HwReading(string Label, double Value);
 
-/// <summary>The CPU readings KeyGlow uses: package temperature and core voltage, each null if HWiNFO doesn't show it.</summary>
+/// <summary>The CPU readings FlayKey uses: package temperature and core voltage, each null if HWiNFO doesn't show it.</summary>
 public readonly record struct CpuSensors(HwReading? Temperature, HwReading? Voltage);
 
 /// <summary>
 /// CPU temperature and voltage from HWiNFO64, which reads the hardware with its own signed driver and, with "Shared
-/// Memory Support" on, publishes its readings in a shared memory block. KeyGlow only reads that block: it installs no
+/// Memory Support" on, publishes its readings in a shared memory block. FlayKey only reads that block: it installs no
 /// driver and never touches the hardware. The layout is HWiNFO's documented one (HWiNFO_SENS_SM2).
 /// </summary>
 public static class HwInfo
@@ -71,7 +71,7 @@ public static class HwInfo
     }
 
     /// <summary>
-    /// The settings KeyGlow changes in HWiNFO64.INI: shared memory on, and start in the sensors window
+    /// The settings FlayKey changes in HWiNFO64.INI: shared memory on, and start in the sensors window
     /// (SensorsOnly, as HWiNFO saves it after a Sensors-only start). Everything else in the file is kept.
     /// </summary>
     internal static readonly (string Key, string Value)[] IniChanges = [("SensorsSM", "1"), ("SensorsOnly", "1")];
@@ -99,7 +99,7 @@ public static class HwInfo
     }
 
     /// <summary>
-    /// Runs as administrator (KeyGlow started with --hwinfo-setup): backs up HWiNFO64.INI once, turns sharing on,
+    /// Runs as administrator (FlayKey started with --hwinfo-setup): backs up HWiNFO64.INI once, turns sharing on,
     /// then starts HWiNFO (as administrator too, so no second prompt). Returns an error message or null.
     /// </summary>
     public static string? SetUpElevated()

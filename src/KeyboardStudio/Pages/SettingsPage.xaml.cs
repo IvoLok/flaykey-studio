@@ -38,7 +38,7 @@ public partial class SettingsPage : UserControl
         BatteryWarnBox.IsChecked = s.BatteryWarn;
         BatteryWarnSlider.Value = s.BatteryWarnPercent;
         BatteryPollSlider.Value = s.BatteryPollSeconds;
-        AboutTitle.Text = $"KeyGlow Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
+        AboutTitle.Text = $"FlayKey Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
         AboutText.Text = $"Open replacement for the {string.Join(" and ", Sonix.Keyboard.KeyboardModel.All.Select(m => m.Name))} drivers, " +
                          "built from a reverse-engineered protocol. Settings live in " + AppSettings.Folder;
         _loading = false;
@@ -113,18 +113,18 @@ public partial class SettingsPage : UserControl
         var installed = Updater.InstalledAt;
         var newest = await Task.Run(() => Updater.NewestSource(folder));
         bool newer = installed is null || newest > installed.Value.AddSeconds(5);
-        UpdateTitle.Text = installed is null ? "Install KeyGlow Studio" : newer ? "Update available" : "Up to date";
+        UpdateTitle.Text = installed is null ? "Install FlayKey Studio" : newer ? "Update available" : "Up to date";
         UpdateHint.Text = (installed is null ? "Not installed yet. "
                               : newer ? $"The code changed {newest:d MMM HH:mm}; the installed copy is from {installed:d MMM HH:mm}. "
                               : $"The installed copy ({installed:d MMM HH:mm}) has the latest code. ")
-                          + $"Installing closes KeyGlow, runs the tests, builds and installs from {folder}, then starts it again. Settings are kept.";
+                          + $"Installing closes FlayKey, runs the tests, builds and installs from {folder}, then starts it again. Settings are kept.";
     }
 
     private void UpdateFolder_Click(object sender, RoutedEventArgs e) => PickSourceFolder();
 
     private string? PickSourceFolder()
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick the KeyGlow Studio project folder (the one with scripts\\install.cmd)" };
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick the FlayKey Studio project folder (the one with scripts\\install.cmd)" };
         if (Updater.SourceFolder is { } current) dlg.InitialDirectory = current;
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return null;
         var folder = dlg.FolderName;
@@ -133,7 +133,7 @@ public partial class SettingsPage : UserControl
             if (Updater.IsSourceFolder(d.FullName)) { folder = d.FullName; break; }
         if (!Updater.IsSourceFolder(folder))
         {
-            MessageBox.Show(Window.GetWindow(this), "That folder doesn't have scripts\\install.cmd and src\\KeyboardStudio in it.", "KeyGlow Studio",
+            MessageBox.Show(Window.GetWindow(this), "That folder doesn't have scripts\\install.cmd and src\\KeyboardStudio in it.", "FlayKey Studio",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
@@ -153,7 +153,7 @@ public partial class SettingsPage : UserControl
             return;
         }
         var answer = MessageBox.Show(Window.GetWindow(this),
-            "KeyGlow Studio closes, a window runs the tests, builds and installs the new version, then KeyGlow starts again. " +
+            "FlayKey Studio closes, a window runs the tests, builds and installs the new version, then FlayKey starts again. " +
             "If something fails, your current version stays and starts again.\n\nInstall the update now?",
             "Install update", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK) return;

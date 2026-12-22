@@ -426,7 +426,7 @@ public partial class LayersPage
         }
         Editor.Children.Add(new TextBlock
         {
-            Text = "KeyGlow plays it (with its recorded pauses) while layers are on, so edits on the Macros page count right away, no sending needed.",
+            Text = "FlayKey plays it (with its recorded pauses) while layers are on, so edits on the Macros page count right away, no sending needed.",
             Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap,
         });
     }

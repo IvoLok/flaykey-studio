@@ -239,7 +239,7 @@ public partial class PerKeyPage : UserControl
         if (same is not null)
         {
             if (MessageBox.Show(Window.GetWindow(this), $"There's already a layout called \"{same.Name}\". Replace it with the current colors?",
-                    "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                    "FlayKey Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
             ReplaceLayout(same, layout);
             return;
         }
@@ -401,7 +401,7 @@ public partial class PerKeyPage : UserControl
     private void DeletePalette_Click(object sender, RoutedEventArgs e)
     {
         if (Palette is not { } p || !App.Device.CustomPalettes.Contains(p)) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"Delete the palette \"{p.Name}\"?", "KeyGlow Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(Window.GetWindow(this), $"Delete the palette \"{p.Name}\"?", "FlayKey Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         App.Device.CustomPalettes.Remove(p);
         App.Device.Save();
         RefreshPalettes();

@@ -315,7 +315,7 @@ public static partial class GameFinder
         "gamebarftserver", "nvidia overlay", "steamwebhelper", "systemsettingsbroker", "runtimebroker", "securityhealthsystray",
     };
 
-    /// <summary>Apps with a visible, titled top-level window right now (not KeyGlow Studio, not parts of Windows itself).</summary>
+    /// <summary>Apps with a visible, titled top-level window right now (not FlayKey Studio, not parts of Windows itself).</summary>
     public static List<AppChoice> OpenApps()
     {
         var titles = new Dictionary<uint, string>();

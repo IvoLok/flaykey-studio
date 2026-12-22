@@ -231,7 +231,7 @@ public partial class ProfilesPage : UserControl
         if (p.Kind != ProfileKind.Lighting && Settings.MacrosUnsaved && Settings.PartsOf(p).Keys is { } keys && !Settings.IsActive(keys))
         {
             var answer = MessageBox.Show(Window.GetWindow(this), $"Save the macro changes in “{Settings.ActiveKeyProfile}” first?\n\nNo leaves that profile as it was saved.",
-                "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                "FlayKey Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) return;
             if (answer == MessageBoxResult.Yes) Settings.SaveMacros();
         }
@@ -239,7 +239,7 @@ public partial class ProfilesPage : UserControl
         if (p.Kind != ProfileKind.Keys && Settings.Unsaved(SetupSection.Lighting) && Settings.PartsOf(p).Lighting is { } light && !Settings.IsActive(light))
         {
             var answer = MessageBox.Show(Window.GetWindow(this), $"Save the lighting changes in “{Settings.ActiveLightingProfile}” first?\n\nNo leaves that profile as it was saved.",
-                "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                "FlayKey Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) return;
             if (answer == MessageBoxResult.Yes) Settings.SaveSection(SetupSection.Lighting);
         }
@@ -343,7 +343,7 @@ public partial class ProfilesPage : UserControl
         if (p.Kind != ProfileKind.General && UsedBy(p) is { Count: > 0 } users)
         {
             MessageBox.Show(Window.GetWindow(this), $"\"{p.Name}\" is used by {string.Join(", ", users.Select(u => $"\"{u}\""))}. Pick another {Profile.KindName(p.Kind)} profile there first.",
-                "KeyGlow Studio", MessageBoxButton.OK, MessageBoxImage.Information);
+                "FlayKey Studio", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (!Confirm($"Delete the profile \"{p.Name}\"?\n\nNothing on the keyboard changes.")) return;
@@ -360,7 +360,7 @@ public partial class ProfilesPage : UserControl
 
     private void ImportProfile_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = SetupFile.Filter, Title = "Import a KeyGlow Studio setup" };
+        var dlg = new OpenFileDialog { Filter = SetupFile.Filter, Title = "Import a FlayKey Studio setup" };
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
@@ -515,5 +515,5 @@ public partial class ProfilesPage : UserControl
     }
 
     private bool Confirm(string msg) =>
-        MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        MessageBox.Show(Window.GetWindow(this), msg, "FlayKey Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
 }

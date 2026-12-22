@@ -154,7 +154,7 @@ public static class AutoSwitcher
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return null;
         GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == 0 || pid == OwnPid) return null; // opening KeyGlow Studio itself never switches
+        if (pid == 0 || pid == OwnPid) return null; // opening FlayKey Studio itself never switches
         try
         {
             using var p = Process.GetProcessById((int)pid);

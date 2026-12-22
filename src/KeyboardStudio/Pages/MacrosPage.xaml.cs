@@ -193,7 +193,7 @@ public partial class MacrosPage : UserControl
         var msg = users > 0
             ? $"Delete \"{m.Name}\"? {users} key(s) play it; they go back to their normal function."
             : $"Delete \"{m.Name}\"?";
-        if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), msg, "FlayKey Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         Macros.RemoveAt(i);
         RemapSlots(old => old == i ? null : old > i ? old - 1 : old);
         Save();
@@ -323,7 +323,7 @@ public partial class MacrosPage : UserControl
     private void ClearSteps_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { } m || m.Steps.Count == 0) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"Remove all {m.Steps.Count} steps of \"{m.Name}\"?", "KeyGlow Studio", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), $"Remove all {m.Steps.Count} steps of \"{m.Name}\"?", "FlayKey Studio", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
         m.Steps.Clear();
         Changed();
     }
@@ -457,7 +457,7 @@ public partial class MacrosPage : UserControl
     {
         if (!App.Device.MacrosUnsaved) return true;
         var answer = MessageBox.Show(Window.GetWindow(this), $"Save the macro changes in “{App.Device.ActiveKeyProfile}” first?\n\nNo leaves that profile as it was saved.",
-            "KeyGlow Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            "FlayKey Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel) return false;
         if (answer == MessageBoxResult.Yes) App.Device.SaveMacros();
         Status.Text = answer == MessageBoxResult.Yes ? $"Saved the changes in “{leaving}”." : "";
@@ -505,5 +505,5 @@ public partial class MacrosPage : UserControl
     }
 
     private bool Confirm(string text) =>
-        MessageBox.Show(Window.GetWindow(this), text, "KeyGlow Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        MessageBox.Show(Window.GetWindow(this), text, "FlayKey Studio", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 }

@@ -23,7 +23,7 @@ public sealed class TrayIcon : IDisposable
         _icon = new Forms.NotifyIcon
         {
             Icon = AppIcon.CreateIcon(32),
-            Text = "KeyGlow Studio",
+            Text = "FlayKey Studio",
             Visible = true,
             ContextMenuStrip = menu,
         };
@@ -33,7 +33,7 @@ public sealed class TrayIcon : IDisposable
     private void BuildMenu(Forms.ContextMenuStrip menu, Action show, Action exit)
     {
         menu.Items.Clear();
-        menu.Items.Add("Open KeyGlow Studio", null, (_, _) => show());
+        menu.Items.Add("Open FlayKey Studio", null, (_, _) => show());
         foreach (var d in App.Devices)
         {
             var device = d;
@@ -104,7 +104,7 @@ public sealed class TrayIcon : IDisposable
 }
 
 /// <summary>
-/// KeyGlow Studio's icon, drawn in code: a keycap on a dark rounded square, glowing in the accent color from below.
+/// FlayKey Studio's icon, drawn in code: a keycap on a dark rounded square, glowing in the accent color from below.
 /// The window and tray use the user's accent; app.ico (the program file, Start menu, Settings > Apps) is the default
 /// accent, made from <see cref="Draw(int, Color)"/> at each size.
 /// </summary>

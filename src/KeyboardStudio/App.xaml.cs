@@ -50,10 +50,13 @@ public partial class App : Application
         CurrentChanged?.Invoke();
     }
 
+    /// <summary>The program's earlier names: KeyboardStudio.exe up to 1.0, KeyGlowStudio.exe up to 1.2.</summary>
+    internal static readonly string[] OldExeNames = { "KeyboardStudio.exe", "KeyGlowStudio.exe" };
+
     /// <summary>
-    /// The program was KeyboardStudio.exe up to 1.0. An older app restarts that name after an update (install.cmd
-    /// refreshes it with the new build for this): started as KeyboardStudio.exe with KeyGlowStudio.exe next to it, this
-    /// starts KeyGlowStudio.exe instead and quits. Started as KeyGlowStudio.exe, it removes the leftover old file.
+    /// An older app restarts its own name after an update (install.cmd refreshes that file with the new build for this):
+    /// started under an old name with FlayKeyStudio.exe next to it, this starts FlayKeyStudio.exe instead and quits.
+    /// Started as FlayKeyStudio.exe, it removes the leftover old files.
     /// </summary>
     private static bool HandOverToNewName(string[] args)
     {
@@ -61,21 +64,23 @@ public partial class App : Application
         {
             if (Environment.ProcessPath is not { } self) return false;
             string dir = Path.GetDirectoryName(self)!;
-            string newExe = Path.Combine(dir, "KeyGlowStudio.exe"), oldExe = Path.Combine(dir, "KeyboardStudio.exe");
-            if (string.Equals(Path.GetFileName(self), "KeyboardStudio.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(newExe))
+            string newExe = Path.Combine(dir, "FlayKeyStudio.exe");
+            if (OldExeNames.Contains(Path.GetFileName(self), StringComparer.OrdinalIgnoreCase) && File.Exists(newExe))
             {
                 var start = new System.Diagnostics.ProcessStartInfo(newExe) { UseShellExecute = false, WorkingDirectory = dir };
                 foreach (var a in args) start.ArgumentList.Add(a);
                 System.Diagnostics.Process.Start(start);
                 return true;
             }
-            if (string.Equals(Path.GetFileName(self), "KeyGlowStudio.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(oldExe))
+            var leftovers = OldExeNames.Select(n => Path.Combine(dir, n)).Where(File.Exists).ToList();
+            if (string.Equals(Path.GetFileName(self), "FlayKeyStudio.exe", StringComparison.OrdinalIgnoreCase) && leftovers.Count > 0)
                 Task.Run(async () =>
                 {
-                    // The old copy may still be closing after handing over.
-                    for (int i = 0; i < 20 && File.Exists(oldExe); i++)
+                    // An old copy may still be closing after handing over.
+                    for (int i = 0; i < 20 && leftovers.Any(File.Exists); i++)
                     {
-                        try { File.Delete(oldExe); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                        foreach (var old in leftovers.Where(File.Exists))
+                            try { File.Delete(old); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                         await Task.Delay(500);
                     }
                 });
@@ -94,7 +99,7 @@ public partial class App : Application
         if (e.Args.Contains("--hwinfo-setup"))
         {
             if (Services.Live.HwInfo.SetUpElevated() is { } error)
-                MessageBox.Show("Couldn't set up HWiNFO: " + error, "KeyGlow Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Couldn't set up HWiNFO: " + error, "FlayKey Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
             Shutdown();
             return;
         }
@@ -165,7 +170,7 @@ public partial class App : Application
     {
         var parts = Devices.Where(d => d.Service.BatteryPercent is not null)
             .Select(d => $"{d.Model.ShortName} {d.Service.BatteryPercent}%{(d.Service.IsWireless ? "" : $" ({BatteryFormat.Age(d.Service)})")}");
-        _tray?.SetText(string.Join(" · ", new[] { "KeyGlow Studio" }.Concat(parts)));
+        _tray?.SetText(string.Join(" · ", new[] { "FlayKey Studio" }.Concat(parts)));
     }
 
     private void OnBatteryChanged(DeviceContext d)

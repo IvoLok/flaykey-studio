@@ -12,7 +12,7 @@
                 <TextBlock x:Name="Summary" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
             </DockPanel>
             <TextBlock x:Name="FocusHint" Style="{StaticResource RowHint}" Foreground="{DynamicResource Warn}" Margin="0,10,0,0" Visibility="Collapsed"
-                       Text="KeyGlow Studio isn't the window in front, so key presses aren't counted. Click here to test."/>
+                       Text="FlayKey Studio isn't the window in front, so key presses aren't counted. Click here to test."/>
 
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <c:KeyboardView x:Name="Board" HorizontalAlignment="Center"/>

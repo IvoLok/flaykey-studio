@@ -274,13 +274,13 @@ internal static class AppTests
 
     private static void UpdateScript()
     {
-        var s = Updater.Script(@"D:\Src\KeyGlow", 4242, @"C:\Apps\KeyboardStudio.exe");
+        var s = Updater.Script(@"D:\Src\FlayKey", 4242, @"C:\Apps\KeyboardStudio.exe");
         Check.True(s.Contains("PID eq 4242") && s.Contains("find \" 4242 \""), "waits for this process");
-        Check.True(s.Contains(@"call ""D:\Src\KeyGlow\scripts\install.cmd"""), "runs install.cmd from the source folder");
+        Check.True(s.Contains(@"call ""D:\Src\FlayKey\scripts\install.cmd"""), "runs install.cmd from the source folder");
         Check.True(s.IndexOf("call ", StringComparison.Ordinal) < s.IndexOf("errorlevel", StringComparison.Ordinal), "checks the result after installing");
         Check.Eq(2, s.Split(@"start """" ""C:\Apps\KeyboardStudio.exe""").Length - 1, "starts the app after success and after failure");
-        Check.True(Updater.IsBuildOutput(@"D:\Src\KeyGlow\src\KeyboardStudio\obj\Debug\App.g.cs"), "obj is build output");
-        Check.True(!Updater.IsBuildOutput(@"D:\Src\KeyGlow\src\KeyboardStudio\Pages\TesterPage.xaml.cs"), "pages are source");
+        Check.True(Updater.IsBuildOutput(@"D:\Src\FlayKey\src\KeyboardStudio\obj\Debug\App.g.cs"), "obj is build output");
+        Check.True(!Updater.IsBuildOutput(@"D:\Src\FlayKey\src\KeyboardStudio\Pages\TesterPage.xaml.cs"), "pages are source");
     }
 
     /// <summary>Feeds a level of <paramref name="peak"/> from <paramref name="from"/> to <paramref name="to"/> ms every 25 ms; counts pings.</summary>

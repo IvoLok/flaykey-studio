@@ -522,7 +522,7 @@ public partial class LivePage : UserControl
         string msg = $"Save this {LiveEngine.Describe(Read())} as the per-key colors of {where}?\n\n"
                      + (live ? "Live-only lighting is on, so the app shows them and nothing is written to the keyboard."
                              : "They're written to the keyboard once, so they show without the app too. What's on the keyboard now is backed up first.");
-        if (MessageBox.Show(Window.GetWindow(this), msg, "KeyGlow Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(Window.GetWindow(this), msg, "FlayKey Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
 
         // One step: the profile, the app and the keyboard all get the same colors (no "unsaved" left behind).
         s.PerKeyColors = still.ToDictionary(kv => kv.Key, kv => $"#{kv.Value.R:X2}{kv.Value.G:X2}{kv.Value.B:X2}");

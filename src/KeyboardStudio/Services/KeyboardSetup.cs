@@ -271,7 +271,7 @@ public sealed class SetupFile
     public KeyboardSetup Setup { get; set; } = new();
 
     [JsonIgnore]
-    public static string Filter => $"KeyGlow Studio setup (*{Extension})|*{Extension}|All files (*.*)|*.*";
+    public static string Filter => $"FlayKey Studio setup (*{Extension})|*{Extension}|All files (*.*)|*.*";
 
     public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, KeyboardSetup.Json));
 
@@ -281,15 +281,15 @@ public sealed class SetupFile
         SetupFile? f;
         try
         {
-            if (new FileInfo(path).Length > 4 * 1024 * 1024) throw new InvalidDataException("The file is too big to be a KeyGlow Studio setup.");
+            if (new FileInfo(path).Length > 4 * 1024 * 1024) throw new InvalidDataException("The file is too big to be a FlayKey Studio setup.");
             f = JsonSerializer.Deserialize<SetupFile>(File.ReadAllText(path), KeyboardSetup.Json);
         }
         catch (JsonException)
         {
-            throw new InvalidDataException("This isn't a KeyGlow Studio setup file.");
+            throw new InvalidDataException("This isn't a FlayKey Studio setup file.");
         }
-        if (f is null || f.Format != FormatName) throw new InvalidDataException("This isn't a KeyGlow Studio setup file.");
-        if (f.Version > 1) throw new InvalidDataException("This file was made by a newer version of KeyGlow Studio.");
+        if (f is null || f.Format != FormatName) throw new InvalidDataException("This isn't a FlayKey Studio setup file.");
+        if (f.Version > 1) throw new InvalidDataException("This file was made by a newer version of FlayKey Studio.");
         if (f.Model != model.Id)
         {
             var other = KeyboardModel.ById(f.Model);
@@ -298,7 +298,7 @@ public sealed class SetupFile
         f.Setup ??= new();
         f.Apps ??= new();
         var errors = f.Setup.Validate(model, strict: true);
-        if (errors.Count > 0) throw new InvalidDataException("The file has values KeyGlow Studio wouldn't send: " + string.Join("; ", errors.Distinct().Take(5)) + ".");
+        if (errors.Count > 0) throw new InvalidDataException("The file has values FlayKey Studio wouldn't send: " + string.Join("; ", errors.Distinct().Take(5)) + ".");
         return f;
     }
 }

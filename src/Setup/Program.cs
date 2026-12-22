@@ -10,7 +10,7 @@ using Microsoft.Win32;
 namespace KeyboardStudioSetup;
 
 /// <summary>
-/// Installs KeyGlow Studio for the current user, without admin rights, like scripts\install.cmd does from source:
+/// Installs FlayKey Studio for the current user, without admin rights, like scripts\install.cmd does from source:
 /// the program in %LOCALAPPDATA%\Programs\KeyboardStudio, a Start menu shortcut, an entry under Settings > Apps
 /// (with this setup copied there as Uninstall.exe), and "start with Windows" moved to the installed copy if it was on.
 /// Settings stay in %LOCALAPPDATA%\KeyboardStudio, also when uninstalling.
@@ -20,7 +20,7 @@ namespace KeyboardStudioSetup;
 /// </summary>
 internal static class Program
 {
-    private const string AppName = "KeyGlow Studio";
+    private const string AppName = "FlayKey Studio";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValue = "KeyboardStudio"; // the name the app's own "Start with Windows" uses
 
@@ -29,13 +29,13 @@ internal static class Program
     private static string MenuDir => Env("KBSTUDIO_MENU_DIR", Environment.GetFolderPath(Environment.SpecialFolder.Programs));
     private static string UninstallKey => Env("KBSTUDIO_UNINSTALL_KEY", @"Software\Microsoft\Windows\CurrentVersion\Uninstall\KeyboardStudio");
     private static bool TouchAutostart => Environment.GetEnvironmentVariable("KBSTUDIO_NO_AUTOSTART") != "1";
-    private static string AppExe => Path.Combine(InstallDir, "KeyGlowStudio.exe");
-    /// <summary>The program's name up to 1.0; removed when installing over it.</summary>
-    private static string OldExe => Path.Combine(InstallDir, "KeyboardStudio.exe");
+    private static string AppExe => Path.Combine(InstallDir, "FlayKeyStudio.exe");
+    /// <summary>The program's earlier names (up to 1.0, up to 1.2); removed when installing over them.</summary>
+    private static string[] OldExes => new[] { "KeyboardStudio.exe", "KeyGlowStudio.exe" }.Select(n => Path.Combine(InstallDir, n)).ToArray();
     private static string UninstallExe => Path.Combine(InstallDir, "Uninstall.exe");
     private static string Shortcut => Path.Combine(MenuDir, AppName + ".lnk");
-    /// <summary>The shortcut's name before the app was renamed to KeyGlow Studio.</summary>
-    private static string OldShortcut => Path.Combine(MenuDir, "Keyboard Studio.lnk");
+    /// <summary>The shortcut's earlier names.</summary>
+    private static string[] OldShortcuts => new[] { "Keyboard Studio.lnk", "KeyGlow Studio.lnk" }.Select(n => Path.Combine(MenuDir, n)).ToArray();
 
     private static string LicenseFile => Path.Combine(InstallDir, "LICENSE.txt");
     private static string SelfPath => Application.ExecutablePath;
@@ -70,14 +70,14 @@ internal static class Program
     /// <summary>The installed copy, if it's running (the setup can't replace or remove a running program).</summary>
     private static void FailIfRunning()
     {
-        foreach (var p in Process.GetProcessesByName("KeyGlowStudio").Concat(Process.GetProcessesByName("KeyboardStudio")))
+        foreach (var p in new[] { "FlayKeyStudio", "KeyGlowStudio", "KeyboardStudio" }.SelectMany(Process.GetProcessesByName))
         {
             string? path = null;
             try { path = p.MainModule?.FileName; } catch { }
             if (path is not null && (string.Equals(Path.GetFullPath(path), Path.GetFullPath(AppExe), StringComparison.OrdinalIgnoreCase)
-                                     || string.Equals(Path.GetFullPath(path), Path.GetFullPath(OldExe), StringComparison.OrdinalIgnoreCase)))
+                                     || OldExes.Any(o => string.Equals(Path.GetFullPath(path), Path.GetFullPath(o), StringComparison.OrdinalIgnoreCase))))
                 throw new InvalidOperationException(
-                    "KeyGlow Studio is running. Quit it from its tray icon (right-click, Exit), then try again.");
+                    "FlayKey Studio is running. Quit it from its tray icon (right-click, Exit), then try again.");
         }
     }
 
@@ -88,14 +88,14 @@ internal static class Program
         Directory.CreateDirectory(InstallDir);
 
         // The program: written next to its place first, so a failed copy never leaves half a program behind.
-        using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream("KeyGlowStudio.exe")
+        using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream("FlayKeyStudio.exe")
                          ?? throw new InvalidOperationException("This setup doesn't contain the program. Build it with scripts\\make-setup.cmd."))
         {
             string tmp = AppExe + ".new";
             using (var dst = File.Create(tmp)) src.CopyTo(dst);
             if (File.Exists(AppExe)) File.Delete(AppExe);
             File.Move(tmp, AppExe);
-            if (File.Exists(OldExe)) File.Delete(OldExe);
+            foreach (var old in OldExes) if (File.Exists(old)) File.Delete(old);
         }
 
         // The MIT license (donglover69's and IvoLok's copyright notice) goes with every copy of the program.
@@ -110,7 +110,7 @@ internal static class Program
 
         // Start menu shortcut.
         Directory.CreateDirectory(MenuDir);
-        if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
+        foreach (var old in OldShortcuts) if (File.Exists(old)) File.Delete(old);
         var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host isn't available to make the Start menu shortcut.");
         dynamic shell = Activator.CreateInstance(shellType)!;
         dynamic link = shell.CreateShortcut(Shortcut);
@@ -135,7 +135,7 @@ internal static class Program
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
 
-        // If KeyGlow Studio already starts with Windows (from another copy), start the installed one instead.
+        // If FlayKey Studio already starts with Windows (from another copy), start the installed one instead.
         if (TouchAutostart)
         {
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
@@ -148,7 +148,7 @@ internal static class Program
     private static int Uninstall(bool quiet)
     {
         if (!quiet && MessageBox.Show(
-                "Remove KeyGlow Studio from this PC?\n\nYour settings, profiles and backups stay in " +
+                "Remove FlayKey Studio from this PC?\n\nYour settings, profiles and backups stay in " +
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeyboardStudio") +
                 ", so a reinstall picks them up again.",
                 AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
@@ -158,14 +158,14 @@ internal static class Program
         if (TouchAutostart)
         {
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (run?.GetValue(RunValue) is string v && (v.IndexOf(AppExe, StringComparison.OrdinalIgnoreCase) >= 0 || v.IndexOf(OldExe, StringComparison.OrdinalIgnoreCase) >= 0))
+            if (run?.GetValue(RunValue) is string v && (v.IndexOf(AppExe, StringComparison.OrdinalIgnoreCase) >= 0 || OldExes.Any(o => v.IndexOf(o, StringComparison.OrdinalIgnoreCase) >= 0)))
                 run.DeleteValue(RunValue);
         }
         if (File.Exists(Shortcut)) File.Delete(Shortcut);
-        if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
+        foreach (var old in OldShortcuts) if (File.Exists(old)) File.Delete(old);
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         if (File.Exists(AppExe)) File.Delete(AppExe);
-        if (File.Exists(OldExe)) File.Delete(OldExe);
+        foreach (var old in OldExes) if (File.Exists(old)) File.Delete(old);
         if (File.Exists(LicenseFile)) File.Delete(LicenseFile);
 
         // This uninstaller can't delete itself while it runs: a hidden command removes the folder once it has exited.
@@ -177,7 +177,7 @@ internal static class Program
         else if (Directory.Exists(InstallDir))
             Directory.Delete(InstallDir, recursive: true);
 
-        if (!quiet) MessageBox.Show("KeyGlow Studio was removed.", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (!quiet) MessageBox.Show("FlayKey Studio was removed.", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
     }
 
@@ -191,14 +191,14 @@ internal static class Program
 internal sealed class SetupForm : Form
 {
     private readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly CheckBox _start = new() { Text = "Start KeyGlow Studio when done", Checked = true, AutoSize = true };
+    private readonly CheckBox _start = new() { Text = "Start FlayKey Studio when done", Checked = true, AutoSize = true };
     private readonly Button _install = new() { AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
     private readonly Button _close = new() { Text = "Cancel", AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = DialogResult.Cancel };
 
     public SetupForm()
     {
         bool update = Program.IsInstalled;
-        Text = "KeyGlow Studio Setup";
+        Text = "FlayKey Studio Setup";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -207,11 +207,11 @@ internal sealed class SetupForm : Form
         ClientSize = new Size(540, 290);
         Padding = new Padding(24, 20, 24, 16);
 
-        var title = new Label { Text = update ? "Update KeyGlow Studio" : "Install KeyGlow Studio", Font = new Font("Segoe UI Semibold", 15f), AutoSize = true };
+        var title = new Label { Text = update ? "Update FlayKey Studio" : "Install FlayKey Studio", Font = new Font("Segoe UI Semibold", 15f), AutoSize = true };
         var text = new Label
         {
             AutoSize = false, Height = 130, Dock = DockStyle.Top,
-            Text = (update ? "Replaces the installed copy with this version. " : "Installs KeyGlow Studio for your Windows account, with a Start menu shortcut. ") +
+            Text = (update ? "Replaces the installed copy with this version. " : "Installs FlayKey Studio for your Windows account, with a Start menu shortcut. ") +
                    "No admin rights are needed.\n\nInstalls to: " + Program.Where +
                    "\nYour settings, profiles and backups are kept. Nothing is sent to the keyboard.",
         };
@@ -246,7 +246,7 @@ internal sealed class SetupForm : Form
         try
         {
             string version = Program.Install();
-            _status.Text = $"KeyGlow Studio {version} is installed.";
+            _status.Text = $"FlayKey Studio {version} is installed.";
             if (_start.Checked) Program.StartApp();
             _install.Visible = false;
             _start.Enabled = false;

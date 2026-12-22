@@ -88,7 +88,7 @@ public sealed record LiveSettings
     public bool OnlyWhenPlaying { get; init; } = true;
     public string Color1 { get; init; } = "#00E5FF";
     public string Color2 { get; init; } = "#B48CFF";
-    /// <summary>Start the effect when KeyGlow Studio starts (it then runs from the tray).</summary>
+    /// <summary>Start the effect when FlayKey Studio starts (it then runs from the tray).</summary>
     public bool StartWithApp { get; init; }
     public bool MicMuteAlert { get; init; }
     public bool VolumeAlert { get; init; }

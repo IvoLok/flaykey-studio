@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- KeyGlowStudio-Setup.exe: installs the published KeyGlowStudio.exe (embedded) for the current user.
-       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published KeyGlowStudio.exe>.
+  <!-- FlayKeyStudio-Setup.exe: installs the published FlayKeyStudio.exe (embedded) for the current user.
+       Built by scripts\make-setup.cmd, which passes -p:AppExe=<published FlayKeyStudio.exe>.
        It targets .NET Framework 4.8, which every Windows 10/11 PC has, so the setup runs without installing anything;
        the embedded app is published self-contained for the same reason. -->
   <PropertyGroup>
@@ -11,8 +11,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>KeyGlowStudio-Setup</AssemblyName>
-    <Product>KeyGlow Studio Setup</Product>
+    <AssemblyName>FlayKeyStudio-Setup</AssemblyName>
+    <Product>FlayKey Studio Setup</Product>
     <ApplicationIcon>..\KeyboardStudio\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>2.0.0</Version>
@@ -25,11 +25,11 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(AppExe)' != ''">
-    <EmbeddedResource Include="$(AppExe)" LogicalName="KeyGlowStudio.exe" />
+    <EmbeddedResource Include="$(AppExe)" LogicalName="FlayKeyStudio.exe" />
   </ItemGroup>
 
   <Target Name="NeedAppExe" BeforeTargets="Build" Condition="'$(AppExe)' == ''">
-    <Error Text="Build the setup with scripts\make-setup.cmd (it passes -p:AppExe=path to the published KeyGlowStudio.exe)." />
+    <Error Text="Build the setup with scripts\make-setup.cmd (it passes -p:AppExe=path to the published FlayKeyStudio.exe)." />
   </Target>
 
 </Project>

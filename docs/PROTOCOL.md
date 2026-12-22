@@ -1,6 +1,6 @@
 # USB protocol
 
-How KeyGlow Studio talks to the keyboards, worked out by donglover69 from the stock driver software. The tests check every packet the app sends against the tables here.
+How FlayKey Studio talks to the keyboards, worked out by donglover69 from the stock driver software. The tests check every packet the app sends against the tables here.
 
 
 Sources: the stock `DeviceDriver.exe` and `mui.dll` of both keyboards (the AULA installer is Inno Setup and unpacks with innoextract, nothing has to be installed), analysed with [rea](https://github.com/morluto/rea) + Ghidra 12.1.4 (`re/ghidra/dump.ps1`) and capstone (`re/*.py`). `re/fdiff.py` shows every command function is byte-identical between the two builds, and `re/sigfind.py` finds the key dialog and encoders at shifted addresses with the same values. Addresses below are the AK980 build; `agents.md` maps them to the F108 build.

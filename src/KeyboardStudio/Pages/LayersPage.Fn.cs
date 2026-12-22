@@ -54,7 +54,7 @@ public partial class LayersPage
         var replaced = want.Where(kv => fn.TryGetValue(kv.Key, out var old) && !old.IsDefault && old != kv.Value)
             .Select(kv => $"Fn + {Board.Layout.ByIndex(kv.Key)?.Name}: {fn[kv.Key].Describe()}").ToList();
         string msg = $"This writes the {App.Model.ShortName}'s key layers so that Fn + 1…5 send F13…F17 (keys no app normally uses). " +
-                     "KeyGlow turns those into layers 1–5. Your other remaps are written again as they are.\n\n" +
+                     "FlayKey turns those into layers 1–5. Your other remaps are written again as they are.\n\n" +
                      (replaced.Count > 0 ? "It replaces:\n  " + string.Join("\n  ", replaced) + "\n\n" : "") +
                      "The keyboard's settings before the change are kept as a backup (Profiles & backup), and 'Remove' undoes it.\n\nWrite it to the keyboard now?";
         if (MessageBox.Show(Window.GetWindow(this), msg, "Set up Fn + 1–5", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
