@@ -24,6 +24,7 @@ public readonly record struct LayerDecision(bool Swallow, IReadOnlyList<LayerOut
 /// <para>Layer key: held = <see cref="LayerSettings.HoldLayer"/> while held. Tapped alone = armed: then 1–5 stays on that
 /// layer, 0 / Esc / the layer key again goes back to normal; anything else or two seconds disarm it. Shift + layer key
 /// is the key itself (so Shift + Caps Lock still toggles caps).</para>
+/// <para>Double tap a layer's hold key (or the layer key): the layer stays on; one tap of it goes back to normal.</para>
 /// <para>Fn + 1…5 arrive as F13…F17: they switch to that layer, or back to normal if it's already on.</para>
 /// <para>Tap/hold keys wait <see cref="LayerSettings.HoldMs"/>: released sooner = tap; held longer, or another key
 /// pressed meanwhile = hold.</para>
@@ -32,6 +33,8 @@ public readonly record struct LayerDecision(bool Swallow, IReadOnlyList<LayerOut
 public sealed class LayerCore
 {
     public const int ArmMs = 2000;
+    /// <summary>Two taps of a layer's hold key this close together (ms, release to press) lock the layer on.</summary>
+    public const int DoubleTapMs = 400;
     private const int FakeCtrlScan = 0x21D; // AltGr sends a fake Left Ctrl before Right Alt
 
     private abstract record Held;
@@ -49,6 +52,10 @@ public sealed class LayerCore
     private readonly List<(int Code, int Layer)> _momentary = new();
     private (int Code, uint Due)? _pending;
     private uint? _armedUntil;
+    /// <summary>When the layer key was tapped alone (hook time), for a double tap; null after a tap that unlocked.</summary>
+    private uint? _armedAt;
+    /// <summary>The last plain tap of a hold-only key (a key whose only job is holding a layer), for a double tap.</summary>
+    private (int Code, uint Time)? _lastTap;
     private bool _shift;
     private bool _fakeCtrlSwallowed;
     private LayerSettings _cfg;
@@ -117,6 +124,8 @@ public sealed class LayerCore
         _momentary.Clear();
         _pending = null;
         _armedUntil = null;
+        _armedAt = null;
+        _lastTap = null;
         _fakeCtrlSwallowed = false;
         return outs;
     }
@@ -153,7 +162,11 @@ public sealed class LayerCore
         if (_armedUntil is not null)
         {
             _armedUntil = null;
-            int? pick = code == _cfg.LayerKey || code is 0x27 or 0x62 or 0x29 ? 0 // layer key again, 0, Num 0, Esc
+            // The layer key tapped twice quickly: its layer stays on (slower, it goes back to normal as before).
+            bool doubleTap = code == _cfg.LayerKey && _armedAt is uint at && unchecked((int)(e.Time - at)) <= DoubleTapMs;
+            _armedAt = null;
+            int? pick = doubleTap ? _cfg.HoldLayer
+                : code == _cfg.LayerKey || code is 0x27 or 0x62 or 0x29 ? 0 // layer key again, 0, Num 0, Esc
                 : code is >= 0x1E and <= 0x22 ? code - 0x1D                       // 1..5
                 : code is >= 0x59 and <= 0x5D ? code - 0x58                       // Num 1..5
                 : null;
@@ -244,10 +257,25 @@ public sealed class LayerCore
                     outs.Add(new ActionKey(tap, true));
                     outs.Add(new ActionKey(tap, false));
                 }
+                else if (key.HoldLayer is int own && LockedLayer == own)
+                {
+                    // Its layer is locked on: one tap goes back to normal (and types nothing).
+                    LockedLayer = 0;
+                    _lastTap = null;
+                }
                 else
                 {
+                    // A tap types the key itself. The second of two quick taps types it again (so a key that toggles,
+                    // like Win's Start menu or Caps Lock, ends as it was) and locks the layer on.
+                    bool second = key.HoldLayer is not null && _lastTap is (int c, uint t) && c == code && unchecked((int)(press.Time - t)) <= DoubleTapMs;
                     outs.Add(new RawKey(press.Vk, press.Scan, press.Extended, true));
                     outs.Add(new RawKey(e.Vk, e.Scan, e.Extended, false));
+                    if (second)
+                    {
+                        LockedLayer = key.HoldLayer!.Value;
+                        _lastTap = null;
+                    }
+                    else _lastTap = key.HoldLayer is not null ? (code, e.Time) : null;
                 }
                 return true;
             case HoldOn(var key):
@@ -256,7 +284,17 @@ public sealed class LayerCore
                 return true;
             case LayerKeyDown lk:
                 _momentary.RemoveAll(m => m.Code == code);
-                if (!lk.Used) _armedUntil = unchecked(e.Time + ArmMs);
+                if (!lk.Used)
+                {
+                    _armedUntil = unchecked(e.Time + ArmMs);
+                    // One tap while a layer is locked: back to normal (still armed, so tap + number picks another).
+                    if (LockedLayer != 0)
+                    {
+                        LockedLayer = 0;
+                        _armedAt = null;
+                    }
+                    else _armedAt = e.Time;
+                }
                 return true;
             default:
                 return true;

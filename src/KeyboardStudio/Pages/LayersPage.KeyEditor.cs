@@ -47,7 +47,7 @@ public partial class LayersPage
         }
         if (S.UsesLayerKey && key.Code == S.LayerKey)
         {
-            KeyHint.Text = "This is your stay-on key. Under More options → \"Lock a layer on\", pick Fn + 1–5 or Nothing to give this key a job.";
+            KeyHint.Text = "This is your stay-on key. Under More options → \"Lock a layer on\", pick \"Double tap only\" to give this key a job.";
             return;
         }
         if (_layer != 0 && S.Layers[0].Keys.TryGetValue(key.Code, out var h) && h.HoldLayer == _layer)

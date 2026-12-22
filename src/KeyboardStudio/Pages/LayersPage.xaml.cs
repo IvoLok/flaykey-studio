@@ -61,7 +61,8 @@ public partial class LayersPage : UserControl
         _loading = true;
         S.Normalize();
 
-        foreach (var (label, sw) in new[] { ("Fn + 1–5", LayerSwitch.FnNumbers), ("A stay-on key", LayerSwitch.LayerKey), ("Nothing", LayerSwitch.None) })
+        // Fn + 1–5 isn't offered any more: on the F108 Pro those are the keyboard's connection keys.
+        foreach (var (label, sw) in new[] { ("Double tap only", LayerSwitch.None), ("Also a stay-on key", LayerSwitch.LayerKey) })
         {
             var rb = new RadioButton { Content = label, GroupName = "layer-lock", Style = (Style)FindResource("Segment"), Tag = sw };
             System.Windows.Automation.AutomationProperties.SetName(rb, "Lock a layer with " + label);
@@ -128,10 +129,10 @@ public partial class LayersPage : UserControl
     {
         bool was = _loading;
         _loading = true;
-        // One way to lock a layer (settings from before could have both: Fn + 1–5 is shown then, the key keeps working).
-        var shown = S.Switch == LayerSwitch.Both ? LayerSwitch.FnNumbers : S.Switch;
+        // Settings from before can hold Fn + 1–5 (alone or with the stay-on key): shown as the choice without it.
+        var shown = S.UsesLayerKey ? LayerSwitch.LayerKey : LayerSwitch.None;
         foreach (var rb in LockPanel.Children.OfType<RadioButton>()) rb.IsChecked = (LayerSwitch)rb.Tag == shown;
-        FnPanel.Visibility = S.UsesFn ? Visibility.Visible : Visibility.Collapsed;
+        FnPanel.Visibility = FnOnKeyboard() ? Visibility.Visible : Visibility.Collapsed;
         KeyPanel.Visibility = shown == LayerSwitch.LayerKey ? Visibility.Visible : Visibility.Collapsed;
         FillLayerKeys();
         LayerKeyBox.SelectedItem = LayerKeyBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (int)i.Tag == S.LayerKey);

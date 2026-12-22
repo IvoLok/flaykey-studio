@@ -68,15 +68,15 @@
             <Border Style="{StaticResource Row}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource RowTitle}" Text="Lock a layer on"/>
-                    <TextBlock Style="{StaticResource RowHint}" Text="Turn a layer on so it stays on without holding anything, until you turn it off again."/>
+                    <TextBlock Style="{StaticResource RowHint}" Text="Double tap a key that holds a layer: the layer stays on without holding anything. Tap that key once to go back."/>
                     <StackPanel x:Name="LockPanel" Orientation="Horizontal" Margin="0,10,0,0"/>
                     <!-- Fn + 1–5 -->
                     <StackPanel x:Name="FnPanel" Margin="0,12,0,0">
-                        <TextBlock Style="{StaticResource RowHint}" Text="Fn + a number turns that layer on; the same again turns it off (Fn + 2 while on layer 1 goes straight to layer 2). Needs a one-time setup on the keyboard."/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Fn + 1–5 is still set up on your keyboard from an earlier version: it replaces the keyboard's own Fn + 1–5 (its connection keys: Bluetooth, 2.4G, cable). Layers don't use it any more."/>
                         <DockPanel x:Name="FnRow" Margin="0,8,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="FnRemoveButton" Content="Remove" Margin="8,0,0,0" Click="FnRemove_Click"/>
-                                <Button x:Name="FnSetupButton" Style="{StaticResource Primary}" Content="Set up Fn + 1–5" Margin="8,0,0,0" Click="FnSetup_Click"/>
+                                <Button x:Name="FnRemoveButton" Style="{StaticResource Primary}" Content="Put the connection keys back" Margin="8,0,0,0" Click="FnRemove_Click"/>
+                                <Button x:Name="FnSetupButton" Content="Set up Fn + 1–5" Margin="8,0,0,0" Click="FnSetup_Click" Visibility="Collapsed"/>
                             </StackPanel>
                             <TextBlock x:Name="FnStatus" Style="{StaticResource RowHint}" VerticalAlignment="Center"/>
                         </DockPanel>
@@ -84,7 +84,7 @@
                     <!-- Stay-on key -->
                     <StackPanel x:Name="KeyPanel" Margin="0,12,0,0">
                         <TextBlock Style="{StaticResource RowHint}"
-                                   Text="Tap the key, then press 1–5: that layer stays on. Tap it twice (or tap it, then 0 or Esc) to go back. The key loses its usual job (Shift + it still does it); holding it gives a layer while held."/>
+                                   Text="One key for every layer: tap it, then press 1–5, and that layer stays on. Double tap it: the layer it gives while held stays on. Tap it once (or 0, Esc) to go back. The key loses its usual job (Shift + it still does it)."/>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="200"/>

@@ -187,6 +187,35 @@ internal static class LayerTests
         Check.Eq(0, core.ActiveLayer, "normal after letting go of ~");
         Swallowed(core.OnKey(Ev(Tilde, true)), "~ down again");
         Outputs(core.OnKey(Ev(Tilde, false)), "~ tapped types ~", new RawKey(Tilde, 0, false, true), new RawKey(Tilde, 0, false, false));
+        // Double tap a hold-only key: it types itself twice (toggles end as they were) and its layer stays on.
+        core.OnKey(Ev(Tilde, true));
+        Outputs(core.OnKey(Ev(Tilde, false)), "second quick tap types ~ again", new RawKey(Tilde, 0, false, true), new RawKey(Tilde, 0, false, false));
+        Check.Eq(1, core.LockedLayer, "double tap: layer 1 stays on");
+        Outputs(core.OnKey(Ev(J, true)), "J on the locked layer", new ActionKey(Left, true));
+        core.OnKey(Ev(J, false));
+        core.OnKey(Ev(Tilde, true));
+        Outputs(core.OnKey(Ev(Tilde, false)), "one tap while locked types nothing");
+        Check.Eq(0, core.LockedLayer, "and goes back to normal");
+        core.OnKey(Ev(Tilde, true));
+        core.OnKey(Ev(Tilde, false));
+        _t += LayerCore.DoubleTapMs + 100;
+        core.OnKey(Ev(Tilde, true));
+        core.OnKey(Ev(Tilde, false));
+        Check.Eq(0, core.LockedLayer, "two slow taps don't lock");
+        // The stay-on key: double tap locks what holding it gives, one tap unlocks.
+        _t += 1000;
+        core.Settings = Cfg(s => { s.Switch = LayerSwitch.LayerKey; s.LayerKey = Menu; s.HoldLayer = 2; });
+        core.OnKey(Ev(Menu, true)); core.OnKey(Ev(Menu, false));
+        Swallowed(core.OnKey(Ev(Menu, true)), "stay-on key, second tap");
+        core.OnKey(Ev(Menu, false));
+        Check.Eq(2, core.LockedLayer, "double tap the stay-on key: its layer stays on");
+        _t += 1000;
+        core.OnKey(Ev(Menu, true)); core.OnKey(Ev(Menu, false));
+        Check.Eq(0, core.LockedLayer, "one tap goes back");
+        Check.True(core.Armed, "still armed for tap + number");
+        core.OnKey(Ev(0x20, true)); core.OnKey(Ev(0x20, false));
+        Check.Eq(3, core.LockedLayer, "tap, then 3 still works");
+        _t += 1000;
     }
 
     private static void FnNumbers()

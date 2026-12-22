@@ -68,10 +68,10 @@ public static class LayersGuideWindow
             "Click a key on the picture and choose what it does there: another key, a shortcut like Ctrl+C, a mouse button or a media key. Keys you leave alone work as usual. Or start from one of the examples.",
             Cap("I"), "→", Cap("↑", true), Cap("J"), "→", Cap("←", true), Cap("K"), "→", Cap("↓", true), Cap("L"), "→", Cap("→", true)));
         steps.Children.Add(Step(n++, "Turn it on and try it",
-            "Switch on 'Use layers' at the top of the page. Hold your key and press the others. Tapping the hold key on its own still types it (when you let go of it)."));
+            "Switch on 'Use layers' at the top of the page. Hold your key and press the others. Tapping the hold key on its own still types it (when you let go of it); double tapping it keeps the layer on."));
         steps.Children.Add(Step(n++, "Extras, if you want them (More options)",
-            "Lock a layer on, so it stays without holding anything: Fn + a number (after a one-time setup on the keyboard), or a stay-on key you tap, then press 1–5. And on the Normal tab any key can do one thing when tapped and another when held.",
-            Cap("Fn"), "+", Cap("2"), "= Layer 2 stays on", "     ", Cap("Caps Lock"), "tap =", Cap("Esc", true), " hold =", Cap("Ctrl", true)));
+            "Lock a layer on, so it stays without holding anything: double tap its hold key, and tap it once to go back. And on the Normal tab any key can do one thing when tapped and another when held.",
+            Cap("Win", true), Cap("Win", true), "= its layer stays on", "     ", Cap("Caps Lock"), "tap =", Cap("Esc", true), " hold =", Cap("Ctrl", true)));
         steps.Children.Add(Step(n, "Why not Fn on its own?",
             "The keyboard keeps Fn to itself and never tells Windows it's pressed, so the app can't see it. Holding Fn gives the keyboard's own Fn layer (Remap keys → While Fn is held).",
             Cap("Fn"), "held = the keyboard's own layer"));

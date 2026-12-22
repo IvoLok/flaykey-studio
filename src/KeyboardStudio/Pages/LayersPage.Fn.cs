@@ -28,18 +28,19 @@ public partial class LayersPage
         return FnEntries().All(kv => fn.TryGetValue(kv.Key, out var a) && a == kv.Value) && App.Device.KeysHash() == App.Device.KeysAppliedHash;
     }
 
+    /// <summary>Fn + 1–5 (F13–F17) is still in this keyboard's Fn layer, from a version that offered it.</summary>
+    private bool FnOnKeyboard()
+    {
+        var fn = App.Device.KeyMapFn;
+        return FnEntries().Any(kv => fn.TryGetValue(kv.Key, out var a) && a == kv.Value);
+    }
+
     private void UpdateFn()
     {
-        var want = FnEntries();
-        var fn = App.Device.KeyMapFn;
-        bool saved = want.All(kv => fn.TryGetValue(kv.Key, out var a) && a == kv.Value);
-        bool any = want.Any(kv => fn.TryGetValue(kv.Key, out var a) && a == kv.Value);
-        bool sent = App.Device.KeysHash() == App.Device.KeysAppliedHash;
-        FnStatus.Text = saved && sent ? $"Set up on the {App.Model.ShortName}: Fn + 1–5 send F13–F17."
-            : saved ? "Saved here but not on the keyboard yet: press 'Set up Fn + 1–5' again (or send it with the bar at the bottom)."
-            : $"Not set up on the {App.Model.ShortName} yet. One-time step, writes the keyboard's Fn layer (a backup is kept).";
-        FnSetupButton.Content = saved && sent ? "Set up again" : "Set up Fn + 1–5";
+        bool any = FnOnKeyboard();
+        FnStatus.Text = any ? $"Putting them back writes the {App.Model.ShortName}'s Fn layer without them (a backup is kept)." : "";
         FnRemoveButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        FnPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void FnSetup_Click(object sender, RoutedEventArgs e)
@@ -75,6 +76,8 @@ public partial class LayersPage
         var fn = App.Device.KeyMapFn;
         foreach (var (index, action) in want)
             if (fn.TryGetValue(index, out var a) && a == action) fn.Remove(index);
+        S.Switch = S.UsesLayerKey ? LayerSwitch.LayerKey : LayerSwitch.None;
+        Changed();
         App.Device.Save();
         if (!App.Keyboard.IsConnected)
         {

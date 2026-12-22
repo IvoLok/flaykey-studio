@@ -57,17 +57,17 @@ public partial class LayersPage
         foreach (var (code, _) in S.Layers[0].Keys.Where(kv => kv.Value.HoldLayer == _layer).OrderBy(kv => kv.Key).ToList())
         {
             holdKey = true;
-            ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(code), true)), () => RemoveHoldKey(code), $"While you hold {KeyLabel(code)}, keys do their {name} jobs. Tapping it still types it."));
+            ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(code), true)), () => RemoveHoldKey(code), $"While you hold {KeyLabel(code)}, keys do their {name} jobs. Double tap it: {name} stays on; tap it once to go back. A single tap still types it."));
+            ReachKeys.Children.Add(Chip(Words("Double tap", cap(KeyLabel(code), true), "to stay on it"), null, $"{name} stays on until you tap {KeyLabel(code)} once."));
         }
-        if (S.UsesLayerKey && S.HoldLayer == _layer)
+        if (S.UsesLayerKey && S.HoldLayer == _layer && S.Layers[0].Keys.GetValueOrDefault(S.LayerKey)?.HoldLayer != _layer)
         {
             holdKey = true;
             ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(S.LayerKey), true)), null, "Your stay-on key (More options)."));
+            ReachKeys.Children.Add(Chip(Words("Double tap", cap(KeyLabel(S.LayerKey), true), "to stay on it"), null, $"{name} stays on until you tap {KeyLabel(S.LayerKey)} once."));
         }
         if (S.UsesLayerKey)
-            ReachKeys.Children.Add(Chip(Words("Tap", cap(KeyLabel(S.LayerKey)), "then", cap(_layer.ToString()), "to stay on it"), null, "The stay-on key (More options). Tap it twice to go back."));
-        if (S.UsesFn)
-            ReachKeys.Children.Add(Chip(Words(cap("Fn"), "+", cap(_layer.ToString()), FnReady() ? "" : "(set it up under More options)"), null, "Turns the layer on; the same again turns it off."));
+            ReachKeys.Children.Add(Chip(Words("Tap", cap(KeyLabel(S.LayerKey)), "then", cap(_layer.ToString()), "to stay on it"), null, "The stay-on key (More options). Tap it once to go back."));
         for (int l = 0; l <= LayerSettings.Count; l++)
             foreach (var (code, _) in S.Layers[l].Keys.Where(kv => kv.Value.TapLayer == _layer).ToList())
                 ReachKeys.Children.Add(Chip(Words("Press", cap(KeyLabel(code)), l == 0 ? "" : $"on {S.LayerName(l)}"), null, "Set on that key (click it on the picture to change it)."));
@@ -117,7 +117,7 @@ public partial class LayersPage
         string key = KeyLabel(code);
         if (S.UsesLayerKey && code == S.LayerKey)
         {
-            Note($"{key} is your stay-on key. Set what holding it gives under More options, or under \"Lock a layer on\" pick Fn + 1–5 or Nothing to use {key} here.");
+            Note($"{key} is your stay-on key. Set what holding it gives under More options, or under \"Lock a layer on\" pick \"Double tap only\" to use {key} here.");
             return;
         }
         var normal = S.Layers[0].Keys;
