@@ -48,6 +48,9 @@ public static class AppActions
         new("lights", "Lights off/on", "Lighting"),
         new("timer", "Timer start/stop", "PC", ActionSetting.Minutes),
         new("lock", "Lock the PC, lights off", "PC"),
+        new("sleep", "Sleep", "PC"),
+        new("restart", "Restart the PC", "PC"),
+        new("shutdown", "Shut down the PC", "PC"),
         new("open", "Open a program", "PC", ActionSetting.File),
     ];
 
@@ -97,6 +100,9 @@ public static class AppActions
                 "lights" => Lights(),
                 "timer" => Timer(setting),
                 "lock" => Lock(),
+                "sleep" => Sleep(),
+                "restart" => Power("/r"),
+                "shutdown" => Power("/s"),
                 "open" => Open(setting),
                 _ => null,
             };
@@ -325,6 +331,27 @@ public static class AppActions
         LockWorkStation();
         return null;
     }
+
+    /// <summary>Sleep (not hibernate), like Start → Power → Sleep.</summary>
+    private static string? Sleep()
+    {
+        if (!SetSuspendState(false, false, false)) return "Sleep: Windows didn't allow it";
+        return null;
+    }
+
+    /// <summary>
+    /// A normal shutdown or restart (/s or /r), like the Start menu's: not forced, so an app with unsaved work still
+    /// gets to ask first.
+    /// </summary>
+    private static string Power(string how)
+    {
+        Process.Start(new ProcessStartInfo("shutdown.exe", $"{how} /t 0") { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+        return how == "/r" ? "⏻ Restarting…" : "⏻ Shutting down…";
+    }
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetSuspendState([MarshalAs(UnmanagedType.Bool)] bool hibernate, [MarshalAs(UnmanagedType.Bool)] bool force, [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
 
     private static string Open(string? file)
     {

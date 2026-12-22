@@ -288,6 +288,9 @@ public partial class LayersPage
             "voice" => "Switches what the number pad shows while Someone's talking is on: the others, your voice, or both.",
             "brighter" or "dimmer" or "lights" => "Works on what the app shows (USB cable). The keyboard's own Fn + ↑ / ↓ change its stored brightness.",
             "lock" => "Locks Windows and keeps the keys dark until you unlock.",
+            "sleep" => "Puts the PC to sleep, like Start → Power → Sleep.",
+            "restart" => "Restarts right away, like Start → Power → Restart: an app with unsaved work still asks first.",
+            "shutdown" => "Shuts down right away, like Start → Power → Shut down: an app with unsaved work still asks first.",
             "effect" or "nexteffect" => "Next effect goes round the ones picked under Effect cycling, then off.",
             _ => null,
         };
