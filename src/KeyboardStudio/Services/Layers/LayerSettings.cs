@@ -61,6 +61,8 @@ public sealed class SoftLayer
     public string Name { get; set; } = "";
     /// <summary>Bindings by HID usage of the physical key (see <see cref="KeyTester.CodeFromHook"/>).</summary>
     public Dictionary<int, SoftKey> Keys { get; set; } = new();
+    /// <summary>What the volume knob does while this layer is on (see <see cref="Layers.Knob"/>); null: the volume, as usual.</summary>
+    public string? Knob { get; set; }
 }
 
 /// <summary>Software layers: app-wide, stored in settings.json. Layer 0 is the normal layer, 1…<see cref="Count"/> the extra ones.</summary>

@@ -38,11 +38,14 @@ public static class AppActions
         new("volup", "App volume up", "Sound", ActionSetting.App),
         new("voldown", "App volume down", "Sound", ActionSetting.App),
         new("mutefront", "Mute the app in front on/off", "Sound"),
+        new("muteapp", "Mute an app on/off", "Sound", ActionSetting.App),
         new("voice", "Discord meter: others / me / both", "Sound"),
         new("nextprofile", "Next lighting profile", "Lighting"),
+        new("prevprofile", "Previous lighting profile", "Lighting"),
         new("profile", "A lighting profile", "Lighting", ActionSetting.Profile),
         new("effect", "Live effect start/stop", "Lighting"),
         new("nexteffect", "Next live effect", "Lighting"),
+        new("preveffect", "Previous live effect", "Lighting"),
         new("brighter", "Brighter", "Lighting"),
         new("dimmer", "Dimmer", "Lighting"),
         new("lights", "Lights off/on", "Lighting"),
@@ -90,11 +93,14 @@ public static class AppActions
                 "volup" => AppVolume(setting, +0.1f),
                 "voldown" => AppVolume(setting, -0.1f),
                 "mutefront" => MuteFront(),
+                "muteapp" => MuteApp(setting),
                 "voice" => NextVoiceSource(),
                 "nextprofile" => NextProfile(null),
+                "prevprofile" => NextProfile(null, -1),
                 "profile" => NextProfile(setting),
                 "effect" => Effect(next: false),
                 "nexteffect" => Effect(next: true),
+                "preveffect" => Effect(next: true, -1),
                 "brighter" => Brightness(+0.25),
                 "dimmer" => Brightness(-0.25),
                 "lights" => Lights(),
@@ -225,6 +231,18 @@ public static class AppActions
         return $"🔊 {app}: {level * 100:0}%";
     }
 
+    /// <summary>Mutes or unmutes every sound of one program by name ("discord").</summary>
+    private static string MuteApp(string? app)
+    {
+        if (string.IsNullOrWhiteSpace(app)) return "Pick the program on the Layers page";
+        var sessions = Sessions(p => p == app);
+        if (sessions.Count == 0) return $"{app} isn't playing anything";
+        sessions[0].GetMute(out bool muted);
+        var none = Guid.Empty;
+        foreach (var s in sessions) s.SetMute(!muted, ref none);
+        return !muted ? $"🔇 {app} muted" : $"🔊 {app} on";
+    }
+
     private static string MuteFront()
     {
         var hwnd = GetForegroundWindow();
@@ -262,26 +280,26 @@ public static class AppActions
 
     private static DeviceContext Active => App.ActiveDevice;
 
-    private static string NextProfile(string? name)
+    private static string NextProfile(string? name, int step = 1)
     {
         var s = Active.Settings;
         var profiles = s.ProfilesOf(ProfileKind.Lighting).ToList();
         if (profiles.Count == 0) return "No lighting profiles yet";
         var target = name is not null ? s.Find(ProfileKind.Lighting, name)
-            : profiles[(profiles.FindIndex(p => p.Name == s.ActiveLightingProfile) + 1) % profiles.Count];
+            : profiles[((profiles.FindIndex(p => p.Name == s.ActiveLightingProfile) + step) % profiles.Count + profiles.Count) % profiles.Count];
         if (target is null) return $"No lighting profile called {name}";
         if (s.Unsaved(SetupSection.Lighting)) s.SaveSection(SetupSection.Lighting); // as an app switch does: edits stay in the profile left
         _ = ProfileManager.SwitchAsync(Active, target);
         return $"💡 {target.Name}";
     }
 
-    private static string Effect(bool next)
+    private static string Effect(bool next, int direction = 1)
     {
         if (Active.Live is not { } live) return "Live lighting isn't available on this keyboard";
         var s = Active.Settings.Live;
         if (next)
         {
-            var (effect, on) = EffectHotkeys.Step(s.HotkeyEffects, s.Effect, live.EffectOn, 1);
+            var (effect, on) = EffectHotkeys.Step(s.HotkeyEffects, s.Effect, live.EffectOn, direction);
             if (on && effect != s.Effect)
             {
                 s = s with { Effect = effect };

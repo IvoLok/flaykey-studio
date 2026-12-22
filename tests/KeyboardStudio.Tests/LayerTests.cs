@@ -293,6 +293,21 @@ internal static class LayerTests
         Check.Eq(("open", "C:\\Games\\wow.exe"), KeyboardStudio.Services.AppActions.Parse("open:C:\\Games\\wow.exe"), "only the first colon splits");
         Check.Eq("App volume up: discord", KeyboardStudio.Services.AppActions.Describe("volup:discord"), "described");
         Check.True(KeyboardStudio.Services.AppActions.All.Select(a => a.Id).Distinct().Count() == KeyboardStudio.Services.AppActions.All.Count && KeyboardStudio.Services.AppActions.All.All(a => !a.Id.Contains(':')), "action ids are unique, without colons");
+        // The knob: a layer's job, else the normal layer's, else the volume as usual.
+        var knobCore = new LayerCore(Cfg(s => { s.Layers[0].Knob = null; s.Layers[1].Knob = "app:discord"; s.Layers[0].Keys[Menu] = new SoftKey { HoldLayer = 1 }; s.Layers[0].Keys[CapsLock] = new SoftKey { HoldLayer = 2 }; }));
+        Check.True(knobCore.KnobJob is null, "normal: the knob is the volume");
+        knobCore.OnKey(Ev(Menu, true)); knobCore.OnTimer(_t + 500);
+        Check.Eq("app:discord", knobCore.KnobJob, "layer 1 held: its knob job");
+        knobCore.OnKey(Ev(Menu, false));
+        Outputs(Knob.Move("app:discord", -1), "turn left = Discord quieter", new AppActionKey("voldown:discord", true), new AppActionKey("voldown:discord", false));
+        Outputs(Knob.Move("app:discord", 0), "press = mute Discord", new AppActionKey("muteapp:discord", true), new AppActionKey("muteapp:discord", false));
+        Outputs(Knob.Move("effects", 1), "effects: next", new AppActionKey("nexteffect", true), new AppActionKey("nexteffect", false));
+        Check.Eq(0, Knob.Move("undo", 0).Count, "undo has no press job");
+        Check.True(Knob.Move("zoom", 1) is [ActionKey { Action: { Modifiers: KeyModifiers.Ctrl, Code: 0x2E } }, ActionKey], "zoom in = Ctrl +");
+        Check.Eq(-1, Knob.MoveOf(0xAE) ?? 9, "volume down = turn left");
+        Check.True(Knob.MoveOf(0x41) is null, "other keys aren't the knob");
+        Check.True(Knob.Jobs.Select(j => j.Id).Distinct().Count() == Knob.Jobs.Count, "knob job ids are unique");
+        Check.True(KeyboardStudio.Services.AppActions.Find("muteapp") is not null && KeyboardStudio.Services.AppActions.Find("preveffect") is not null && KeyboardStudio.Services.AppActions.Find("prevprofile") is not null, "the knob's actions exist");
         // Your own voice: scaled to how loud you usually talk, so a quiet microphone still fills the pad like the others do.
         var meter = new KeyboardStudio.Services.Live.VoiceMeterForMic();
         double talk = 0;

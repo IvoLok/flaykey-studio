@@ -301,6 +301,7 @@ public partial class LayersPage : UserControl
         NameLabel.Visibility = NameBox.Visibility = _layer == 0 ? Visibility.Collapsed : Visibility.Visible;
         GoButton.Content = _layer == 0 ? "Back to normal now" : "Switch to it now";
         BuildReach();
+        BuildKnob();
         BuildExamples();
         RefreshBoard();
         if (_key is not null) Select(_key);

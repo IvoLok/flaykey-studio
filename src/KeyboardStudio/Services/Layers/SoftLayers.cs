@@ -28,6 +28,8 @@ public static class SoftLayers
     private static LayerCore? _core;
     private static HookProc? _proc;
     private static IntPtr _hook;
+    /// <summary>Knob keys whose press was kept from Windows: their release is kept too (hook thread only).</summary>
+    private static readonly HashSet<uint> KnobHeld = new();
     private static int _ticks;
     private static string? _antiCheat;
 
@@ -182,6 +184,18 @@ public static class SoftLayers
                 var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
                 int msg = wParam.ToInt32();
                 bool down = msg is WM_KEYDOWN or WM_SYSKEYDOWN, up = msg is WM_KEYUP or WM_SYSKEYUP;
+                // The volume knob: Windows injects its volume keys itself, so they're caught before the injected check
+                // (never the app's own, which carry the marker). Only while a layer gives the knob a job.
+                if ((down || up) && k.dwExtraInfo != KeyOutput.Marker && Knob.MoveOf((int)k.vkCode) is int move)
+                {
+                    if (down && _core.KnobJob is { } job)
+                    {
+                        KeyOutput.Send(Knob.Move(job, move));
+                        KnobHeld.Add(k.vkCode);
+                        return (IntPtr)1;
+                    }
+                    if (up && KnobHeld.Remove(k.vkCode)) return (IntPtr)1;
+                }
                 if ((k.flags & LLKHF_INJECTED) == 0 && (down || up))
                 {
                     bool ext = (k.flags & LLKHF_EXTENDED) != 0;

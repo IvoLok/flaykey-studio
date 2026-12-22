@@ -285,6 +285,7 @@ public partial class LayersPage
             "ptt" => "The mic is on while you hold the key and mutes when you let go, in every app. Double tap: push-to-talk off, the mic stays on until the next press.",
 
             "mutefront" => "Mutes or unmutes the sound of the app you're in.",
+            "muteapp" => "Mutes or unmutes everything that program plays.",
             "voice" => "Switches what the number pad shows while Someone's talking is on: the others, your voice, or both.",
             "brighter" or "dimmer" or "lights" => "Works on what the app shows (USB cable). The keyboard's own Fn + ↑ / ↓ change its stored brightness.",
             "lock" => "Locks Windows and keeps the keys dark until you unlock.",

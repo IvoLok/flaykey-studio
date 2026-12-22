@@ -132,6 +132,18 @@ public sealed class LayerCore
 
     public void SetLocked(int layer) => LockedLayer = Math.Clamp(layer, 0, LayerSettings.Count);
 
+    /// <summary>The knob's job right now: the active layer's, else the normal layer's; null leaves the volume alone.</summary>
+    public string? KnobJob
+    {
+        get
+        {
+            var layers = _cfg.Layers;
+            int layer = ActiveLayer;
+            string? job = layer > 0 && layer < layers.Count ? layers[layer].Knob : null;
+            return job ?? (layers.Count > 0 ? layers[0].Knob : null);
+        }
+    }
+
     private static bool Due(uint now, uint due) => unchecked((int)(now - due)) >= 0;
 
     private bool Handle(LayerKeyEvent e, List<LayerOutput> outs)
