@@ -105,10 +105,11 @@ public sealed record KeyboardModel
             new("Fn + knob", "Knob: screen menu ↔ volume (knob light on = volume)"),
             new("Fn + Esc 3 s", "Factory reset"),
         ],
-        // 1-5 were seen on the keyboard (they switch the connection even with a Fn remap on them), the rest is from the manual.
+        // 1-5 (the connection, even with a Fn remap on them) and Q/W/E/R (the system) were seen on the keyboard, the rest is from the manual.
         FnFixedKeys = new Dictionary<int, string>
         {
             [0x1E] = "connection", [0x1F] = "connection", [0x20] = "connection", [0x21] = "connection", [0x22] = "connection",
+            [0x14] = "Android mode", [0x1A] = "Windows mode", [0x08] = "Mac mode", [0x15] = "iOS mode",
             [0x29] = "factory reset",
             [0x2B] = "backlight color", [0x31] = "backlight effect",
             [0x52] = "backlight brightness", [0x51] = "backlight brightness", [0x50] = "backlight speed", [0x4F] = "backlight speed",
