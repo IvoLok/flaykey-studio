@@ -116,7 +116,20 @@
                 </DockPanel>
             </Border>
 
-            <TextBlock x:Name="UpdatesHeader" Text="Updates" Style="{StaticResource Section}"/>
+            <TextBlock Text="Updates" Style="{StaticResource Section}"/>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button x:Name="CheckNow" Content="Check now" Click="CheckNow_Click" Margin="0,0,12,0"/>
+                        <CheckBox x:Name="CheckUpdates" VerticalAlignment="Center" Checked="CheckUpdates_Changed" Unchecked="CheckUpdates_Changed" AutomationProperties.Name="Tell me about new versions"/>
+                    </StackPanel>
+                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Info}" Foreground="{DynamicResource Fg1}" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Tell me about new versions"/>
+                        <TextBlock x:Name="CheckHint" Style="{StaticResource RowHint}" TextWrapping="Wrap" Text="Asks GitHub once a day. Nothing installs by itself."/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
             <Border x:Name="UpdatesRow" Style="{StaticResource Row}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">

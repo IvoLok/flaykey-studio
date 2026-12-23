@@ -41,6 +41,7 @@ public partial class SettingsPage : UserControl
         AboutTitle.Text = $"FlayKey Studio {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}";
         AboutText.Text = $"Open replacement for the {string.Join(" and ", Sonix.Keyboard.KeyboardModel.All.Select(m => m.Name))} drivers, " +
                          "built from a reverse-engineered protocol. Settings live in " + AppSettings.Folder;
+        CheckUpdates.IsChecked = CheckNow.IsEnabled = s.CheckForUpdates;
         _loading = false;
         ShowUpdateState();
     }
@@ -101,13 +102,31 @@ public partial class SettingsPage : UserControl
         App.Settings.Save();
     }
 
+    private void CheckUpdates_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        CheckNow.IsEnabled = CheckUpdates.IsChecked == true;
+        ReleaseCheck.SetEnabled(CheckUpdates.IsChecked == true);
+    }
+
+    private async void CheckNow_Click(object sender, RoutedEventArgs e)
+    {
+        CheckNow.IsEnabled = false;
+        CheckHint.Text = "Checking…";
+        bool ok = await ReleaseCheck.CheckAsync();
+        CheckHint.Text = !ok ? "Couldn't reach GitHub. Try again later."
+            : ReleaseCheck.Available is { } v ? $"Version {v} is out. You have {ReleaseCheck.Current}."
+            : $"You have the newest version ({ReleaseCheck.Current}).";
+        CheckNow.IsEnabled = CheckUpdates.IsChecked == true;
+    }
+
     private async void ShowUpdateState()
     {
         var folder = Updater.SourceFolder;
-        // Updates are built from the project folder, so the section only shows where that folder is known
+        // Updates are built from the project folder, so this row only shows where that folder is known
         // (installed with install.cmd, or picked before). Copies installed from the setup file don't have it.
         var shown = folder is null ? Visibility.Collapsed : Visibility.Visible;
-        UpdatesHeader.Visibility = UpdatesRow.Visibility = shown;
+        UpdatesRow.Visibility = shown;
         if (folder is null) return;
         UpdateHint.Text = $"From {folder}. Checking for changes…";
         var installed = Updater.InstalledAt;

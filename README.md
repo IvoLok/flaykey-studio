@@ -18,6 +18,8 @@ FlayKey Studio is built and tested on the AULA F108 Pro only. The AJAZZ AK980 V2
 - **Setup file:** download the setup file from [the latest release](https://github.com/IvoLok/flaykey-studio/releases/latest) and run it (Windows may warn about an unknown publisher because it isn't code-signed: More info → Run anyway). It installs for your user only (no admin rights) and uninstalls from Settings → Apps; your settings are kept.
 - **From source:** double-click `scripts\install.cmd` (needs the .NET 8 SDK). It runs the tests, builds and installs; run it again, or press Settings → Updates → Install update in the app, to update.
 
+The app asks GitHub once a day whether a newer version is out and shows a Download button if so. Nothing installs by itself, and Settings → Updates turns it off.
+
 Nothing is sent to a keyboard when the app starts unless you turn that on. Coming from the stock app or AK980/F108 Studio, the first start imports your remaps, macros and animations.
 
 ## Features

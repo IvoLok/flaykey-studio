@@ -31,6 +31,14 @@ public sealed class AppSettings
     /// <summary>The project folder updates are built from, if picked by hand (install.cmd also leaves source.txt next to the exe).</summary>
     public string? SourceFolder { get; set; }
 
+    /// <summary>Ask GitHub once a day for a newer release (<see cref="ReleaseCheck"/>).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheck { get; set; }
+    /// <summary>The newest release GitHub reported.</summary>
+    public string? LatestVersion { get; set; }
+    /// <summary>The release the tray notification was shown for: one per version.</summary>
+    public string? NotifiedVersion { get; set; }
+
     /// <summary>Count key presses per key and day for the Typing stats page (<see cref="KeyStats"/>). Off until turned on there.</summary>
     public bool CountKeys { get; set; }
 

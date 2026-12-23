@@ -163,7 +163,18 @@ public partial class App : Application
         Services.Live.TypingWatcher.Start();
         Services.Live.EffectHotkeys.Update();
         Services.Layers.SoftLayers.Start();
+        ReleaseCheck.Changed += NotifyNewVersion;
+        ReleaseCheck.Start();
         UpdateTrayText();
+    }
+
+    /// <summary>One tray notification per new version; the card in the menu stays until it is installed.</summary>
+    private void NotifyNewVersion()
+    {
+        if (ReleaseCheck.Available is not { } v || Settings.NotifiedVersion == v.ToString()) return;
+        Settings.NotifiedVersion = v.ToString();
+        Settings.Save();
+        _tray?.Notify($"FlayKey Studio {v} is out", "Click to open the download page.", click: ReleaseCheck.OpenPage);
     }
 
     private void UpdateTrayText()

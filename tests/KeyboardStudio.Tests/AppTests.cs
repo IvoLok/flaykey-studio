@@ -11,6 +11,7 @@ internal static class AppTests
 {
     public static IEnumerable<(string Name, Action Run)> All() =>
     [
+        ("new versions: tags, junk answers and the daily check", NewVersions),
         ("setup file: export and import round trip", SetupRoundTrip),
         ("setup file: refuses keys this keyboard doesn't have", SetupStrictKeys),
         ("setup file: refuses another keyboard's setup", SetupOtherModel),
@@ -928,5 +929,19 @@ internal static class AppTests
         Check.True(s.Level is > 0.35 and < 0.65, $"a part 10 dB quieter sits in between ({s.Level:0.00})");
         Play(_ => 0, 1, s, frames: 50);
         Check.True(s.Level < 0.03, $"silence → quiet color ({s.Level:0.00})");
+    }
+
+    private static void NewVersions()
+    {
+        Check.Eq(new Version(1, 4, 0), ReleaseCheck.LatestFrom("{\"tag_name\":\"v1.4\"}"), "v1.4");
+        Check.Eq(ReleaseCheck.Parse("1.3.0"), ReleaseCheck.Parse("v1.3"), "v1.3 is 1.3.0");
+        Check.True(ReleaseCheck.Parse("v1.10") > ReleaseCheck.Parse("v1.9.5"), "1.10 is newer than 1.9.5");
+        foreach (var junk in new[] { "", "<html>", "[]", "{}", "{\"tag_name\":null}", "{\"tag_name\":\"nightly\"}" })
+            Check.Eq(null, ReleaseCheck.LatestFrom(junk), $"junk: {junk}");
+        var now = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
+        Check.True(ReleaseCheck.IsDue(null, now), "never checked");
+        Check.True(!ReleaseCheck.IsDue(now.AddHours(-23), now), "not yet a day");
+        Check.True(ReleaseCheck.IsDue(now.AddHours(-24), now), "a day later");
+        Check.True(ReleaseCheck.IsDue(now.AddDays(3), now), "clock set back");
     }
 }

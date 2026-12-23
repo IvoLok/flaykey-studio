@@ -10,6 +10,7 @@ namespace KeyboardStudio.Services;
 public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
+    private Action? _balloonClick;
 
     public TrayIcon(Action show, Action exit)
     {
@@ -28,6 +29,7 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = menu,
         };
         _icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) show(); };
+        _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
     }
 
     private void BuildMenu(Forms.ContextMenuStrip menu, Action show, Action exit)
@@ -81,8 +83,12 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Tray tooltip text (Windows caps it at 127 characters).</summary>
     public void SetText(string text) => _icon.Text = text.Length > 127 ? text[..127] : text;
 
-    public void Notify(string title, string text, bool warning = false) =>
+    /// <param name="click">What a click on the notification does, if anything.</param>
+    public void Notify(string title, string text, bool warning = false, Action? click = null)
+    {
+        _balloonClick = click;
         _icon.ShowBalloonTip(8000, title, text, warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
+    }
 
     public void Dispose()
     {

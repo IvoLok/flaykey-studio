@@ -31,15 +31,25 @@ public partial class MainWindow : Window
         App.CurrentChanged += OnCurrentChanged;
         DeviceSettings.Saved += s => { if (App.Devices.FirstOrDefault(d => d.Settings == s) is { } d) UpdateDeviceRow(d); };
         ProfileManager.DataReplaced += OnDataReplaced;
+        ReleaseCheck.Changed += UpdateNewVersion;
         // Keeps "5 min ago" fresh while the keyboard is wired and can't report its charge.
         var tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         tick.Tick += (_, _) => UpdateBattery();
         tick.Start();
         UpdateStatus();
         UpdateBattery();
+        UpdateNewVersion();
         UpdateApplyBar();
         Show(_page);
     }
+
+    private void UpdateNewVersion()
+    {
+        NewVersionCard.Visibility = ReleaseCheck.Available is null ? Visibility.Collapsed : Visibility.Visible;
+        NewVersionText.Text = $"Version {ReleaseCheck.Available} is out";
+    }
+
+    private void NewVersion_Click(object sender, RoutedEventArgs e) => ReleaseCheck.OpenPage();
 
     private void BuildDeviceList()
     {
