@@ -22,6 +22,7 @@
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
     <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE.txt" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(AppExe)' != ''">

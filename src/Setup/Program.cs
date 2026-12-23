@@ -98,10 +98,16 @@ internal static class Program
             foreach (var old in OldExes) if (File.Exists(old)) File.Delete(old);
         }
 
-        // The MIT license (donglover69's and IvoLok's copyright notice) goes with every copy of the program.
+        // The MIT license (donglover69's and IvoLok's copyright notice) goes with every copy of the program, and so do
+        // the licenses of what it includes (icons, .NET).
         using (var lic = Assembly.GetExecutingAssembly().GetManifestResourceStream("LICENSE.txt"))
+        using (var others = Assembly.GetExecutingAssembly().GetManifestResourceStream("THIRD-PARTY-NOTICES.txt"))
         using (var dst = File.Create(LicenseFile))
+        {
             lic?.CopyTo(dst);
+            dst.Write(new byte[] { 13, 10, 13, 10 }, 0, 4);
+            others?.CopyTo(dst);
+        }
 
         // This setup, kept as the uninstaller (unless it's already running from there).
         string self = SelfPath;
