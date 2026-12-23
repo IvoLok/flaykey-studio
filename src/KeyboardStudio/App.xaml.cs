@@ -168,7 +168,7 @@ public partial class App : Application
         UpdateTrayText();
     }
 
-    /// <summary>One tray notification per new version; the card in the menu stays until it is installed.</summary>
+    /// <summary>One tray notification per new version; the bar on every page stays until it is installed or closed.</summary>
     private void NotifyNewVersion()
     {
         if (ReleaseCheck.Available is not { } v || Settings.NotifiedVersion == v.ToString()) return;

@@ -38,6 +38,8 @@ public sealed class AppSettings
     public string? LatestVersion { get; set; }
     /// <summary>The release the tray notification was shown for: one per version.</summary>
     public string? NotifiedVersion { get; set; }
+    /// <summary>The release whose bar was closed with X: hidden until the next one.</summary>
+    public string? HiddenVersion { get; set; }
 
     /// <summary>Count key presses per key and day for the Typing stats page (<see cref="KeyStats"/>). Off until turned on there.</summary>
     public bool CountKeys { get; set; }

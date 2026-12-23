@@ -45,11 +45,19 @@ public partial class MainWindow : Window
 
     private void UpdateNewVersion()
     {
-        NewVersionCard.Visibility = ReleaseCheck.Available is null ? Visibility.Collapsed : Visibility.Visible;
-        NewVersionText.Text = $"Version {ReleaseCheck.Available} is out";
+        var v = ReleaseCheck.Available;
+        NewVersionBar.Visibility = v is null || App.Settings.HiddenVersion == v.ToString() ? Visibility.Collapsed : Visibility.Visible;
+        NewVersionText.Text = $"FlayKey Studio {v} is ready";
     }
 
     private void NewVersion_Click(object sender, RoutedEventArgs e) => ReleaseCheck.OpenPage();
+
+    private void NewVersionHide_Click(object sender, RoutedEventArgs e)
+    {
+        App.Settings.HiddenVersion = ReleaseCheck.Available?.ToString();
+        App.Settings.Save();
+        UpdateNewVersion();
+    }
 
     private void BuildDeviceList()
     {

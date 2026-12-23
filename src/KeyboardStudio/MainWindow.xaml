@@ -60,14 +60,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Only while a newer release is out. -->
-            <Border x:Name="NewVersionCard" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="12,8,8,8">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Download" Click="NewVersion_Click" AutomationProperties.AutomationId="new-version"/>
-                    <TextBlock x:Name="NewVersionText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                </DockPanel>
-            </Border>
-
             <StackPanel DockPanel.Dock="Bottom">
                 <Border Height="1" Background="{DynamicResource Line}" Margin="8,8,8,6"/>
                     <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="profiles" AutomationProperties.Name="Profiles &amp; backup" Checked="Nav_Checked">
@@ -153,6 +145,14 @@
         <!-- The page, on a slightly lighter surface, and under it the Apply bar when something isn't on the keyboard yet. -->
         <Border Grid.Column="1" Background="{DynamicResource Bg0}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
             <DockPanel>
+                <!-- On every page while a newer release is out, until X hides it for that version. -->
+                <Border x:Name="NewVersionBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Accent}" Padding="32,8,16,8">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="✕" Foreground="{DynamicResource AccentFg}" Margin="8,0,0,0" Click="NewVersionHide_Click" ToolTip="Hide until the next version" AutomationProperties.Name="Hide until the next version" AutomationProperties.AutomationId="new-version-hide"/>
+                        <Button DockPanel.Dock="Right" Content="Download" FontWeight="SemiBold" Background="{DynamicResource AccentFg}" BorderBrush="{DynamicResource AccentFg}" Foreground="{DynamicResource Accent}" Click="NewVersion_Click" AutomationProperties.AutomationId="new-version"/>
+                        <TextBlock x:Name="NewVersionText" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AccentFg}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                </Border>
                 <Border x:Name="ApplyBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="32,12">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" x:Name="ApplySend" Style="{StaticResource Primary}" Content="Send to keyboard" Margin="8,0,0,0" Click="ApplySend_Click" AutomationProperties.AutomationId="apply-send"/>
