@@ -45,11 +45,6 @@ public partial class LayersPage
             KeyHint.Text = "The keyboard keeps Fn to itself, so this app can't change it. Use Remap keys → While Fn is held for Fn combinations.";
             return;
         }
-        if (S.UsesLayerKey && key.Code == S.LayerKey)
-        {
-            KeyHint.Text = "This is your stay-on key. Under More options → \"Lock a layer on\", pick \"Double tap only\" to give this key a job.";
-            return;
-        }
         if (_layer != 0 && S.Layers[0].Keys.TryGetValue(key.Code, out var h) && h.HoldLayer == _layer)
         {
             KeyHint.Text = $"You hold this key to get to {S.LayerName(_layer)}, so it has no job of its own here. Remove it in step 1 to free it.";
@@ -303,6 +298,9 @@ public partial class LayersPage
     /// <summary>The active keyboard's settings (profiles live there; layers are app-wide).</summary>
     private static Services.DeviceSettings S0 => App.Device;
 
+    /// <summary>Shown once under "When held": why the last pick wasn't taken.</summary>
+    private string? _holdNote;
+
     /// <summary>The "when held" part: nothing extra, a modifier, a key or a layer (anything but nothing makes it a tap/hold key).</summary>
     private void AddHoldEditor(SoftKey cur)
     {
@@ -322,6 +320,12 @@ public partial class LayersPage
         {
             var kind = HoldKinds[holdBox.SelectedIndex].Kind;
             var c = Current ?? new SoftKey();
+            if (kind == HoldKind.Layer && c.HoldLayer is null && _key is not null && LayerSettings.IsTypingKey(_key.Code))
+            {
+                _holdNote = TypingKeyNote(_key.Name);
+                BuildEditor();
+                return;
+            }
             KeyAction Mod(byte code) => new() { Kind = KeyActionKind.Key, Code = code };
             Set(kind switch
             {
@@ -340,11 +344,12 @@ public partial class LayersPage
         else if (holdKind == HoldKind.Layer) Editor.Children.Add(LayerCombo(cur.HoldLayer ?? 1, includeNormal: false, l => Set(Current! with { HoldLayer = l })));
         Editor.Children.Add(new TextBlock
         {
-            Text = holdKind == HoldKind.None
+            Text = _holdNote ?? (holdKind == HoldKind.None
                 ? "Leave this as 'Nothing extra' for a plain key. Pick something to make it a tap/hold key."
-                : $"A tap (shorter than {S.HoldMs} ms) does the job above; holding it does this.",
+                : $"A tap (shorter than {S.HoldMs} ms) does the job above; holding it does this."),
             Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap,
         });
+        _holdNote = null;
     }
 
     private ComboBox LayerCombo(int selected, bool includeNormal, Action<int> changed)

@@ -11,8 +11,9 @@ namespace KeyboardStudio.Pages;
 /// <summary>Typing stats: presses per key over a range of days as a heatmap on the keyboard, the top keys and the busiest days.</summary>
 public partial class StatsPage : UserControl
 {
-    private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private int? _days = 1;
+    private (int Version, DateTime Day) _shown;
 
     public StatsPage()
     {
@@ -21,9 +22,18 @@ public partial class StatsPage : UserControl
         var legend = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
         for (int i = 0; i <= 10; i++) legend.GradientStops.Add(new GradientStop(ToColor(Level(i / 10.0)), i / 10.0));
         Legend.Background = legend;
-        _refresh.Tick += (_, _) => Refresh();
-        Loaded += (_, _) => { Refresh(); _refresh.Start(); };
-        Unloaded += (_, _) => _refresh.Stop();
+        _refresh.Tick += (_, _) =>
+        {
+            // Only drawing stops here: the presses are counted by TypingWatcher whether or not this page shows.
+            if (Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;
+            if (_shown != (KeyStats.Version, DateTime.Today)) Refresh();
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) { _refresh.Stop(); return; }
+            Refresh();
+            _refresh.Start();
+        };
     }
 
     /// <summary>The heat color of a key at <paramref name="share"/> (0..1) of the busiest key; even a few presses show.</summary>
@@ -34,6 +44,7 @@ public partial class StatsPage : UserControl
 
     private void Refresh()
     {
+        _shown = (KeyStats.Version, DateTime.Today);
         bool on = App.Settings.CountKeys;
         CountHint.Text = on ? "Counting. Turn it off any time; the counts stay until you clear them."
                             : "Off. Turn it on to start counting.";

@@ -15,6 +15,10 @@ public static class KeyStats
     private static bool _dirty;
     private static readonly object Lock = new();
 
+    /// <summary>Goes up with every counted press and when the counts are cleared, so the page knows when to redraw.</summary>
+    public static int Version => Volatile.Read(ref _version);
+    private static int _version;
+
     private static string FilePath => Path.Combine(AppSettings.Folder, "typing-stats.json");
 
     internal static string DayKey(DateTime day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
@@ -42,6 +46,7 @@ public static class KeyStats
             string key = DayKey(when);
             if (!days.TryGetValue(key, out var counts)) days[key] = counts = new();
             counts[code] = counts.GetValueOrDefault(code) + 1;
+            _version++;
             _dirty = true;
         }
     }
@@ -98,6 +103,7 @@ public static class KeyStats
     {
         lock (Lock)
         {
+            _version++;
             _days = new();
             _dirty = false;
         }

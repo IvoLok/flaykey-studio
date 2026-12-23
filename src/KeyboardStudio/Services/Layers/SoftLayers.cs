@@ -28,6 +28,8 @@ public static class SoftLayers
     private static LayerCore? _core;
     private static HookProc? _proc;
     private static IntPtr _hook;
+    /// <summary>See <see cref="KeyboardHook.NextOrder"/>.</summary>
+    internal static int HookOrder { get; private set; }
     /// <summary>Knob keys whose press was kept from Windows: their release is kept too (hook thread only).</summary>
     private static readonly HashSet<uint> KnobHeld = new();
     private static int _ticks;
@@ -122,6 +124,7 @@ public static class SoftLayers
                 _proc ??= Callback;
                 using var module = Process.GetCurrentProcess().MainModule;
                 _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(module?.ModuleName), 0);
+                HookOrder = KeyboardHook.NextOrder();
                 if (_hook == IntPtr.Zero) LiveLogWrite($"layers: couldn't watch the keyboard (error {Marshal.GetLastWin32Error()})");
             });
         }

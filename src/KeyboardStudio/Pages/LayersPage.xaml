@@ -77,7 +77,6 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource RowTitle}" Text="Lock a layer on"/>
                     <TextBlock Style="{StaticResource RowHint}" Text="Double tap a key that holds a layer: the layer stays on without holding anything. Tap that key once to go back."/>
-                    <StackPanel x:Name="LockPanel" Orientation="Horizontal" Margin="0,10,0,0"/>
                     <!-- Fn + 1–5 -->
                     <StackPanel x:Name="FnPanel" Margin="0,12,0,0">
                         <TextBlock Style="{StaticResource RowHint}" Text="Fn + 1–5 is still set up on your keyboard from an earlier version. Layers don't use it any more, and the keyboard needs those keys to switch its connection (Bluetooth, 2.4G, cable)."/>
@@ -88,25 +87,6 @@
                             </StackPanel>
                             <TextBlock x:Name="FnStatus" Style="{StaticResource RowHint}" VerticalAlignment="Center"/>
                         </DockPanel>
-                    </StackPanel>
-                    <!-- Stay-on key -->
-                    <StackPanel x:Name="KeyPanel" Margin="0,12,0,0">
-                        <TextBlock Style="{StaticResource RowHint}"
-                                   Text="One key for every layer: tap it, then press 1–5, and that layer stays on. Double tap it: the layer it gives while held stays on. Tap it once (or 0, Esc) to go back. The key loses its usual job (Shift + it still does it)."/>
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="200"/>
-                                <ColumnDefinition Width="24"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="160"/>
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="LayerKeyBox" SelectionChanged="LayerKey_Changed" AutomationProperties.Name="Stay-on key"/>
-                            <TextBlock x:Name="HoldLayerLabel" Grid.Column="2" Text="Holding it gives" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <ComboBox x:Name="HoldLayerBox" Grid.Column="3" SelectionChanged="HoldLayer_Changed" AutomationProperties.Name="Layer while the stay-on key is held"/>
-                        </Grid>
-                        <TextBlock Style="{StaticResource RowHint}" TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.8"
-                                   Text="Keys that keep everything else working (no warning): Caps Lock, Right Alt, Menu, Right Ctrl, ` ~, Scroll Lock, Pause, Insert, Right Win."/>
-                        <TextBlock x:Name="LayerKeyWarning" Style="{StaticResource RowHint}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

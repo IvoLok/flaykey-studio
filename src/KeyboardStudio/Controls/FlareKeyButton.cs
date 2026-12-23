@@ -161,7 +161,7 @@ public sealed class FlareKeyButton : Button
             int layer = Layer();
             keyText.Text = $"{S.LayerName(layer)} + {LayerSettings.KeyName(c)}";
             // Keys that switch layers can't have a job of their own.
-            bool switches = S.UsesLayerKey && c == S.LayerKey || S.Layers[0].Keys.TryGetValue(c, out var n) && n.HoldLayer is not null;
+            bool switches = S.Layers[0].Keys.TryGetValue(c, out var n) && n.HoldLayer is not null;
             var job = JobOf(S.Layers[layer].Keys.GetValueOrDefault(c));
             note.Text = switches ? "That key switches layers, so it can't have a job: press another one."
                 : S.Layers[layer].Keys.GetValueOrDefault(c) is { TapFlare: not null } k && !k.FlareIds.Contains(flare.Id) ? $"It already {job}: it will do both."

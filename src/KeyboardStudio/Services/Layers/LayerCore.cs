@@ -21,18 +21,15 @@ public readonly record struct LayerDecision(bool Swallow, IReadOnlyList<LayerOut
 
 /// <summary>
 /// The software layers as a state machine with no Windows calls, so the tests can drive it.
-/// <para>Layer key: held = <see cref="LayerSettings.HoldLayer"/> while held. Tapped alone = armed: then 1–5 stays on that
-/// layer, 0 / Esc / the layer key again goes back to normal; anything else or two seconds disarm it. Shift + layer key
-/// is the key itself (so Shift + Caps Lock still toggles caps).</para>
-/// <para>Double tap a layer's hold key (or the layer key): the layer stays on; one tap of it goes back to normal.</para>
+/// <para>Double tap a layer's hold key: the layer stays on; one tap of it goes back to normal.</para>
 /// <para>Fn + 1…5 arrive as F13…F17: they switch to that layer, or back to normal if it's already on.</para>
 /// <para>Tap/hold keys wait <see cref="LayerSettings.HoldMs"/>: released sooner = tap; held longer, or another key
-/// pressed meanwhile = hold.</para>
+/// pressed meanwhile = hold. For keys you type with (<see cref="LayerSettings.IsTyped"/>) fast typing overlaps, so the keys
+/// pressed meanwhile wait: the tap/hold key let go first = it was typed, then they follow; one of them let go first = hold.</para>
 /// A key's release always undoes what its press did, even if the layer changed in between, so nothing gets stuck.
 /// </summary>
 public sealed class LayerCore
 {
-    public const int ArmMs = 2000;
     /// <summary>Two taps of a layer's hold key this close together (ms, release to press) lock the layer on.</summary>
     public const int DoubleTapMs = 400;
     private const int FakeCtrlScan = 0x21D; // AltGr sends a fake Left Ctrl before Right Alt
@@ -43,20 +40,14 @@ public sealed class LayerCore
     private sealed record Bound(SoftKey Key) : Held;
     private sealed record Pending(SoftKey Key, LayerKeyEvent Press) : Held;
     private sealed record HoldOn(SoftKey Key) : Held;
-    private sealed record LayerKeyDown : Held
-    {
-        public bool Used { get; set; }
-    }
 
     private readonly Dictionary<int, Held> _held = new();
     private readonly List<(int Code, int Layer)> _momentary = new();
     private (int Code, uint Due)? _pending;
-    private uint? _armedUntil;
-    /// <summary>When the layer key was tapped alone (hook time), for a double tap; null after a tap that unlocked.</summary>
-    private uint? _armedAt;
+    /// <summary>Events that wait until the pending key is known to be tapped or held, in order (kept from Windows so far).</summary>
+    private readonly List<LayerKeyEvent> _queue = new();
     /// <summary>The last plain tap of a hold-only key (a key whose only job is holding a layer), for a double tap.</summary>
     private (int Code, uint Time)? _lastTap;
-    private bool _shift;
     private bool _fakeCtrlSwallowed;
     private LayerSettings _cfg;
 
@@ -71,28 +62,19 @@ public sealed class LayerCore
         set => _cfg = value;
     }
 
-    /// <summary>The layer stayed on with the layer key + number or Fn + number (0 = normal).</summary>
+    /// <summary>The layer stayed on by a double tap or Fn + number (0 = normal).</summary>
     public int LockedLayer { get; private set; }
 
     /// <summary>The layer keys act on right now: a held layer, else the locked one.</summary>
     public int ActiveLayer => _momentary.Count > 0 ? _momentary[^1].Layer : LockedLayer;
 
-    /// <summary>The layer key was tapped: the next 1–5 picks a layer.</summary>
-    public bool Armed => _armedUntil is not null;
-
     /// <summary>When <see cref="OnTimer"/> should be called next (hook time, ms), or null.</summary>
-    public uint? TimerDue => (_pending?.Due, _armedUntil) switch
-    {
-        (uint a, uint b) => Math.Min(a, b),
-        (uint a, null) => a,
-        (null, uint b) => b,
-        _ => null,
-    };
+    public uint? TimerDue => _pending?.Due;
 
     public LayerDecision OnKey(LayerKeyEvent e)
     {
         var outs = new List<LayerOutput>();
-        bool swallow = Handle(e, outs);
+        bool swallow = Process(e, outs);
         if (outs.Count > 0 && !swallow)
         {
             // Outputs were made (e.g. a tap/hold key turned into a hold): send this key after them, in order.
@@ -102,12 +84,15 @@ public sealed class LayerCore
         return new LayerDecision(swallow, outs);
     }
 
-    /// <summary>Time passed: a waiting tap/hold key becomes a hold, an armed layer key gives up.</summary>
+    /// <summary>Time passed: a waiting tap/hold key becomes a hold.</summary>
     public IReadOnlyList<LayerOutput> OnTimer(uint now)
     {
         var outs = new List<LayerOutput>();
-        if (_pending is { } p && Due(now, p.Due)) ResolveHold(outs);
-        if (_armedUntil is uint until && Due(now, until)) _armedUntil = null;
+        while (_pending is { } p && Due(now, p.Due))
+        {
+            ResolveHold(outs);
+            Flush(outs); // may leave the next tap/hold key waiting
+        }
         return outs;
     }
 
@@ -120,11 +105,12 @@ public sealed class LayerCore
             if (held is Bound { Key.Tap: { } tap }) outs.Add(new ActionKey(tap, false));
             else if (held is HoldOn { Key.Hold: { } hold }) outs.Add(new ActionKey(hold, false));
         }
+        // Keys still waiting go through as they are, so no release is lost and nothing stays stuck.
+        outs.AddRange(_queue.Select(Raw));
+        _queue.Clear();
         _held.Clear();
         _momentary.Clear();
         _pending = null;
-        _armedUntil = null;
-        _armedAt = null;
         _lastTap = null;
         _fakeCtrlSwallowed = false;
         return outs;
@@ -144,17 +130,48 @@ public sealed class LayerCore
         }
     }
 
+    private static RawKey Raw(LayerKeyEvent e) => new(e.Vk, e.Scan, e.Extended, e.Down);
+
     private static bool Due(uint now, uint due) => unchecked((int)(now - due)) >= 0;
+
+    /// <summary>One event, or its place in the queue while a typed tap/hold key waits. True: keep it from Windows.</summary>
+    private bool Process(LayerKeyEvent e, List<LayerOutput> outs)
+    {
+        if (_pending is { } p && p.Code != e.Code && LayerSettings.IsTyped(p.Code))
+        {
+            int seen = _queue.FindLastIndex(q => q.Code == e.Code);
+            if (e.Down && seen < 0 && _held.ContainsKey(e.Code)) return Handle(e, outs); // an older key repeating
+            if (e.Down && seen >= 0 && _queue[seen].Down) return true;                    // a waiting key repeating
+            _queue.Add(e);
+            if (!e.Down && seen >= 0 && _queue[seen].Down)
+            {
+                // Pressed and let go while the tap/hold key stayed down: that one is being held.
+                ResolveHold(outs);
+                Flush(outs);
+            }
+            return true;
+        }
+        bool swallow = Handle(e, outs);
+        if (_pending is null && _queue.Count > 0) Flush(outs);
+        return swallow;
+    }
+
+    /// <summary>Handles the waiting events in order (a tap/hold key among them makes the rest wait again).</summary>
+    private void Flush(List<LayerOutput> outs)
+    {
+        var waiting = _queue.ToList();
+        _queue.Clear();
+        foreach (var e in waiting)
+            if (!Process(e, outs)) outs.Add(Raw(e));
+    }
 
     private bool Handle(LayerKeyEvent e, List<LayerOutput> outs)
     {
         int code = e.Code;
-        if (code is 0xE1 or 0xE5) _shift = e.Down;
-
-        // AltGr's fake Left Ctrl: kept away while Right Alt is the layer key, or a held layer would act as Ctrl+key.
+        // AltGr's fake Left Ctrl: kept away while Right Alt is a hold key, or a held layer would act as Ctrl+key.
         if (e.Vk == 0xA2 && e.Scan == FakeCtrlScan)
         {
-            if (e.Down && _cfg.UsesLayerKey && _cfg.LayerKey == 0xE6 && !_shift) _fakeCtrlSwallowed = true;
+            if (e.Down && Lookup(ActiveLayer, 0xE6) is { IsTapHold: true }) _fakeCtrlSwallowed = true;
             bool keep = _fakeCtrlSwallowed;
             if (!e.Down) _fakeCtrlSwallowed = false;
             return keep;
@@ -168,34 +185,11 @@ public sealed class LayerCore
 
         if (_held.TryGetValue(code, out var repeat)) return Repeat(repeat, outs);
 
+        // Two taps with another key in between (typing "nan") are no double tap.
+        if (_lastTap is { } last && last.Code != code) _lastTap = null;
+
         // A new key went down while a tap/hold key waits: that key is being held.
         if (_pending is { } p && p.Code != code) ResolveHold(outs);
-
-        if (_armedUntil is not null)
-        {
-            _armedUntil = null;
-            // The layer key tapped twice quickly: its layer stays on (slower, it goes back to normal as before).
-            bool doubleTap = code == _cfg.LayerKey && _armedAt is uint at && unchecked((int)(e.Time - at)) <= DoubleTapMs;
-            _armedAt = null;
-            int? pick = doubleTap ? _cfg.HoldLayer
-                : code == _cfg.LayerKey || code is 0x27 or 0x62 or 0x29 ? 0 // layer key again, 0, Num 0, Esc
-                : code is >= 0x1E and <= 0x22 ? code - 0x1D                       // 1..5
-                : code is >= 0x59 and <= 0x5D ? code - 0x58                       // Num 1..5
-                : null;
-            if (pick is int layer)
-            {
-                LockedLayer = layer;
-                _held[code] = new Swallowed();
-                return true;
-            }
-        }
-
-        if (_cfg.UsesLayerKey && code == _cfg.LayerKey && !_shift)
-        {
-            _held[code] = new LayerKeyDown();
-            _momentary.Add((code, _cfg.HoldLayer));
-            return true;
-        }
 
         if (_cfg.UsesFn && code is >= 0x68 and < 0x68 + LayerSettings.Count) // F13..F17 from Fn + 1..5
         {
@@ -204,8 +198,6 @@ public sealed class LayerCore
             _held[code] = new Swallowed();
             return true;
         }
-
-        foreach (var lk in _held.Values.OfType<LayerKeyDown>()) lk.Used = true;
 
         var key = Lookup(ActiveLayer, code);
         if (key is null || key.HasNoJob)
@@ -293,20 +285,6 @@ public sealed class LayerCore
             case HoldOn(var key):
                 if (key.Hold is { } hold) outs.Add(new ActionKey(hold, false));
                 _momentary.RemoveAll(m => m.Code == code);
-                return true;
-            case LayerKeyDown lk:
-                _momentary.RemoveAll(m => m.Code == code);
-                if (!lk.Used)
-                {
-                    _armedUntil = unchecked(e.Time + ArmMs);
-                    // One tap while a layer is locked: back to normal (still armed, so tap + number picks another).
-                    if (LockedLayer != 0)
-                    {
-                        LockedLayer = 0;
-                        _armedAt = null;
-                    }
-                    else _armedAt = e.Time;
-                }
                 return true;
             default:
                 return true;

@@ -8,6 +8,8 @@ internal static class KeyOutput
 {
     /// <summary>Marks our own key presses (dwExtraInfo), besides the injected flag every hook already sees.</summary>
     public static readonly IntPtr Marker = new(0x4B474C59); // "KGLY"
+    /// <summary>Marks real key presses the layers held back and sent again (<see cref="RawKey"/>).</summary>
+    public static readonly IntPtr RawMarker = new(0x4B474C5A);
 
     private static readonly Dictionary<byte, int> VkOf = BuildVk();
 
@@ -36,7 +38,7 @@ internal static class KeyOutput
             switch (o)
             {
                 case RawKey r:
-                    inputs.Add(Key(r.Vk, r.Scan, r.Extended, !r.Down));
+                    inputs.Add(Key(r.Vk, r.Scan, r.Extended, !r.Down, RawMarker));
                     break;
                 case FlareKey f:
                     // The hook thread must stay quick: the settings change and the popup happen on the UI thread.
@@ -115,7 +117,7 @@ internal static class KeyOutput
         return Key(vk, scan, IsExtended(code), up);
     }
 
-    private static INPUT Key(int vk, int scan, bool extended, bool up) => new()
+    private static INPUT Key(int vk, int scan, bool extended, bool up, IntPtr? marker = null) => new()
     {
         type = INPUT_KEYBOARD,
         u = new InputUnion
@@ -124,7 +126,7 @@ internal static class KeyOutput
             {
                 wVk = (ushort)vk, wScan = (ushort)(scan & 0xFF),
                 dwFlags = (extended ? KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYEVENTF_KEYUP : 0),
-                dwExtraInfo = Marker,
+                dwExtraInfo = marker ?? Marker,
             },
         },
     };

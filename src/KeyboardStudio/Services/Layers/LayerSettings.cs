@@ -5,12 +5,13 @@ namespace KeyboardStudio.Services.Layers;
 /// <summary>How the software layers are switched.</summary>
 public enum LayerSwitch
 {
-    /// <summary>A key on the keyboard (Menu, Right Alt, Win or Caps Lock): hold it, or tap it and then 1–5.</summary>
+    /// <summary>Older settings: a stay-on key. <see cref="LayerSettings.Normalize"/> turns it into a hold key.</summary>
     LayerKey,
     /// <summary>Fn + 1…5: the keyboard's Fn layer sends F13…F17, which the app turns into layers.</summary>
     FnNumbers,
+    /// <summary>Older settings: both of these.</summary>
     Both,
-    /// <summary>Neither: only keys set to switch layers (held or tapped) do.</summary>
+    /// <summary>Only keys set to switch layers (held or tapped) do.</summary>
     None,
 }
 
@@ -71,10 +72,10 @@ public sealed class LayerSettings
     public const int Count = 5;
 
     public bool Enabled { get; set; }
-    public LayerSwitch Switch { get; set; } = LayerSwitch.LayerKey;
-    /// <summary>HID usage of the layer key: Menu 0x65, Right Alt 0xE6, Win 0xE3, Caps Lock 0x39.</summary>
+    public LayerSwitch Switch { get; set; } = LayerSwitch.None;
+    /// <summary>Older settings: HID usage of the stay-on key.</summary>
     public int LayerKey { get; set; } = 0x65;
-    /// <summary>The layer that is on while the layer key is held.</summary>
+    /// <summary>Older settings: the layer that was on while the stay-on key was held.</summary>
     public int HoldLayer { get; set; } = 1;
     /// <summary>How long a tap/hold key must be held before it counts as held.</summary>
     public int HoldMs { get; set; } = 200;
@@ -91,16 +92,11 @@ public sealed class LayerSettings
         ("Caps Lock", 0x39), ("Right Alt", 0xE6), ("Menu (APP)", 0x65), ("Right Ctrl", 0xE4),
     ];
 
-    /// <summary>
-    /// Whether a key can be the stay-on key: not 1–0, Esc or number-pad digits (they pick the layer after it), and not
-    /// Shift (Shift + the key gives its usual job).
-    /// </summary>
-    public static bool CanBeLayerKey(int code) =>
-        code is >= 0x04 and <= 0xE7 and not (>= 0x1E and <= 0x27) and not 0x29 and not (>= 0x59 and <= 0x62) and not 0xE1 and not 0xE5;
+    /// <summary>Keys hit all the time while typing: not offered for holding a layer (letters, 1–0, Enter, Backspace, Space, comma, period).</summary>
+    public static bool IsTypingKey(int code) => code is >= 0x04 and <= 0x28 or 0x2A or 0x2C or 0x36 or 0x37;
 
-    /// <summary>Keys hardly anyone uses alone, so losing their usual job is no loss: no warning for these.</summary>
-    public static bool QuietKey(int code) =>
-        LayerKeys.Any(k => k.Code == code) || code is 0x35 or 0x47 or 0x48 or 0x49 or 0xE7 or (>= 0x68 and <= 0x73);
+    /// <summary>Keys that type something (also ~, Tab, other signs and the number pad), so fast typing can overlap with them.</summary>
+    public static bool IsTyped(int code) => code is >= 0x04 and <= 0x38 and not 0x29 or >= 0x54 and <= 0x64;
 
     public static List<SoftLayer> Defaults() =>
         Enumerable.Range(0, Count + 1).Select(i => new SoftLayer { Name = i == 0 ? "Normal" : $"Layer {i}" }).ToList();
@@ -115,16 +111,18 @@ public sealed class LayerSettings
         if (Layers[0].Name.Length == 0) Layers[0].Name = "Normal";
         HoldLayer = Math.Clamp(HoldLayer, 1, Count);
         HoldMs = Math.Clamp(HoldMs, 100, 1000);
-        if (!CanBeLayerKey(LayerKey)) LayerKey = 0x65;
+        if (Switch is LayerSwitch.LayerKey or LayerSwitch.Both)
+        {
+            // The stay-on key is gone: it becomes a plain hold key for the layer it gave while held (if layers were in use).
+            if (LayerKey is >= 0x04 and <= 0xE7 && (Enabled || Layers.Any(l => l.Keys.Count > 0)))
+                Layers[0].Keys[LayerKey] = new SoftKey { HoldLayer = HoldLayer };
+            Switch = Switch == LayerSwitch.Both ? LayerSwitch.FnNumbers : LayerSwitch.None;
+        }
     }
 
     public string LayerName(int layer) =>
         layer <= 0 ? "Normal" : layer < Layers.Count && Layers[layer].Name.Trim().Length > 0 ? Layers[layer].Name.Trim() : $"Layer {layer}";
 
-    public bool UsesLayerKey => Switch is LayerSwitch.LayerKey or LayerSwitch.Both;
-
-    public static LayerSwitch SwitchFor(bool layerKey, bool fn) =>
-        layerKey && fn ? LayerSwitch.Both : layerKey ? LayerSwitch.LayerKey : fn ? LayerSwitch.FnNumbers : LayerSwitch.None;
     public bool UsesFn => Switch is LayerSwitch.FnNumbers or LayerSwitch.Both;
 
     public static string KeyName(int code) => LayerKeys.FirstOrDefault(k => k.Code == code).Name ?? HidKeys.NameOf((byte)code);

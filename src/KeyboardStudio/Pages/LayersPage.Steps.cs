@@ -60,14 +60,6 @@ public partial class LayersPage
             ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(code), true)), () => RemoveHoldKey(code), $"While you hold {KeyLabel(code)}, keys do their {name} jobs. Double tap it: {name} stays on; tap it once to go back. A single tap still types it."));
             ReachKeys.Children.Add(Chip(Words("Double tap", cap(KeyLabel(code), true), "to stay on it"), null, $"{name} stays on until you tap {KeyLabel(code)} once."));
         }
-        if (S.UsesLayerKey && S.HoldLayer == _layer && S.Layers[0].Keys.GetValueOrDefault(S.LayerKey)?.HoldLayer != _layer)
-        {
-            holdKey = true;
-            ReachKeys.Children.Add(Chip(Words("Hold", cap(KeyLabel(S.LayerKey), true)), null, "Your stay-on key (More options)."));
-            ReachKeys.Children.Add(Chip(Words("Double tap", cap(KeyLabel(S.LayerKey), true), "to stay on it"), null, $"{name} stays on until you tap {KeyLabel(S.LayerKey)} once."));
-        }
-        if (S.UsesLayerKey)
-            ReachKeys.Children.Add(Chip(Words("Tap", cap(KeyLabel(S.LayerKey)), "then", cap(_layer.ToString()), "to stay on it"), null, "The stay-on key (More options). Tap it once to go back."));
         for (int l = 0; l <= LayerSettings.Count; l++)
             foreach (var (code, _) in S.Layers[l].Keys.Where(kv => kv.Value.TapLayer == _layer).ToList())
                 ReachKeys.Children.Add(Chip(Words("Press", cap(KeyLabel(code)), l == 0 ? "" : $"on {S.LayerName(l)}"), null, "Set on that key (click it on the picture to change it)."));
@@ -106,6 +98,8 @@ public partial class LayersPage
         if (_pickButton is not null) _pickButton.Content = "+ Add a key to hold";
     }
 
+    private static string TypingKeyNote(string key) => $"{key} is used for typing. Pick one like Right Alt, Menu or Caps Lock.";
+
     private void AddHoldKey(int code)
     {
         StopPicking();
@@ -115,18 +109,16 @@ public partial class LayersPage
             return;
         }
         string key = KeyLabel(code);
-        if (S.UsesLayerKey && code == S.LayerKey)
+        if (LayerSettings.IsTypingKey(code))
         {
-            Note($"{key} is your stay-on key. Set what holding it gives under More options, or under \"Lock a layer on\" pick \"Double tap only\" to use {key} here.");
+            Note(TypingKeyNote(key));
             return;
         }
         var normal = S.Layers[0].Keys;
         var cur = normal.GetValueOrDefault(code) ?? new SoftKey();
         normal[code] = cur with { Hold = null, HoldLayer = _layer };
         Changed();
-        Note(code is >= 0x04 and <= 0x27 or 0x2C
-            ? $"Added. Tip: letters, numbers and Space work, but when you type fast {key} can switch the layer by mistake; keys like ~, Caps Lock or Menu are safer."
-            : cur.HoldLayer is int was && was != _layer ? $"Added. {key} took you to {S.LayerName(was)} before; it now takes you here."
+        Note(cur.HoldLayer is int was && was != _layer ? $"Added. {key} took you to {S.LayerName(was)} before; it now takes you here."
             : cur.Hold is not null ? $"Added. {key} did {cur.Hold.Describe()} when held before; now it takes you here."
             : $"Added. Now hold {key} and press keys you gave a job below (with 'Use layers' on).");
     }
@@ -182,9 +174,7 @@ public partial class LayersPage
         var keys = S.Layers[_layer].Keys;
         foreach (var k in Board.Layout.Keys)
         {
-            if (S.UsesLayerKey && k.Code == S.LayerKey)
-                Board.SetDetail(k.Index, "stay-on", $"{k.Name}: the stay-on key");
-            else if (_layer != 0 && S.Layers[0].Keys.TryGetValue(k.Code, out var h) && h.HoldLayer == _layer)
+            if (_layer != 0 && S.Layers[0].Keys.TryGetValue(k.Code, out var h) && h.HoldLayer == _layer)
                 Board.SetDetail(k.Index, "hold", $"{k.Name}: hold it to get here");
             else if (keys.TryGetValue(k.Code, out var sk))
                 Board.SetDetail(k.Index, Describe(sk), $"{k.Name} → {Describe(sk)}");

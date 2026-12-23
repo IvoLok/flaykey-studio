@@ -11,7 +11,7 @@ namespace KeyboardStudio.Services;
 /// </summary>
 public sealed class KeyboardHook : IDisposable
 {
-    /// <summary>(virtual key, scan code, extended, down, time in ms). Called for real key events, not for injected ones.</summary>
+    /// <summary>(virtual key, scan code, extended, down, time in ms). Called for real key events, not for injected ones (keys the layers sent again count as real).</summary>
     public event Action<int, int, bool, bool, uint>? Key;
 
     /// <summary>
@@ -26,6 +26,11 @@ public sealed class KeyboardHook : IDisposable
     private readonly HookProc _proc; // kept alive: the hook calls it
     private IntPtr _hook;
     private readonly HashSet<int> _swallowed = new();
+    private readonly int _order;
+    private static int _installs;
+
+    /// <summary>Counts keyboard hooks: Windows asks the newest first, so a lower number sees keys after a higher one.</summary>
+    internal static int NextOrder() => Interlocked.Increment(ref _installs);
 
     public KeyboardHook()
     {
@@ -33,6 +38,7 @@ public sealed class KeyboardHook : IDisposable
         using var module = Process.GetCurrentProcess().MainModule;
         _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(module?.ModuleName), 0);
         if (_hook == IntPtr.Zero) throw new InvalidOperationException($"Couldn't watch the keyboard (error {Marshal.GetLastWin32Error()}).");
+        _order = NextOrder();
     }
 
     private IntPtr Callback(int code, IntPtr wParam, IntPtr lParam)
@@ -40,7 +46,9 @@ public sealed class KeyboardHook : IDisposable
         if (code >= 0)
         {
             var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-            bool injected = (k.flags & LLKHF_INJECTED) != 0;
+            bool injected = (k.flags & LLKHF_INJECTED) != 0
+                // A key the layers held back and sent again: real, unless this hook already saw the press itself.
+                && !(k.dwExtraInfo == Layers.KeyOutput.RawMarker && _order < Layers.SoftLayers.HookOrder);
             int msg = wParam.ToInt32();
             bool down = msg is WM_KEYDOWN or WM_SYSKEYDOWN;
             bool up = msg is WM_KEYUP or WM_SYSKEYUP;

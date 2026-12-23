@@ -76,7 +76,7 @@ public partial class LayersPage
         var fn = App.Device.KeyMapFn;
         foreach (var (index, action) in want)
             if (fn.TryGetValue(index, out var a) && a == action) fn.Remove(index);
-        S.Switch = S.UsesLayerKey ? LayerSwitch.LayerKey : LayerSwitch.None;
+        S.Switch = LayerSwitch.None;
         Changed();
         App.Device.Save();
         if (!App.Keyboard.IsConnected)
