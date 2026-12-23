@@ -8,7 +8,7 @@ FlayKey Studio (formerly KeyGlow Studio) is by IvoLok, built on [Sonix Keyboard 
 
 | Keyboard | Wired | 2.4G dongle | Live lighting |
 |---|---|---|---|
-| AULA F108 Pro | ✔ | battery only | ✔ |
+| AULA F108 Pro | ✔ | battery and layers | ✔ (on the cable) |
 | AJAZZ AK980 V2 | untested | battery only | – |
 
 FlayKey Studio is built and tested on the AULA F108 Pro only. The AJAZZ AK980 V2 is still in the code from the original app, but none of the new features were tried on it: for the AK980 V2, [Sonix Keyboard Studio](https://github.com/donglover69/sonix-keyboard-studio) by donglover69 is the tested, lighter choice.
@@ -29,8 +29,9 @@ Nothing is sent to a keyboard when the app starts unless you turn that on. Comin
 - **Live lighting** (F108 Pro): music visualizer, animations, screen glow, typing effects, CPU load.
 - **Flares:** the keyboard reacts to what's going on: notifications, mic mute, volume, Caps Lock, Discord voice and pings, World of Warcraft keybinds, Steam downloads, PC stats, CPU temperature/voltage warnings (via HWiNFO), dimming when you're away or at night.
 - **Remap keys and macros:** on the normal and Fn layers, stored on the keyboard.
-- **Software layers:** five extra layers you reach by holding a key (double tap it to stay on the layer), tap/hold keys, macros, and keys that turn flares on and off.
-- **Key actions:** any layer key can mute the mic, push-to-talk, switch the sound output, change an app's volume, switch lighting profiles or effects, dim the lights, start a timer, lock the PC or open a program.
+- **Software layers:** five extra layers you reach by holding a key (double tap it to stay on the layer), tap/hold keys, macros, and keys that turn flares on and off. They work on the cable and in 2.4G, and nothing is written to the keyboard.
+- **The volume knob:** a job of its own on every layer: one app's volume, the app in front, previous / next track, rewind / fast-forward, a timer, zoom, scroll, undo, brightness, effects or lighting profiles.
+- **Key actions:** any layer key can mute the mic, push-to-talk, switch the sound output, change an app's volume, switch lighting profiles or effects, dim the lights, start a timer, open a program, or lock, sleep, restart or shut down the PC.
 - **Profiles:** lighting and keys & macros profiles, switched by hand, from the tray or by the app in front; backups and undo for every write.
 - **Screen:** animations, text banners and slideshows for the little LCD.
 - **Also:** key tester with chatter detection, optional typing stats, battery history for 2.4G.
@@ -39,4 +40,4 @@ Nothing is sent to a keyboard when the app starts unless you turn that on. Comin
 ## Firmware-only controls
 
 - AK980 V2: `Fn+Z` logo light, `Fn+Del` screen on/off, `Fn+X` all lights, `Fn`+knob press switches the knob between volume and the screen menu.
-- F108 Pro: `Fn+Tab` colors, `Fn+\` effects, `Fn+↑/↓` brightness, `Fn+←/→` speed; light bar `Fn+Left Shift/Ctrl/Alt/Z`; side light `Fn+Right Shift/Ctrl/Alt/?`; `Fn+knob` switches the knob; `Fn+Esc` held 3 s resets to factory settings.
+- F108 Pro: `` Fn+` `` 2.4G, `Fn+1/2/3` Bluetooth, `Fn+4` cable; `Fn+Tab` colors, `Fn+\` effects, `Fn+↑/↓` brightness, `Fn+←/→` speed; light bar `Fn+Left Shift/Ctrl/Alt/Z`; side light `Fn+Right Shift/Ctrl/Alt/?`; `Fn+knob` switches the knob; `Fn+Esc` held 3 s resets to factory settings.
