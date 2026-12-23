@@ -56,6 +56,10 @@ public partial class KeysPage : UserControl
 
     private Dictionary<int, KeyAction> Map => _layer == KeyMapLayer.Fn ? App.Device.KeyMapFn : App.Device.KeyMapTop;
 
+    /// <summary>The keyboard does this Fn combination itself, so a remap would do nothing.</summary>
+    private static bool Fixed(KeyMapLayer layer, LayoutKey? key) =>
+        layer == KeyMapLayer.Fn && key is not null && App.Model.FnFixedKeys.Contains(key.Code);
+
     private IReadOnlyList<string> MacroNames => App.Device.Macros.Select((m, i) => $"{i}: {m.Name}").ToList();
 
     private string Describe(KeyAction a) => a.Kind == KeyActionKind.Macro && a.MacroIndex < App.Device.Macros.Count
@@ -99,9 +103,13 @@ public partial class KeysPage : UserControl
         StopCapture();
         _key = key;
         Board.Selected = key.Index;
-        EditorHost.IsEnabled = true;
+        bool isFixed = Fixed(_layer, key);
+        EditorHost.IsEnabled = !isFixed;
+        if (isFixed) PickHint.Visibility = Visibility.Collapsed;
+        else PickHint.ClearValue(VisibilityProperty);
         KeyTitle.Text = _layer == KeyMapLayer.Fn ? $"Fn + {key.Name}" : key.Name;
-        KeyHint.Text = _layer == KeyMapLayer.Fn
+        KeyHint.Text = isFixed ? "The keyboard uses Fn + 1–5 to switch its connection, so they can't be remapped. Pick another key."
+            : _layer == KeyMapLayer.Fn
             ? "Normal function: whatever the firmware does with Fn + this key."
             : $"Normal function: {key.Name}.";
         var action = Map.GetValueOrDefault(key.Index) ?? KeyAction.Default;
@@ -128,7 +136,7 @@ public partial class KeysPage : UserControl
 
     private void Set(KeyAction action)
     {
-        if (_key is null) return;
+        if (_key is null || Fixed(_layer, _key)) return;
         if (action.IsDefault) Map.Remove(_key.Index);
         else Map[_key.Index] = action;
         EntryHex.Text = $"Sent as {Convert.ToHexString(action.ToEntry())} at key {_key.Index}";
@@ -377,10 +385,11 @@ public partial class KeysPage : UserControl
         StopCapture();
         var target = _layer == KeyMapLayer.Fn ? App.Device.KeyMapTop : App.Device.KeyMapFn;
         string targetName = _layer == KeyMapLayer.Fn ? "the normal layer" : "the Fn layer";
-        var copy = Map.Where(kv => !kv.Value.IsDefault).ToList();
+        var targetLayer = _layer == KeyMapLayer.Fn ? KeyMapLayer.Top : KeyMapLayer.Fn;
+        var copy = Map.Where(kv => !kv.Value.IsDefault && !Fixed(targetLayer, Board.Layout.ByIndex(kv.Key))).ToList();
         if (copy.Count == 0)
         {
-            Status.Text = "This layer has no remaps to copy.";
+            Status.Text = "This layer has no remaps that can be copied.";
             return;
         }
         var replaced = copy.Where(kv => target.TryGetValue(kv.Key, out var old) && !old.IsDefault && old != kv.Value)

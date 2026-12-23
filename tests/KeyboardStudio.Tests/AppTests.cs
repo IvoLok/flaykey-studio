@@ -12,6 +12,7 @@ internal static class AppTests
     public static IEnumerable<(string Name, Action Run)> All() =>
     [
         ("new versions: tags, junk answers and the daily check", NewVersions),
+        ("remaps: Fn + 1-5 are the F108 Pro's own keys", FnFixedKeys),
         ("setup file: export and import round trip", SetupRoundTrip),
         ("setup file: refuses keys this keyboard doesn't have", SetupStrictKeys),
         ("setup file: refuses another keyboard's setup", SetupOtherModel),
@@ -943,5 +944,12 @@ internal static class AppTests
         Check.True(!ReleaseCheck.IsDue(now.AddHours(-23), now), "not yet a day");
         Check.True(ReleaseCheck.IsDue(now.AddHours(-24), now), "a day later");
         Check.True(ReleaseCheck.IsDue(now.AddDays(3), now), "clock set back");
+    }
+
+    private static void FnFixedKeys()
+    {
+        var keys = Sonix.Keyboard.Layout.KeyboardLayout.Load(KeyboardModel.F108Pro).Keys.Where(k => KeyboardModel.F108Pro.FnFixedKeys.Contains(k.Code)).Select(k => k.Name).ToList();
+        Check.Eq("!1 @2 #3 $4 %5", string.Join(" ", keys), "the number row 1-5, not the number pad");
+        Check.Eq(0, KeyboardModel.Ak980.FnFixedKeys.Count, "AK980: not known, nothing blocked");
     }
 }

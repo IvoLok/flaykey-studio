@@ -80,10 +80,10 @@
                     <StackPanel x:Name="LockPanel" Orientation="Horizontal" Margin="0,10,0,0"/>
                     <!-- Fn + 1–5 -->
                     <StackPanel x:Name="FnPanel" Margin="0,12,0,0">
-                        <TextBlock Style="{StaticResource RowHint}" Text="Fn + 1–5 is still set up on your keyboard from an earlier version: it replaces the keyboard's own Fn + 1–5 (its connection keys: Bluetooth, 2.4G, cable). Layers don't use it any more."/>
+                        <TextBlock Style="{StaticResource RowHint}" Text="Fn + 1–5 is still set up on your keyboard from an earlier version. Layers don't use it any more, and the keyboard needs those keys to switch its connection (Bluetooth, 2.4G, cable)."/>
                         <DockPanel x:Name="FnRow" Margin="0,8,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="FnRemoveButton" Style="{StaticResource Primary}" Content="Put the connection keys back" Margin="8,0,0,0" Click="FnRemove_Click"/>
+                                <Button x:Name="FnRemoveButton" Style="{StaticResource Primary}" Content="Remove the old setup" Margin="8,0,0,0" Click="FnRemove_Click"/>
                                 <Button x:Name="FnSetupButton" Content="Set up Fn + 1–5" Margin="8,0,0,0" Click="FnSetup_Click" Visibility="Collapsed"/>
                             </StackPanel>
                             <TextBlock x:Name="FnStatus" Style="{StaticResource RowHint}" VerticalAlignment="Center"/>

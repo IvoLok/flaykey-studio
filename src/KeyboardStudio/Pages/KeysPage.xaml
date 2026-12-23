@@ -68,7 +68,7 @@
                             <TextBlock x:Name="KeyTitle" Text="Pick a key" FontWeight="SemiBold" FontSize="15"/>
                             <TextBlock x:Name="KeyHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,12"
                                        Text="Click any key on the keyboard picture."/>
-                            <StackPanel HorizontalAlignment="Center" Margin="0,4,0,8">
+                            <StackPanel x:Name="PickHint" HorizontalAlignment="Center" Margin="0,4,0,8">
                                 <StackPanel.Style>
                                     <Style TargetType="StackPanel">
                                         <Setter Property="Visibility" Value="Collapsed"/>

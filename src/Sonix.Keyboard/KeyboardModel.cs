@@ -35,6 +35,8 @@ public sealed record KeyboardModel
 
     public string FirmwareLightsIntro { get; init; } = "";
     public IReadOnlyList<FirmwareCombo> FirmwareCombos { get; init; } = [];
+    /// <summary>HID codes of the keys whose Fn job the firmware always does, whatever the Fn layer says: not offered for Fn remaps.</summary>
+    public IReadOnlyList<int> FnFixedKeys { get; init; } = [];
     /// <summary>How to reset the keyboard to factory settings, if the manual documents it.</summary>
     public string? FactoryReset { get; init; }
     /// <summary>The real-time lighting stream (opcode 0x20, <see cref="RealtimeFrame"/>) was traced in this model's stock driver build.</summary>
@@ -82,6 +84,7 @@ public sealed record KeyboardModel
         FirmwareLightsIntro = "The stock driver has no command for the light bar or the side lights on this keyboard (its side-light menu is disabled), so they stay on the firmware's key combos. From the F108 Pro manual:",
         FirmwareCombos =
         [
+            new("Fn + 1–5", "Connection: Bluetooth, 2.4G or cable"),
             new("Fn + Tab", "Backlight: next color"),
             new("Fn + \\", "Backlight: next effect"),
             new("Fn + ↑ / ↓", "Backlight brightness + / −"),
@@ -97,6 +100,8 @@ public sealed record KeyboardModel
             new("Fn + knob", "Knob: screen menu ↔ volume (knob light on = volume)"),
             new("Fn + Esc 3 s", "Factory reset"),
         ],
+        // 1-5 switch the connection (Bluetooth, 2.4G, cable), also with a Fn remap on them (seen on the keyboard).
+        FnFixedKeys = [0x1E, 0x1F, 0x20, 0x21, 0x22],
         FactoryReset = "Holding Fn + Esc for 3 s resets the keyboard to factory settings.",
         // Traced in the AULA F108 Pro driver 1.0.0.1 (0x432920 / 0x427fe0, transport 0x44efb0).
         RealtimeLighting = true,

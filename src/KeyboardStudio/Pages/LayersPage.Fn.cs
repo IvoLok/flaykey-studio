@@ -38,7 +38,7 @@ public partial class LayersPage
     private void UpdateFn()
     {
         bool any = FnOnKeyboard();
-        FnStatus.Text = any ? $"Putting them back writes the {App.Model.ShortName}'s Fn layer without them (a backup is kept)." : "";
+        FnStatus.Text = any ? $"Removing it writes the {App.Model.ShortName}'s Fn layer without them (a backup is kept)." : "";
         FnRemoveButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         FnPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
     }
