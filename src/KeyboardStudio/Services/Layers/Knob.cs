@@ -17,6 +17,7 @@ public static class Knob
     public static readonly IReadOnlyList<KnobJob> Jobs =
     [
         new("app", "An app's volume", "Turn: quieter / louder. Press: mute it on/off.", NeedsApp: true),
+        new("front", "Volume of the app in front", "Turn: quieter / louder. Press: mute it on/off."),
         new("brightness", "Key brightness", "Turn: dimmer / brighter. Press: lights off/on. (What the app draws, USB cable.)"),
         new("effects", "Live effects", "Turn: previous / next effect. Press: start/stop."),
         new("profiles", "Lighting profiles", "Turn: previous / next profile."),
@@ -38,6 +39,7 @@ public static class Knob
         string? action = id switch
         {
             "app" when setting is { Length: > 0 } => move < 0 ? $"voldown:{setting}" : move > 0 ? $"volup:{setting}" : $"muteapp:{setting}",
+            "front" => move < 0 ? $"voldown:{AppActions.Front}" : move > 0 ? $"volup:{AppActions.Front}" : "mutefront",
             "brightness" => move < 0 ? "dimmer" : move > 0 ? "brighter" : "lights",
             "effects" => move < 0 ? "preveffect" : move > 0 ? "nexteffect" : "effect",
             "profiles" => move < 0 ? "prevprofile" : move > 0 ? "nextprofile" : null,

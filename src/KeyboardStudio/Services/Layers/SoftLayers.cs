@@ -32,6 +32,12 @@ public static class SoftLayers
     internal static int HookOrder { get; private set; }
     /// <summary>Knob keys whose press was kept from Windows: their release is kept too (hook thread only).</summary>
     private static readonly HashSet<uint> KnobHeld = new();
+    /// <summary>The knob has another job right now, so its volume keys don't change the volume (read by the volume alert).</summary>
+    public static bool KnobTaken => _knobTaken;
+    private static volatile bool _knobTaken;
+
+    /// <summary>Hook thread: after anything that can change the layer or its knob job.</summary>
+    private static void NoteKnob() => _knobTaken = _hook != IntPtr.Zero && _core?.KnobJob is not null;
     private static int _ticks;
     private static string? _antiCheat;
 
@@ -58,7 +64,7 @@ public static class SoftLayers
         Settings.Normalize();
         App.Settings.Save();
         var copy = Settings.Clone();
-        _hookThread?.BeginInvoke(() => { if (_core is not null) _core.Settings = copy; });
+        _hookThread?.BeginInvoke(() => { if (_core is not null) _core.Settings = copy; NoteKnob(); });
         _ticks = 0; // check anti-cheats again right away
         Check();
     }
@@ -125,6 +131,7 @@ public static class SoftLayers
                 using var module = Process.GetCurrentProcess().MainModule;
                 _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(module?.ModuleName), 0);
                 HookOrder = KeyboardHook.NextOrder();
+                NoteKnob();
                 if (_hook == IntPtr.Zero) LiveLogWrite($"layers: couldn't watch the keyboard (error {Marshal.GetLastWin32Error()})");
             });
         }
@@ -134,6 +141,7 @@ public static class SoftLayers
             {
                 if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
                 _hook = IntPtr.Zero;
+                NoteKnob();
                 _coreTimer?.Stop();
                 if (_core is not null) KeyOutput.Send(_core.ReleaseAll());
             });
@@ -156,6 +164,7 @@ public static class SoftLayers
                 if (_core is null) return;
                 int before = _core.ActiveLayer;
                 KeyOutput.Send(_core.OnTimer(unchecked((uint)Environment.TickCount)));
+                NoteKnob();
                 Schedule();
                 if (_core.ActiveLayer != before) Report(_core.ActiveLayer);
             };
@@ -205,6 +214,7 @@ public static class SoftLayers
                     int before = _core.ActiveLayer;
                     var d = _core.OnKey(new LayerKeyEvent((int)k.vkCode, (int)k.scanCode, ext, down,
                         KeyTester.CodeFromHook((int)k.vkCode, (int)k.scanCode, ext), k.time));
+                    NoteKnob();
                     KeyOutput.Send(d.Outputs);
                     Schedule();
                     if (_core.ActiveLayer != before) Report(_core.ActiveLayer);
@@ -233,7 +243,7 @@ public static class SoftLayers
     /// <summary>Sets the layer that stays on (the Layers page's buttons).</summary>
     public static void Lock(int layer)
     {
-        _hookThread?.BeginInvoke(() => { _core?.SetLocked(layer); Report(_core?.ActiveLayer ?? 0); });
+        _hookThread?.BeginInvoke(() => { _core?.SetLocked(layer); NoteKnob(); Report(_core?.ActiveLayer ?? 0); });
         if (_hookThread is null) ActiveLayer = 0;
     }
 

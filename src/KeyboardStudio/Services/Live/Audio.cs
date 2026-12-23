@@ -31,9 +31,13 @@ internal static class CoreAudio
     public static string? Id(IMMDevice device) => device.GetId(out var id) == 0 ? id : null;
 
     /// <summary>The connected playback devices with their names, in Windows' order.</summary>
-    public static List<(string Id, string Name)> ActiveOutputs()
+    public static List<(string Id, string Name)> ActiveOutputs() =>
+        Outputs().Select(d => (Id: Id(d), Device: d)).Where(o => o.Id is not null).Select(o => (o.Id!, Name(o.Device) ?? o.Id!)).ToList();
+
+    /// <summary>The connected playback devices, in Windows' order.</summary>
+    public static List<IMMDevice> Outputs()
     {
-        var list = new List<(string, string)>();
+        var list = new List<IMMDevice>();
         try
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
@@ -42,7 +46,7 @@ internal static class CoreAudio
             Marshal.Release(ptr);
             devices.GetCount(out uint count);
             for (uint i = 0; i < count; i++)
-                if (devices.Item(i, out var device) == 0 && Id(device) is { } id) list.Add((id, Name(device) ?? id));
+                if (devices.Item(i, out var device) == 0) list.Add(device);
         }
         catch (COMException) { }
         return list;

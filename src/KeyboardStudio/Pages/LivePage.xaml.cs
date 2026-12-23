@@ -117,6 +117,10 @@ public partial class LivePage : UserControl
         StartWithAppBox.IsChecked = s.StartWithApp;
         MicBox.IsChecked = s.MicMuteAlert;
         VolumeBox.IsChecked = s.VolumeAlert;
+        VolumeColorButton.Color = ThemeManager.ParseColor(s.VolumeColor, Colors.LimeGreen);
+        VolumeAppColorButton.Color = ThemeManager.ParseColor(s.VolumeAppColor, Colors.RoyalBlue);
+        VolumeMaxColorButton.Color = ThemeManager.ParseColor(s.VolumeMaxColor, Colors.White);
+        VolumeMinColorButton.Color = ThemeManager.ParseColor(s.VolumeMinColor, Colors.Red);
         CapsBox.IsChecked = s.CapsLockAlert;
         RemapBox.IsChecked = s.RemapHighlight;
         AttentionBox.IsChecked = s.AttentionAlert;
@@ -283,6 +287,10 @@ public partial class LivePage : UserControl
         OnlyWhenPlaying = OnlyPlayingBox.IsChecked == true,
         MicMuteAlert = MicBox.IsChecked == true,
         VolumeAlert = VolumeBox.IsChecked == true,
+        VolumeColor = Hex(VolumeColorButton.Color),
+        VolumeAppColor = Hex(VolumeAppColorButton.Color),
+        VolumeMaxColor = Hex(VolumeMaxColorButton.Color),
+        VolumeMinColor = Hex(VolumeMinColorButton.Color),
         CapsLockAlert = CapsBox.IsChecked == true,
         RemapHighlight = RemapBox.IsChecked == true,
         AttentionAlert = AttentionBox.IsChecked == true,
@@ -566,6 +574,11 @@ public partial class LivePage : UserControl
         _device.Settings.Live = s;
         _device.Settings.Save();
         if (_engine is not null) _engine.Settings = s;
+    }
+
+    private void VolumeColors_Click(object sender, RoutedEventArgs e)
+    {
+        if (VolumeColorsDialog.Ask(Window.GetWindow(this), Read()) is { } apps) SaveLive(Read() with { VolumeApps = apps });
     }
 
     private void ShortcutList_Click(object sender, RoutedEventArgs e) =>

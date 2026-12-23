@@ -13,6 +13,7 @@ internal static class AppTests
     [
         ("new versions: tags, junk answers and the daily check", NewVersions),
         ("remaps: the F108 Pro's own Fn keys are kept free", FnFixedKeys),
+        ("volume lights: colors, app colors and flashes", VolumeLights),
         ("setup file: export and import round trip", SetupRoundTrip),
         ("setup file: refuses keys this keyboard doesn't have", SetupStrictKeys),
         ("setup file: refuses another keyboard's setup", SetupOtherModel),
@@ -801,6 +802,27 @@ internal static class AppTests
         Check.True(SystemSignals.LanguageSwitchKeys("2").Contains(Shortcuts.LeftCtrl) && !SystemSignals.LanguageSwitchKeys("2").Contains(Shortcuts.LeftAlt), "2: Ctrl+Shift");
         Check.Eq(3, SystemSignals.LanguageSwitchKeys("3").Count, "3: only Win+Space");
         Check.True(SystemSignals.LanguageSwitchKeys("4").Contains(0x35), "4: the ` key");
+    }
+
+    private static void VolumeLights()
+    {
+        var s = new LiveSettings { VolumeApps = new(StringComparer.OrdinalIgnoreCase) { ["spotify"] = new("#1DB954"), ["discord"] = new("#5865F2", "#FFFF00", "#FF00FF") } };
+        Check.Eq(("#33FF66", "#FFFFFF", "#FF0000"), s.VolumeColorsFor(null), "Windows volume");
+        Check.Eq(("#2659FF", "#FFFFFF", "#FF0000"), s.VolumeColorsFor("wow"), "an app without its own colors");
+        Check.Eq(("#5865F2", "#FFFF00", "#FF00FF"), s.VolumeColorsFor("Discord"), "an app's own colors, any case");
+        Check.Eq(("#1DB954", "#00FFFF", "#FF0000"), (s with { VolumeMaxColor = "#00FFFF" }).VolumeColorsFor("spotify"), "flash colors it doesn't set follow the common ones");
+        var back = System.Text.Json.JsonSerializer.Deserialize<LiveSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        Check.Eq(s.VolumeColorsFor("discord"), back.VolumeColorsFor("DISCORD"), "round trip");
+        Check.Eq("#2659FF", System.Text.Json.JsonSerializer.Deserialize<LiveSettings>("""{"VolumeAlert":true}""")!.VolumeColorsFor("discord").Level, "an older file gets the defaults");
+
+        var look = s.VolumeColorsFor("discord");
+        Rgb Key(float level, bool muted, int end, double left, int i) => LiveEngine.VolumeKeyColor(look, level, muted, end, left, i, 10);
+        Check.Eq(Rgb.Parse("#5865F2"), Key(0.5f, false, 0, 0, 4), "50%: key 5 is lit");
+        Check.Eq(new Rgb(0.05, 0.05, 0.05), Key(0.5f, false, 0, 0, 5), "50%: key 6 isn't");
+        Check.Eq(Rgb.Parse("#FFFF00"), Key(1, false, 1, 0.55, 0), "past max: its max color");
+        Check.Eq(Rgb.Parse("#5865F2"), Key(1, false, 1, 0.4, 0), "blinking: the level between flashes");
+        Check.Eq(Rgb.Parse("#FF00FF"), Key(0, false, -1, 0.55, 0), "past min: its min color");
+        Check.Eq(new Rgb(0.6, 0, 0), Key(1, true, 0, 0, 0), "muted: dark red");
     }
 
     private static void AlertSettings()

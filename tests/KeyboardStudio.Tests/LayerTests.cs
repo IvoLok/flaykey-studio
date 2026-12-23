@@ -306,6 +306,8 @@ internal static class LayerTests
         knobCore.OnKey(Ev(Menu, false));
         Outputs(Knob.Move("app:discord", -1), "turn left = Discord quieter", new AppActionKey("voldown:discord", true), new AppActionKey("voldown:discord", false));
         Outputs(Knob.Move("app:discord", 0), "press = mute Discord", new AppActionKey("muteapp:discord", true), new AppActionKey("muteapp:discord", false));
+        Outputs(Knob.Move("front", 1), "turn right = the app in front louder", new AppActionKey("volup:@front", true), new AppActionKey("volup:@front", false));
+        Outputs(Knob.Move("front", 0), "press = mute the app in front", new AppActionKey("mutefront", true), new AppActionKey("mutefront", false));
         Outputs(Knob.Move("effects", 1), "effects: next", new AppActionKey("nexteffect", true), new AppActionKey("nexteffect", false));
         Check.Eq(0, Knob.Move("undo", 0).Count, "undo has no press job");
         Check.True(Knob.Move("zoom", 1) is [ActionKey { Action: { Modifiers: KeyModifiers.Ctrl, Code: 0x2E } }, ActionKey], "zoom in = Ctrl +");

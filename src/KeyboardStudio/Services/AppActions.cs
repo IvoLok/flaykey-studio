@@ -198,36 +198,59 @@ public static class AppActions
         return $"🔊 {next.Name}";
     }
 
-    /// <summary>Every playing session of program <paramref name="app"/> on the default speakers.</summary>
-    private static List<ISimpleAudioVolume> Sessions(Func<string, bool> program)
+    /// <summary>The setting that means "whichever app is in front" for an app volume (the knob's job).</summary>
+    public const string Front = "@front";
+
+    /// <summary>Every sound of one program, on every output (it may play on another one than Windows' default): what to read the level from first.</summary>
+    private static List<ISimpleAudioVolume> Sessions(string program)
     {
-        var found = new List<ISimpleAudioVolume>();
-        if (CoreAudio.DefaultEndpoint(CoreAudio.Render) is not { } device || CoreAudio.Activate<IAudioSessionManager2>(device) is not { } manager) return found;
-        if (manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int count) != 0) return found;
-        for (int i = 0; i < count; i++)
+        var found = new List<(ISimpleAudioVolume Volume, bool Playing, bool Default)>();
+        string? main = CoreAudio.DefaultEndpoint(CoreAudio.Render) is { } d ? CoreAudio.Id(d) : null;
+        foreach (var device in CoreAudio.Outputs())
         {
-            if (sessions.GetSession(i, out var session) != 0 || session is not IAudioSessionControl2 control || session is not ISimpleAudioVolume volume) continue;
-            if (control.GetProcessId(out uint pid) != 0 || pid == 0) continue;
-            try
+            if (CoreAudio.Activate<IAudioSessionManager2>(device) is not { } manager) continue;
+            if (manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int count) != 0) continue;
+            bool isDefault = CoreAudio.Id(device) == main;
+            for (int i = 0; i < count; i++)
             {
-                using var p = Process.GetProcessById((int)pid);
-                if (program(p.ProcessName.ToLowerInvariant())) found.Add(volume);
+                if (sessions.GetSession(i, out var session) != 0 || session is not IAudioSessionControl2 control || session is not ISimpleAudioVolume volume) continue;
+                if (control.GetProcessId(out uint pid) != 0 || pid == 0) continue;
+                if (ProgramOf(pid) == program) found.Add((volume, control.GetState(out int state) == 0 && state == 1, isDefault));
             }
-            catch (ArgumentException) { } // ended meanwhile
         }
-        return found;
+        return found.OrderByDescending(f => f.Playing).ThenByDescending(f => f.Default).Select(f => f.Volume).ToList();
+    }
+
+    private static string? ProgramOf(uint pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById((int)pid);
+            return AutoSwitcher.NormalizeApp(p.ProcessName);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; } // ended meanwhile
+    }
+
+    /// <summary>The program of the window in front. Browsers and games often play from a helper process of the same name.</summary>
+    private static string? FrontProgram()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
+        return pid == 0 ? null : ProgramOf(pid);
     }
 
     private static string AppVolume(string? app, float step)
     {
         if (string.IsNullOrWhiteSpace(app)) return "Pick the app for this key on the Layers page";
+        if (app == Front && (app = FrontProgram()) is null) return "No app in front";
         string name = AutoSwitcher.NormalizeApp(app);
-        var sessions = Sessions(p => p == name);
+        var sessions = Sessions(name);
         if (sessions.Count == 0) return $"{app} isn't playing anything";
         var none = Guid.Empty;
         sessions[0].GetMasterVolume(out float level);
+        sessions[0].GetMute(out bool muted);
         level = (float)Math.Round(Math.Clamp(level + step, 0, 1), 2);
         foreach (var s in sessions) s.SetMasterVolume(level, ref none);
+        ShowOnKeys(name, level, muted, Math.Sign(step));
         return $"🔊 {app}: {level * 100:0}%";
     }
 
@@ -235,28 +258,22 @@ public static class AppActions
     private static string MuteApp(string? app)
     {
         if (string.IsNullOrWhiteSpace(app)) return "Pick the program on the Layers page";
-        var sessions = Sessions(p => p == app);
+        var sessions = Sessions(AutoSwitcher.NormalizeApp(app));
         if (sessions.Count == 0) return $"{app} isn't playing anything";
         sessions[0].GetMute(out bool muted);
+        sessions[0].GetMasterVolume(out float level);
         var none = Guid.Empty;
         foreach (var s in sessions) s.SetMute(!muted, ref none);
+        ShowOnKeys(AutoSwitcher.NormalizeApp(app), level, !muted, 0);
         return !muted ? $"🔇 {app} muted" : $"🔊 {app} on";
     }
 
-    private static string MuteFront()
+    private static string MuteFront() => FrontProgram() is { } name ? MuteApp(name) : "No app in front";
+
+    /// <summary>The number row shows the app's new volume (if the volume alert is on).</summary>
+    private static void ShowOnKeys(string app, float level, bool muted, int turn)
     {
-        var hwnd = GetForegroundWindow();
-        GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == 0) return "No app in front";
-        string name;
-        using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant();
-        // Browsers and games often play from a helper process of the same name.
-        var sessions = Sessions(p => p == name);
-        if (sessions.Count == 0) return $"{name} isn't playing anything";
-        sessions[0].GetMute(out bool muted);
-        var none = Guid.Empty;
-        foreach (var s in sessions) s.SetMute(!muted, ref none);
-        return !muted ? $"🔇 {name} muted" : $"🔊 {name} on";
+        foreach (var d in App.Devices) d.Live?.ShowAppVolume(app, level, muted, turn);
     }
 
     private static string NextVoiceSource()

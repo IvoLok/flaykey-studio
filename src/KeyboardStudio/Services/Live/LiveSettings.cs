@@ -73,6 +73,9 @@ public enum MusicStyle
     Wave,
 }
 
+/// <summary>One app's volume colors; a flash color it doesn't set (null) is the one for every volume.</summary>
+public sealed record AppVolumeColors(string Level, string? Max = null, string? Min = null);
+
 /// <summary>Live-lighting choices for one keyboard, saved with its settings. Immutable: the engine thread reads a snapshot.</summary>
 public sealed record LiveSettings
 {
@@ -92,6 +95,22 @@ public sealed record LiveSettings
     public bool StartWithApp { get; init; }
     public bool MicMuteAlert { get; init; }
     public bool VolumeAlert { get; init; }
+    /// <summary>The number row's color for the Windows volume, and for an app's volume.</summary>
+    public string VolumeColor { get; init; } = "#33FF66";
+    public string VolumeAppColor { get; init; } = "#2659FF";
+    /// <summary>The flashes when it is turned all the way up or down.</summary>
+    public string VolumeMaxColor { get; init; } = "#FFFFFF";
+    public string VolumeMinColor { get; init; } = "#FF0000";
+    /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → its own volume colors.</summary>
+    public Dictionary<string, AppVolumeColors> VolumeApps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The volume colors for <paramref name="app"/>, or for the Windows volume (null).</summary>
+    public (string Level, string Max, string Min) VolumeColorsFor(string? app)
+    {
+        if (app is null) return (VolumeColor, VolumeMaxColor, VolumeMinColor);
+        var own = VolumeApps?.FirstOrDefault(kv => string.Equals(kv.Key, app, StringComparison.OrdinalIgnoreCase)).Value;
+        return (own?.Level ?? VolumeAppColor, own?.Max ?? VolumeMaxColor, own?.Min ?? VolumeMinColor);
+    }
     /// <summary>While Caps Lock is on, the letter keys and Caps Lock light up amber.</summary>
     public bool CapsLockAlert { get; init; }
     public string CapsLockColor { get; init; } = "#FF9E00";

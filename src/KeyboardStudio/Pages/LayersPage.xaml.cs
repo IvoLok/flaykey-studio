@@ -20,7 +20,7 @@ public partial class LayersPage : UserControl
     private static readonly (string Label, TapKind Kind)[] TapKinds =
     [
         ("Its normal job", TapKind.Normal), ("Nothing (disabled)", TapKind.Nothing), ("Another key or shortcut", TapKind.Key),
-        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer), ("Turn a flare on/off", TapKind.Flare), ("An app action (mic, sound, lights…)", TapKind.Action),
+        ("Mouse button or wheel", TapKind.Mouse), ("Media key", TapKind.Media), ("Play a macro", TapKind.Macro), ("Switch to a layer", TapKind.Layer), ("Turn a flare on/off", TapKind.Flare), ("An app or PC action (sound, lights, sleep…)", TapKind.Action),
     ];
 
     private static readonly (string Label, HoldKind Kind)[] HoldKinds =

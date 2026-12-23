@@ -171,15 +171,17 @@ public sealed partial class LiveEngine
                     if (key == 1 && !muted && level >= 0.995 || key == -1 && level <= 0.005)
                     {
                         volumeShownUntil = DateTime.Now.AddSeconds(1.5);
+                        _appVolume = null; // the newest change shows
                         if (key == 1) _volumeMaxUntil = DateTime.Now.AddSeconds(0.6);
                         else _volumeMinUntil = DateTime.Now.AddSeconds(0.6);
                     }
                     if (lastVolume is { } lv && (Math.Abs(lv - level) > 0.005 || lastSpeakerMute != muted))
                     {
                         volumeShownUntil = DateTime.Now.AddSeconds(1.5);
-                        // Turned all the way up: the number row flashes white twice.
+                        _appVolume = null; // the newest change shows
+                        // Turned all the way up: the number row flashes twice in the color for the top.
                         if (!muted && level >= 0.995) _volumeMaxUntil = DateTime.Now.AddSeconds(0.6);
-                        // Turned all the way down: it flashes red twice.
+                        // Turned all the way down: the same in the color for the bottom.
                         if (!muted && level <= 0.005) _volumeMinUntil = DateTime.Now.AddSeconds(0.6);
                     }
                     lastVolume = level;
@@ -187,13 +189,17 @@ public sealed partial class LiveEngine
                     if (DateTime.Now < volumeShownUntil)
                     {
                         EnsureBase(colors);
-                        DrawVolume(colors, level, muted);
-                        if (DateTime.Now < _volumeMaxUntil && (_volumeMaxUntil - DateTime.Now).TotalSeconds % 0.3 > 0.15)
-                            foreach (var k in NumberRow()) colors[k.Led] = Rgb.White;
-                        if (DateTime.Now < _volumeMinUntil && (_volumeMinUntil - DateTime.Now).TotalSeconds % 0.3 > 0.15)
-                            foreach (var k in NumberRow()) colors[k.Led] = new Rgb(1, 0, 0);
+                        var now = DateTime.Now;
+                        int flash = now < _volumeMinUntil && _volumeMinUntil > _volumeMaxUntil ? -1 : now < _volumeMaxUntil ? 1 : 0;
+                        DrawVolume(colors, cfg.VolumeColorsFor(null), level, muted, flash, ((flash < 0 ? _volumeMinUntil : _volumeMaxUntil) - now).TotalSeconds);
                         alert = true;
                     }
+                }
+                if (cfg.VolumeAlert && _appVolume is { } av && (DateTime.Now - av.At).TotalSeconds is < 1.5 and var shown)
+                {
+                    EnsureBase(colors);
+                    DrawVolume(colors, cfg.VolumeColorsFor(av.App), av.Level, av.Muted, av.End, 0.6 - shown);
+                    alert = true;
                 }
                 if (cfg.MicMuteAlert && levels.MicMuted() == true)
                 {

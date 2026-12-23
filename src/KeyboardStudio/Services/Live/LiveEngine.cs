@@ -86,6 +86,19 @@ public sealed partial class LiveEngine : IDisposable
     private volatile int _volumeKey;
 
     /// <summary>
+    /// An app's volume was changed by a key or the knob: the number row shows it for a moment. <paramref name="turn"/>:
+    /// +1 louder, -1 quieter, 0 muted or unmuted; reaching (or pushing past) the end of the scale flashes.
+    /// </summary>
+    public void ShowAppVolume(string app, float level, bool muted, int turn)
+    {
+        int end = muted ? 0 : turn > 0 && level >= 0.995 ? 1 : turn < 0 && level <= 0.005 ? -1 : 0;
+        _appVolume = new AppVolumeShown(app, level, muted, end, DateTime.Now);
+    }
+
+    private sealed record AppVolumeShown(string App, float Level, bool Muted, int End, DateTime At);
+    private volatile AppVolumeShown? _appVolume;
+
+    /// <summary>
     /// Whether a full-keyboard overlay (the WoW keybinds) is being shown right now, drawn over the profile's colors as the
     /// app knows them. While it is, writing those colors to the keyboard would only interrupt it (see AutoSwitcher).
     /// </summary>

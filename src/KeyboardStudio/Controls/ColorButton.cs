@@ -45,6 +45,13 @@ public sealed class ColorButton : UserControl
         SetColor(_color);
     }
 
+    /// <summary>Off: only the swatch, for tight rows (the hex value is its tooltip).</summary>
+    public bool ShowHex
+    {
+        get => _hex.Visibility == Visibility.Visible;
+        set => _hex.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     public Color Color
     {
         get => _color;
@@ -56,5 +63,6 @@ public sealed class ColorButton : UserControl
         _color = c;
         _swatch.Background = new SolidColorBrush(c);
         _hex.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        _swatch.ToolTip = _hex.Text;
     }
 }

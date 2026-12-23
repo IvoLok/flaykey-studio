@@ -51,6 +51,7 @@ public static class TypingWatcher
 
     private static void OnVolumeKey(bool up)
     {
+        if (Layers.SoftLayers.KnobTaken) return; // the knob scrolls, zooms…: the volume isn't being changed
         foreach (var d in App.Devices)
             if (d.Live is { WantsVolumeKeys: true } l) l.VolumeKey(up);
     }

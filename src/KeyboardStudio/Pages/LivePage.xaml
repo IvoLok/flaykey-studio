@@ -201,14 +201,31 @@
                                 </DockPanel>
                             </Border>
                             <Border Style="{StaticResource Row}">
-                                <DockPanel>
-                                    <CheckBox x:Name="VolumeBox" Style="{StaticResource RowToggle}" Click="Setting_Changed" AutomationProperties.Name="Volume alert"/>
-                                    <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Speaker2}" Foreground="{DynamicResource Fg1}"/>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Volume"/>
-                                        <TextBlock Style="{StaticResource RowHint}" Text="1–0 show the level when it changes, and flash white at 100%"/>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <CheckBox x:Name="VolumeBox" Style="{StaticResource RowToggle}" Click="Setting_Changed" AutomationProperties.Name="Volume alert"/>
+                                        <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Speaker2}" Foreground="{DynamicResource Fg1}"/>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource RowTitle}" Text="Volume"/>
+                                            <TextBlock Style="{StaticResource RowHint}" Text="1–0 show the level when it changes, and flash at max and min"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=VolumeBox, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <TextBlock Text="Windows" Style="{StaticResource OptionLabel}"/>
+                                            <c:ColorButton x:Name="VolumeColorButton" ColorChanged="Setting_Changed" Margin="0,0,20,0"/>
+                                            <TextBlock Text="Apps" VerticalAlignment="Center" Width="60" Foreground="{DynamicResource Fg1}"/>
+                                            <c:ColorButton x:Name="VolumeAppColorButton" ColorChanged="Setting_Changed"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <TextBlock Text="Past max" Style="{StaticResource OptionLabel}"/>
+                                            <c:ColorButton x:Name="VolumeMaxColorButton" ColorChanged="Setting_Changed" Margin="0,0,20,0"/>
+                                            <TextBlock Text="Past min" VerticalAlignment="Center" Width="60" Foreground="{DynamicResource Fg1}"/>
+                                            <c:ColorButton x:Name="VolumeMinColorButton" ColorChanged="Setting_Changed"/>
+                                        </StackPanel>
+                                        <Button Content="App colors…" HorizontalAlignment="Left" Click="VolumeColors_Click" AutomationProperties.AutomationId="live-volume-colors"/>
                                     </StackPanel>
-                                </DockPanel>
+                                </StackPanel>
                             </Border>
 
                             <TextBlock Text="Brightness" Style="{StaticResource Section}"/>

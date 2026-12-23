@@ -230,15 +230,22 @@ public sealed partial class LiveEngine
     internal static Rgb BarKey(Rgb color, double fill, int i, int count) =>
         Rgb.Lerp(color * 0.08, color, Math.Clamp(Math.Clamp(fill, 0, 1) * count - i, 0, 1));
 
-    /// <summary>Volume as a bar on the number row 1..0; red when muted.</summary>
-    private void DrawVolume(Dictionary<int, Rgb> colors, float level, bool muted)
+    /// <summary>
+    /// Volume as a bar on the number row 1..0, dark red when muted; <paramref name="flashLeft"/> (seconds) blinks the row
+    /// in the color for the end of the scale it is at (<paramref name="end"/>: 1 top, -1 bottom).
+    /// </summary>
+    private void DrawVolume(Dictionary<int, Rgb> colors, (string Level, string Max, string Min) look, float level, bool muted, int end, double flashLeft)
     {
         var row = NumberRow();
-        for (int i = 0; i < row.Count; i++)
-        {
-            double fill = Math.Clamp(level * row.Count - i, 0, 1);
-            colors[row[i].Led] = muted ? new Rgb(0.6, 0, 0) : Rgb.Lerp(new Rgb(0.05, 0.05, 0.05), new Rgb(0.2, 1, 0.4), fill);
-        }
+        for (int i = 0; i < row.Count; i++) colors[row[i].Led] = VolumeKeyColor(look, level, muted, end, flashLeft, i, row.Count);
+    }
+
+    /// <summary>Key <paramref name="i"/> of <paramref name="count"/> in the volume bar.</summary>
+    internal static Rgb VolumeKeyColor((string Level, string Max, string Min) look, float level, bool muted, int end, double flashLeft, int i, int count)
+    {
+        if (end != 0 && flashLeft > 0 && flashLeft % 0.3 > 0.15) return end > 0 ? ColorOr(look.Max, Rgb.White) : ColorOr(look.Min, new Rgb(1, 0, 0));
+        if (muted) return new Rgb(0.6, 0, 0);
+        return Rgb.Lerp(new Rgb(0.05, 0.05, 0.05), ColorOr(look.Level, new Rgb(0.2, 1, 0.4)), Math.Clamp(level * count - i, 0, 1));
     }
 
 }

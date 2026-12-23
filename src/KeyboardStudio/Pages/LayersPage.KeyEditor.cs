@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using System.Windows.Input;
 using KeyboardStudio.Controls;
 using KeyboardStudio.Services.Layers;
@@ -134,7 +135,7 @@ public partial class LayersPage
             case TapKind.Layer:
             {
                 Editor.Children.Add(LayerCombo(cur.TapLayer ?? 1, includeNormal: true, l => Set(Current! with { TapLayer = l })));
-                Editor.Children.Add(new TextBlock { Text = "Stays on that layer; press the key again there (or use your layer key) to come back.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
+                Editor.Children.Add(new TextBlock { Text = "Stays on that layer; press the key again there to come back.", Style = (Style)FindResource("RowHint"), TextWrapping = TextWrapping.Wrap });
                 break;
             }
             case TapKind.Flare:
@@ -181,7 +182,7 @@ public partial class LayersPage
         var box = new ComboBox { MaxDropDownHeight = 420, Margin = new Thickness(0, 0, 0, 6) };
         System.Windows.Automation.AutomationProperties.SetName(box, "App action");
         string? group = null;
-        foreach (var a in Services.AppActions.All)
+        foreach (var a in Services.AppActions.All.OrderBy(a => a.Group != "PC")) // PC first: nobody found it at the bottom
         {
             if (a.Group != group)
             {
@@ -192,6 +193,8 @@ public partial class LayersPage
             box.Items.Add(item);
             if (a == action) box.SelectedItem = item;
         }
+        // Opens at the top: Windows would scroll to the chosen action, which hid the groups above it.
+        box.DropDownOpened += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => ((ComboBoxItem)box.Items[0]).BringIntoView());
         // What the setting box holds right now, also before it was left (switching volume up to down keeps the app).
         string? typed = setting;
         box.SelectionChanged += (_, _) =>
