@@ -9,7 +9,7 @@ namespace KeyboardStudio.Services.Layers;
 /// <summary>
 /// Runs the software layers: a low-level keyboard hook on its own thread (so a busy window never slows typing), fed
 /// through <see cref="LayerCore"/>, with the results sent by <see cref="KeyOutput"/>. The hook is installed only while
-/// layers are on, a supported keyboard is connected and (if chosen) no anti-cheat is running. Everything else here runs
+/// layers are on, a supported keyboard is connected (USB or 2.4G) and (if chosen) no anti-cheat is running. Everything else here runs
 /// on the UI thread.
 /// </summary>
 public static class SoftLayers
@@ -40,6 +40,13 @@ public static class SoftLayers
     private static void NoteKnob() => _knobTaken = _hook != IntPtr.Zero && _core?.KnobJob is not null;
     private static int _ticks;
     private static string? _antiCheat;
+    /// <summary>
+    /// The keyboard answered over the dongle since it was last on USB. It stays set while the dongle is plugged in, because
+    /// a sleeping keyboard doesn't answer, and the key that wakes it should already work.
+    /// </summary>
+    private static bool _wireless;
+    /// <summary>Releases sent while Windows was locked don't arrive; they're sent again after unlocking (hook thread only).</summary>
+    private static readonly List<LayerOutput> LostReleases = new();
 
     /// <summary>Raised on the UI thread when <see cref="Status"/> or <see cref="ActiveLayer"/> changes.</summary>
     public static event Action? Changed;
@@ -76,15 +83,48 @@ public static class SoftLayers
         _hookThread?.InvokeShutdown();
     }
 
+    /// <summary>
+    /// The PC locked, was unlocked or woke up: forgets every held key, because Windows didn't report their releases.
+    /// </summary>
+    public static void LetGo(bool unlocked)
+    {
+        _hookThread?.BeginInvoke(() =>
+        {
+            if (_core is null) return;
+            int before = _core.ActiveLayer;
+            _coreTimer?.Stop();
+            KnobHeld.Clear();
+            var outs = _core.ReleaseAll();
+            KeyOutput.Send([.. LostReleases, .. outs]);
+            if (unlocked) LostReleases.Clear();
+            else LostReleases.AddRange(outs.Where(o => o is ActionKey { Down: false }));
+            NoteKnob();
+            if (_core.ActiveLayer != before) Report(_core.ActiveLayer);
+        });
+    }
+
+    /// <summary>Whether layers can work with this keyboard now: on USB, or in 2.4G through its dongle.</summary>
+    private static bool Reachable()
+    {
+        if (App.Devices.Any(d => d.Service.IsConnected))
+        {
+            _wireless = false;
+            return true;
+        }
+        if (App.Devices.Any(d => d.Service.IsWireless)) _wireless = true;
+        else if (!App.Devices.Any(d => d.Service.DonglePresent)) _wireless = false;
+        return _wireless;
+    }
+
     private static void Check()
     {
         var s = Settings;
         if (s.Enabled && s.PauseForAntiCheat && _ticks++ % 3 == 0) _antiCheat = FindAntiCheat();
         else if (!s.Enabled || !s.PauseForAntiCheat) _antiCheat = null;
 
-        bool connected = App.Devices.Any(d => d.Service.IsConnected);
+        bool connected = Reachable();
         string status = !s.Enabled ? "Off"
-            : !connected ? "Paused: no keyboard connected"
+            : !connected ? "Paused: the keyboard isn't on USB or 2.4G"
             : _antiCheat is not null ? $"Paused while an anti-cheat runs ({_antiCheat})"
             : "On";
         SetHook(status == "On");
@@ -99,7 +139,7 @@ public static class SoftLayers
     /// <summary>The connected keyboard's macros, for macro keys on layers (copied: the hook thread plays them).</summary>
     private static void RefreshMacros()
     {
-        var device = App.Devices.FirstOrDefault(d => d.Service.IsConnected)?.Settings ?? App.Device;
+        var device = (App.Devices.FirstOrDefault(d => d.Service.IsConnected) ?? App.Devices.FirstOrDefault(d => d.Service.IsWireless))?.Settings ?? App.Device;
         MacroPlayer.Macros = device.Macros.Select(m => new Macro { Name = m.Name, Steps = m.Steps.ToList() }).ToList();
     }
 

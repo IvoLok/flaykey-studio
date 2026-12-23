@@ -89,7 +89,9 @@ public sealed record KeyboardModel
         FirmwareLightsIntro = "The stock driver has no command for the light bar or the side lights on this keyboard (its side-light menu is disabled), so they stay on the firmware's key combos. From the F108 Pro manual:",
         FirmwareCombos =
         [
-            new("Fn + 1–5", "Connection: Bluetooth, 2.4G or cable"),
+            new("Fn + `", "Connection: 2.4G"),
+            new("Fn + 1 / 2 / 3", "Connection: Bluetooth 1 / 2 / 3"),
+            new("Fn + 4", "Connection: USB cable"),
             new("Fn + Tab", "Backlight: next color"),
             new("Fn + \\", "Backlight: next effect"),
             new("Fn + ↑ / ↓", "Backlight brightness + / −"),
@@ -105,10 +107,11 @@ public sealed record KeyboardModel
             new("Fn + knob", "Knob: screen menu ↔ volume (knob light on = volume)"),
             new("Fn + Esc 3 s", "Factory reset"),
         ],
-        // 1-5 (the connection, even with a Fn remap on them) and Q/W/E/R (the system) were seen on the keyboard, the rest is from the manual.
+        // ` and 1-4 (the connection, even with a Fn remap on them) and Q/W/E/R (the system) were seen on the keyboard, the rest is
+        // from the manual. Fn + 5 does nothing on its own.
         FnFixedKeys = new Dictionary<int, string>
         {
-            [0x1E] = "connection", [0x1F] = "connection", [0x20] = "connection", [0x21] = "connection", [0x22] = "connection",
+            [0x35] = "2.4G connection", [0x1E] = "Bluetooth 1", [0x1F] = "Bluetooth 2", [0x20] = "Bluetooth 3", [0x21] = "USB connection",
             [0x14] = "Android mode", [0x1A] = "Windows mode", [0x08] = "Mac mode", [0x15] = "iOS mode",
             [0x29] = "factory reset",
             [0x2B] = "backlight color", [0x31] = "backlight effect",

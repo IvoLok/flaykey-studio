@@ -21,7 +21,8 @@ public enum ActionSetting
 }
 
 /// <param name="Hold">Acts on press and again on release (push-to-talk); the others act on press only.</param>
-public sealed record AppAction(string Id, string Name, string Group, ActionSetting Setting = ActionSetting.None, bool Hold = false);
+/// <param name="KnobOnly">One click of the volume knob: not offered for keys.</param>
+public sealed record AppAction(string Id, string Name, string Group, ActionSetting Setting = ActionSetting.None, bool Hold = false, bool KnobOnly = false);
 
 /// <summary>
 /// Things a layer key can do in Windows or the app instead of typing: the microphone, sound output and app volumes,
@@ -49,13 +50,21 @@ public static class AppActions
         new("brighter", "Brighter", "Lighting"),
         new("dimmer", "Dimmer", "Lighting"),
         new("lights", "Lights off/on", "Lighting"),
-        new("timer", "Timer start/stop", "PC", ActionSetting.Minutes),
-        new("lock", "Lock the PC, lights off", "PC"),
+        new("timer", "Timer start/stop", "Lighting", ActionSetting.Minutes),
         new("sleep", "Sleep", "PC"),
         new("restart", "Restart the PC", "PC"),
         new("shutdown", "Shut down the PC", "PC"),
+        new("lock", "Lock the PC, lights off", "PC"),
         new("open", "Open a program", "PC", ActionSetting.File),
+        new("knobup", "App volume up", "Sound", ActionSetting.App, KnobOnly: true),
+        new("knobdown", "App volume down", "Sound", ActionSetting.App, KnobOnly: true),
+        new("knobmute", "Mute the app in front on/off", "Sound", KnobOnly: true),
+        new("rewind", "Rewind", "Sound", KnobOnly: true),
+        new("forward", "Fast-forward", "Sound", KnobOnly: true),
     ];
+
+    /// <summary>What one click of the knob changes an app's volume by: the same as Windows' own volume.</summary>
+    private const float KnobStep = 0.02f;
 
     public static AppAction? Find(string? id) => All.FirstOrDefault(a => a.Id == id);
 
@@ -92,6 +101,11 @@ public static class AppActions
                 "output" => SwitchOutput(setting),
                 "volup" => AppVolume(setting, +0.1f),
                 "voldown" => AppVolume(setting, -0.1f),
+                "knobup" => FrontIsSilent(setting) ? WindowsVolume(+1) : AppVolume(setting, +KnobStep),
+                "knobdown" => FrontIsSilent(setting) ? WindowsVolume(-1) : AppVolume(setting, -KnobStep),
+                "knobmute" => FrontIsSilent(Front) ? WindowsVolume(0) : MuteFront(),
+                "rewind" => Seek(-1),
+                "forward" => Seek(+1),
                 "mutefront" => MuteFront(),
                 "muteapp" => MuteApp(setting),
                 "voice" => NextVoiceSource(),
@@ -268,6 +282,47 @@ public static class AppActions
         return !muted ? $"🔇 {app} muted" : $"🔊 {app} on";
     }
 
+    /// <summary>The knob follows the app in front, but that app has no sound (or there is none).</summary>
+    private static bool FrontIsSilent(string? app) => app == Front && (FrontProgram() is not { } name || Sessions(name).Count == 0);
+
+    /// <summary>
+    /// One click of the Windows volume (0: mute on/off), with the same key the knob sends, so Windows shows its own
+    /// volume popup. The knob's own handling skips keys the app sends.
+    /// </summary>
+    private static string? WindowsVolume(int turn)
+    {
+        var key = new Sonix.Keyboard.KeyAction { Kind = Sonix.Keyboard.KeyActionKind.Media, Usage = turn > 0 ? (ushort)0xE9 : turn < 0 ? (ushort)0xEA : (ushort)0xE2 };
+        Layers.KeyOutput.Send([new Layers.ActionKey(key, true), new Layers.ActionKey(key, false)]);
+        if (turn != 0)
+            foreach (var d in App.Devices) if (d.Live is { WantsVolumeKeys: true } live) live.VolumeKey(turn > 0); // flashes past max or min
+        return null;
+    }
+
+    private static string? Seek(int direction)
+    {
+        MediaSeek.Turn(direction, Controls.LayerToast.Show);
+        return null;
+    }
+
+    /// <summary>The programs that have a sound open in Windows right now (playing or not).</summary>
+    public static IEnumerable<string> SoundApps()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var device in CoreAudio.Outputs())
+            {
+                if (CoreAudio.Activate<IAudioSessionManager2>(device) is not { } manager) continue;
+                if (manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int count) != 0) continue;
+                for (int i = 0; i < count; i++)
+                    if (sessions.GetSession(i, out var session) == 0 && session is IAudioSessionControl2 control
+                        && control.GetProcessId(out uint pid) == 0 && pid != 0 && ProgramOf(pid) is { Length: > 0 } name) names.Add(name);
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException) { } // an output went away: what was found so far
+        return names;
+    }
+
     private static string MuteFront() => FrontProgram() is { } name ? MuteApp(name) : "No app in front";
 
     /// <summary>The number row shows the app's new volume (if the volume alert is on).</summary>
@@ -367,11 +422,23 @@ public static class AppActions
         return null;
     }
 
-    /// <summary>Sleep (not hibernate), like Start → Power → Sleep.</summary>
+    private static int _sleeping;
+
+    /// <summary>
+    /// Sleep (not hibernate), like Start → Power → Sleep. Windows can take several seconds to start, so the popup shows
+    /// at once. The call only returns after waking up: it runs on its own, and more presses until then do nothing.
+    /// </summary>
     private static string? Sleep()
     {
-        if (!SetSuspendState(false, false, false)) return "Sleep: Windows didn't allow it";
-        return null;
+        if (Interlocked.Exchange(ref _sleeping, 1) == 1) return null;
+        _ = Task.Run(() =>
+        {
+            bool ok = false;
+            try { ok = SetSuspendState(false, false, false); }
+            finally { Volatile.Write(ref _sleeping, 0); }
+            if (!ok) System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Controls.LayerToast.Show("Sleep: Windows didn't allow it"));
+        });
+        return "Going to sleep…";
     }
 
     /// <summary>

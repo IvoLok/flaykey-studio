@@ -223,7 +223,8 @@
                                             <TextBlock Text="Past min" VerticalAlignment="Center" Width="60" Foreground="{DynamicResource Fg1}"/>
                                             <c:ColorButton x:Name="VolumeMinColorButton" ColorChanged="Setting_Changed"/>
                                         </StackPanel>
-                                        <Button Content="App colors…" HorizontalAlignment="Left" Click="VolumeColors_Click" AutomationProperties.AutomationId="live-volume-colors"/>
+                                        <TextBlock Style="{StaticResource RowHint}" Margin="0,0,0,8" Text="Give an app its own colors:"/>
+                                        <c:VolumeAppsEditor x:Name="VolumeAppsBox"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

@@ -973,7 +973,7 @@ internal static class AppTests
         var model = KeyboardModel.F108Pro;
         var keys = Sonix.Keyboard.Layout.KeyboardLayout.Load(model).Keys;
         string Names(IReadOnlyDictionary<int, string> d) => string.Join(" ", keys.Where(k => d.ContainsKey(k.Code)).Select(k => k.Name));
-        Check.Eq("Esc !1 @2 #3 $4 %5 Tab Q W E R |\\ Shift Z /? Shift ↑ Ctrl Alt Alt Ctrl ← ↓ →", Names(model.FnFixedKeys), "blocked, each once");
+        Check.Eq("Esc ~` !1 @2 #3 $4 Tab Q W E R |\\ Shift Z /? Shift ↑ Ctrl Alt Alt Ctrl ← ↓ →", Names(model.FnFixedKeys), "blocked, each once");
         Check.Eq("F6 F7 F8 F9 F10 F11 F12 Win", Names(model.FnMaybeUsed), "allowed with a note");
         Check.True(!model.FnFixedKeys.Keys.Intersect(model.FnMaybeUsed.Keys).Any(), "in one list only");
         Check.Eq(0, KeyboardModel.Ak980.FnFixedKeys.Count, "AK980: not known, nothing blocked");

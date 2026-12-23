@@ -25,7 +25,7 @@ public static class AttentionWatcher
     private static HwndSource? _window;
     private static int _shellMessage;
     private static bool _shellHook, _clipboard, _sessions;
-    private const int WM_POWERBROADCAST = 0x0218, PBT_POWERSETTINGCHANGE = 0x8013, WM_HOTKEY = 0x0312;
+    private const int WM_POWERBROADCAST = 0x0218, PBT_POWERSETTINGCHANGE = 0x8013, PBT_APMRESUMEAUTOMATIC = 0x12, WM_HOTKEY = 0x0312;
     /// <summary>GUID_CONSOLE_DISPLAY_STATE: the screen went off (0), on (1) or dimmed (2).</summary>
     private static readonly Guid DisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
     private static IntPtr _displayNotify;
@@ -71,6 +71,13 @@ public static class AttentionWatcher
             bool locked = wParam.ToInt64() == WTS_SESSION_LOCK;
             foreach (var d in App.Devices)
                 if (d.Live is { } live) live.Locked = locked;
+            Layers.SoftLayers.LetGo(unlocked: !locked);
+            TypingWatcher.LetGo();
+        }
+        else if (msg == WM_POWERBROADCAST && wParam.ToInt64() == PBT_APMRESUMEAUTOMATIC)
+        {
+            Layers.SoftLayers.LetGo(unlocked: false); // maybe still locked: that sends its own message
+            TypingWatcher.LetGo();
         }
         else if (msg == WM_POWERBROADCAST && wParam.ToInt64() == PBT_POWERSETTINGCHANGE && lParam != IntPtr.Zero)
         {

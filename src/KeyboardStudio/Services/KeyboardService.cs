@@ -36,6 +36,9 @@ public sealed class KeyboardService : IDisposable
 
     /// <summary>True while the keyboard answers over the dongle (2.4G mode).</summary>
     public bool IsWireless { get; private set; }
+
+    /// <summary>The dongle is plugged in (and the keyboard isn't on USB), whether or not the keyboard answers.</summary>
+    public bool DonglePresent { get; private set; }
     public int? BatteryPercent => _settings.LastBatteryPercent;
     public DateTime? BatteryTime => _settings.LastBatteryTime;
 
@@ -65,6 +68,7 @@ public sealed class KeyboardService : IDisposable
         // For UI checks of a test copy: never touch a keyboard (KEYBOARDSTUDIO_NO_DEVICE=1, only with KEYBOARDSTUDIO_HOME).
         if (AppSettings.IsSandboxed && Environment.GetEnvironmentVariable("KEYBOARDSTUDIO_NO_DEVICE") == "1") return;
         var (usb, dongle) = await Task.Run(() => SonixKeyboard.Detect(Model));
+        DonglePresent = dongle && !usb;
 
         if (usb && _kb is null)
         {

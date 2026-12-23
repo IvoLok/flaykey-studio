@@ -49,6 +49,9 @@ public static class TypingWatcher
         }
     }
 
+    /// <summary>The PC locked, was unlocked or woke up: Windows didn't report the releases of keys held then.</summary>
+    public static void LetGo() => Held.Clear();
+
     private static void OnVolumeKey(bool up)
     {
         if (Layers.SoftLayers.KnobTaken) return; // the knob scrolls, zooms…: the volume isn't being changed

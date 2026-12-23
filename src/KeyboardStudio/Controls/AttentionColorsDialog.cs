@@ -38,6 +38,7 @@ public static class AttentionColorsDialog
         foreach (var (app, hex) in current.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)) AddRow(app, hex);
 
         var running = new ComboBox { MinWidth = 200, IsEditable = true, ItemsSource = GameFinder.OpenApps().Select(a => a.Processes[0]).Order().ToList() };
+        System.Windows.Automation.AutomationProperties.SetName(running, "App to add");
         var add = new Button { Content = "Add", Margin = new Thickness(8, 0, 0, 0), MinWidth = 70 };
         add.Click += (_, _) =>
         {

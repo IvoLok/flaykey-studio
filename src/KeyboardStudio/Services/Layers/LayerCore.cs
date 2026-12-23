@@ -96,13 +96,17 @@ public sealed class LayerCore
         return outs;
     }
 
-    /// <summary>Lets go of everything held (layers turned off or paused). The locked layer stays.</summary>
+    /// <summary>
+    /// Lets go of everything held (layers turned off or paused, or the PC locked or slept: Windows then never reports the
+    /// keys' releases, and the next press would look like a repeat). The locked layer stays.
+    /// </summary>
     public IReadOnlyList<LayerOutput> ReleaseAll()
     {
         var outs = new List<LayerOutput>();
         foreach (var held in _held.Values)
         {
             if (held is Bound { Key.Tap: { } tap }) outs.Add(new ActionKey(tap, false));
+            else if (held is Bound { Key.TapAction: { } action }) outs.Add(new AppActionKey(action, false)); // push-to-talk
             else if (held is HoldOn { Key.Hold: { } hold }) outs.Add(new ActionKey(hold, false));
         }
         // Keys still waiting go through as they are, so no release is lost and nothing stays stuck.

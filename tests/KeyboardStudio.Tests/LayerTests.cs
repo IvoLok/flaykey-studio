@@ -18,6 +18,8 @@ internal static class LayerTests
         ("Layers: AltGr's fake Ctrl is kept away while Right Alt is a hold key", FakeCtrl),
         ("Layers: keys a layer doesn't change fall back to the normal layer", Fallback),
         ("Layers: held remapped keys repeat; ReleaseAll lets go", RepeatAndReleaseAll),
+        ("Layers: locking or sleeping doesn't leave a key held", LockLosesReleases),
+        ("Knob: rewind / fast-forward stays inside the song", Seeking),
         ("Layers: settings survive settings.json", SettingsRoundTrip),
         ("Layers: hold keys and the double tap", HoldKeysOnly),
         ("Layers: an older stay-on key becomes a hold key", OldStayOnKey),
@@ -62,6 +64,8 @@ internal static class LayerTests
     {
         ActionKey a => $"{a.Action.Describe()} {(a.Down ? "down" : "up")}",
         RawKey r => $"raw {r.Vk:X2} {(r.Down ? "down" : "up")}",
+        AppActionKey a => $"{a.Spec} {(a.Down ? "down" : "up")}",
+        FlareKey f => $"flare {f.Id}",
         _ => "?",
     };
 
@@ -304,10 +308,16 @@ internal static class LayerTests
         knobCore.OnKey(Ev(Menu, true)); knobCore.OnTimer(_t + 500);
         Check.Eq("app:discord", knobCore.KnobJob, "layer 1 held: its knob job");
         knobCore.OnKey(Ev(Menu, false));
-        Outputs(Knob.Move("app:discord", -1), "turn left = Discord quieter", new AppActionKey("voldown:discord", true), new AppActionKey("voldown:discord", false));
+        Outputs(Knob.Move("app:discord", -1), "turn left = Discord quieter", new AppActionKey("knobdown:discord", true), new AppActionKey("knobdown:discord", false));
         Outputs(Knob.Move("app:discord", 0), "press = mute Discord", new AppActionKey("muteapp:discord", true), new AppActionKey("muteapp:discord", false));
-        Outputs(Knob.Move("front", 1), "turn right = the app in front louder", new AppActionKey("volup:@front", true), new AppActionKey("volup:@front", false));
-        Outputs(Knob.Move("front", 0), "press = mute the app in front", new AppActionKey("mutefront", true), new AppActionKey("mutefront", false));
+        Outputs(Knob.Move("front", 1), "turn right = the app in front louder", new AppActionKey("knobup:@front", true), new AppActionKey("knobup:@front", false));
+        Outputs(Knob.Move("front", 0), "press = mute the app in front", new AppActionKey("knobmute", true), new AppActionKey("knobmute", false));
+        Outputs(Knob.Move("seek", -1), "seek: back", new AppActionKey("rewind", true), new AppActionKey("rewind", false));
+        Check.True(Knob.Move("seek", 0) is [ActionKey { Action: { Kind: KeyActionKind.Media, Usage: 0xCD } }, ActionKey], "seek press = play/pause");
+        foreach (var job in Knob.Jobs)
+            foreach (int move in new[] { -1, 0, 1 })
+                foreach (var o in Knob.Move(job.NeedsApp ? job.Id + ":discord" : job.Id, move).OfType<AppActionKey>())
+                    Check.True(KeyboardStudio.Services.AppActions.Find(KeyboardStudio.Services.AppActions.Parse(o.Spec).Id) is not null, $"{job.Id} {move}: its action exists");
         Outputs(Knob.Move("effects", 1), "effects: next", new AppActionKey("nexteffect", true), new AppActionKey("nexteffect", false));
         Check.Eq(0, Knob.Move("undo", 0).Count, "undo has no press job");
         Check.True(Knob.Move("zoom", 1) is [ActionKey { Action: { Modifiers: KeyModifiers.Ctrl, Code: 0x2E } }, ActionKey], "zoom in = Ctrl +");
@@ -376,6 +386,37 @@ internal static class LayerTests
         Outputs(core.ReleaseAll(), "turned off with J held", new ActionKey(Left, false));
         Check.Eq(0, core.ActiveLayer, "nothing held");
         Passed(core.OnKey(Ev(J, false)), "J's release after that");
+    }
+
+    private static void LockLosesReleases()
+    {
+        // The key that locks the PC (or puts it to sleep): Windows never reports its release.
+        var core = new LayerCore(Cfg(s => { s.Layers[0].Keys[A] = new SoftKey { TapAction = "lock" }; s.Layers[0].Keys[C] = new SoftKey { TapAction = "ptt" }; }));
+        Outputs(core.OnKey(Ev(A, true)), "first press", new AppActionKey("lock", true));
+        Outputs(core.ReleaseAll(), "locked", new AppActionKey("lock", false));
+        Outputs(core.OnKey(Ev(A, true)), "the next press works at once", new AppActionKey("lock", true));
+        core.OnKey(Ev(A, false));
+        core.OnKey(Ev(C, true));
+        Outputs(core.ReleaseAll(), "locked while talking: the mic closes", new AppActionKey("ptt", false));
+        core.OnKey(Ev(Menu, true)); core.OnTimer(_t + 500);
+        Check.Eq(1, core.ActiveLayer, "layer held");
+        core.ReleaseAll();
+        Check.Eq(0, core.ActiveLayer, "locked while holding a layer: back to normal");
+        core.SetLocked(2);
+        core.ReleaseAll();
+        Check.Eq(2, core.ActiveLayer, "a layer that stays on is kept");
+    }
+
+    private static void Seeking()
+    {
+        TimeSpan S(double s) => TimeSpan.FromSeconds(s);
+        Check.Eq(S(70), MediaSeek.Target(S(60), 2, S(0), S(200)), "two clicks forward");
+        Check.Eq(S(0), MediaSeek.Target(S(3), -1, S(0), S(200)), "not before the start");
+        Check.Eq(S(199), MediaSeek.Target(S(198), 3, S(0), S(200)), "not past the end");
+        var at = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        Check.Eq(S(20), MediaSeek.Now(S(10), at, at.AddSeconds(5), true, 2), "playing at double speed");
+        Check.Eq(S(10), MediaSeek.Now(S(10), at, at.AddSeconds(5), false, 1), "paused");
+        Check.Eq(S(10), MediaSeek.Now(S(10), default, at, true, 1), "a player that never says when");
     }
 
     private static void SettingsRoundTrip()

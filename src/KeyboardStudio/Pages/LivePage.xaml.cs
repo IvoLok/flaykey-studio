@@ -121,6 +121,8 @@ public partial class LivePage : UserControl
         VolumeAppColorButton.Color = ThemeManager.ParseColor(s.VolumeAppColor, Colors.RoyalBlue);
         VolumeMaxColorButton.Color = ThemeManager.ParseColor(s.VolumeMaxColor, Colors.White);
         VolumeMinColorButton.Color = ThemeManager.ParseColor(s.VolumeMinColor, Colors.Red);
+        VolumeAppsBox.Show(s);
+        VolumeAppsBox.Changed += apps => SaveLive(Read() with { VolumeApps = apps });
         CapsBox.IsChecked = s.CapsLockAlert;
         RemapBox.IsChecked = s.RemapHighlight;
         AttentionBox.IsChecked = s.AttentionAlert;
@@ -458,6 +460,7 @@ public partial class LivePage : UserControl
         _device.Settings.Live = s;
         _device.Settings.Save();
         _engine.Settings = s;
+        VolumeAppsBox.Show(s);
         EffectHotkeys.Update();
         UpdateControls();
         ProfileBox.Refresh();
@@ -576,10 +579,6 @@ public partial class LivePage : UserControl
         if (_engine is not null) _engine.Settings = s;
     }
 
-    private void VolumeColors_Click(object sender, RoutedEventArgs e)
-    {
-        if (VolumeColorsDialog.Ask(Window.GetWindow(this), Read()) is { } apps) SaveLive(Read() with { VolumeApps = apps });
-    }
 
     private void ShortcutList_Click(object sender, RoutedEventArgs e) =>
         ShortcutLegendWindow.Show(Window.GetWindow(this), _device.Settings.Live.HiddenShortcuts ?? [], (id, shown) =>

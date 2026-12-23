@@ -182,14 +182,14 @@ public partial class LayersPage
         var box = new ComboBox { MaxDropDownHeight = 420, Margin = new Thickness(0, 0, 0, 6) };
         System.Windows.Automation.AutomationProperties.SetName(box, "App action");
         string? group = null;
-        foreach (var a in Services.AppActions.All.OrderBy(a => a.Group != "PC")) // PC first: nobody found it at the bottom
+        foreach (var a in Services.AppActions.All.Where(a => !a.KnobOnly).OrderBy(a => a.Group != "PC")) // PC first: nobody found it at the bottom
         {
             if (a.Group != group)
             {
                 group = a.Group;
-                box.Items.Add(new ComboBoxItem { Content = a.Group, IsEnabled = false, FontWeight = FontWeights.SemiBold });
+                box.Items.Add(new ComboBoxItem { Content = a.Group, Style = (Style)FindResource("ComboHeading") });
             }
-            var item = new ComboBoxItem { Content = a.Name, Tag = a.Id, Padding = new Thickness(14, 4, 8, 4) };
+            var item = new ComboBoxItem { Content = a.Name, Tag = a.Id, Padding = new Thickness(20, 5, 8, 5) };
             box.Items.Add(item);
             if (a == action) box.SelectedItem = item;
         }
