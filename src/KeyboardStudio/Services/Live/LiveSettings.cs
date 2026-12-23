@@ -73,8 +73,11 @@ public enum MusicStyle
     Wave,
 }
 
-/// <summary>One app's volume colors; a flash color it doesn't set (null) is the one for every volume.</summary>
-public sealed record AppVolumeColors(string Level, string? Max = null, string? Min = null);
+/// <summary>
+/// One app's volume colors; a flash color it doesn't set (null) is the one for every volume. <paramref name="Name"/> is
+/// what the row shows when it isn't the program's name (an installed game).
+/// </summary>
+public sealed record AppVolumeColors(string Level, string? Max = null, string? Min = null, string? Name = null);
 
 /// <summary>Live-lighting choices for one keyboard, saved with its settings. Immutable: the engine thread reads a snapshot.</summary>
 public sealed record LiveSettings
@@ -101,14 +104,21 @@ public sealed record LiveSettings
     /// <summary>The flashes when it is turned all the way up or down.</summary>
     public string VolumeMaxColor { get; init; } = "#FFFFFF";
     public string VolumeMinColor { get; init; } = "#FF0000";
-    /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → its own volume colors.</summary>
+    /// <summary>
+    /// App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → its own volume colors. A game that comes
+    /// with several programs has them all in one key, separated by "|" (no file name can hold that).
+    /// </summary>
     public Dictionary<string, AppVolumeColors> VolumeApps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The programs in a <see cref="VolumeApps"/> key.</summary>
+    public static string[] ProgramsOf(string key) => key.Split('|', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>The volume colors for <paramref name="app"/>, or for the Windows volume (null).</summary>
     public (string Level, string Max, string Min) VolumeColorsFor(string? app)
     {
         if (app is null) return (VolumeColor, VolumeMaxColor, VolumeMinColor);
-        var own = VolumeApps?.FirstOrDefault(kv => string.Equals(kv.Key, app, StringComparison.OrdinalIgnoreCase)).Value;
+        // An app's own row wins over a game that lists the same program.
+        var own = VolumeApps?.Where(kv => ProgramsOf(kv.Key).Contains(app, StringComparer.OrdinalIgnoreCase)).OrderBy(kv => kv.Key.Contains('|')).FirstOrDefault().Value;
         return (own?.Level ?? VolumeAppColor, own?.Max ?? VolumeMaxColor, own?.Min ?? VolumeMinColor);
     }
     /// <summary>While Caps Lock is on, the letter keys and Caps Lock light up amber.</summary>

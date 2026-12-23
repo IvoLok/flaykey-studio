@@ -47,7 +47,9 @@ public sealed class LayerToast : Window
         };
     }
 
-    public static void Show(string text)
+    public static void Show(string text) => Show(text, 1.3);
+
+    public static void Show(string text, double seconds)
     {
         _current ??= new LayerToast();
         var t = _current;
@@ -59,6 +61,7 @@ public sealed class LayerToast : Window
         t.Left = area.Left + (area.Width - t.ActualWidth) / 2;
         t.Top = area.Bottom - t.ActualHeight - 60;
         t._hide.Stop();
+        t._hide.Interval = TimeSpan.FromSeconds(seconds);
         t._hide.Start();
     }
 

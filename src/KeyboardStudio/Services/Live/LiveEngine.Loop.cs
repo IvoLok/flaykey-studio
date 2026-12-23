@@ -103,6 +103,8 @@ public sealed partial class LiveEngine
                 {
                     _timerEnd = null;
                     Flash(cfg.TimerFlashColor);
+                    if (!_device.Service.IsConnected) // 2.4G: the keys can't flash, so the screen says it
+                        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Controls.LayerToast.Show("⏱ Timer done", seconds: 8));
                 }
 
                 // ---- progress bars on F1–F12: timer and Steam download

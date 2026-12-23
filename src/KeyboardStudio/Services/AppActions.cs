@@ -96,6 +96,7 @@ public static class AppActions
         {
             text = id switch
             {
+                "effect" or "nexteffect" or "preveffect" or "brighter" or "dimmer" or "lights" or "voice" when OffCable => "💡 Needs the USB cable",
                 "mic" => Mic(null),
                 "ptt" => PushToTalk(down),
                 "output" => SwitchOutput(setting),
@@ -352,6 +353,9 @@ public static class AppActions
 
     private static DeviceContext Active => App.ActiveDevice;
 
+    /// <summary>The keyboard is in 2.4G mode or away: the app can't draw on it, so these keys would seem to do nothing.</summary>
+    private static bool OffCable => Active.Live is not null && !Active.Service.IsConnected;
+
     private static string NextProfile(string? name, int step = 1)
     {
         var s = Active.Settings;
@@ -362,7 +366,7 @@ public static class AppActions
         if (target is null) return $"No lighting profile called {name}";
         if (s.Unsaved(SetupSection.Lighting)) s.SaveSection(SetupSection.Lighting); // as an app switch does: edits stay in the profile left
         _ = ProfileManager.SwitchAsync(Active, target);
-        return $"💡 {target.Name}";
+        return OffCable ? $"💡 {target.Name} (shows on the USB cable)" : $"💡 {target.Name}";
     }
 
     private static string Effect(bool next, int direction = 1)

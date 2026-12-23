@@ -813,6 +813,10 @@ internal static class AppTests
         Check.Eq(("#1DB954", "#00FFFF", "#FF0000"), (s with { VolumeMaxColor = "#00FFFF" }).VolumeColorsFor("spotify"), "flash colors it doesn't set follow the common ones");
         var back = System.Text.Json.JsonSerializer.Deserialize<LiveSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
         Check.Eq(s.VolumeColorsFor("discord"), back.VolumeColorsFor("DISCORD"), "round trip");
+        var game = new LiveSettings { VolumeApps = new(StringComparer.OrdinalIgnoreCase) { ["palworld|palworld-win64-shipping"] = new("#111111", Name: "Palworld"), ["palworld"] = new("#222222") } };
+        Check.Eq("#111111", game.VolumeColorsFor("Palworld-Win64-Shipping").Level, "a game's other program");
+        Check.Eq("#222222", game.VolumeColorsFor("palworld").Level, "a program's own row wins");
+        Check.Eq("#2659FF", game.VolumeColorsFor("pal").Level, "part of a name is no match");
         Check.Eq("#2659FF", System.Text.Json.JsonSerializer.Deserialize<LiveSettings>("""{"VolumeAlert":true}""")!.VolumeColorsFor("discord").Level, "an older file gets the defaults");
 
         var look = s.VolumeColorsFor("discord");
