@@ -125,6 +125,18 @@ public sealed partial class LiveEngine : IDisposable
 
     public void CancelTimer() => _timerEnd = null;
 
+    /// <summary>Adds minutes to the running timer or takes some off, down to one minute left. Returns the time left.</summary>
+    public TimeSpan? ChangeTimer(TimeSpan by)
+    {
+        if (_timerEnd is not { } end) return null;
+        var left = end - DateTime.Now;
+        var shortest = TimeSpan.FromMinutes(1);
+        if (left + by < shortest) by = left > shortest ? shortest - left : TimeSpan.Zero;
+        _timerLength += by; // the time already gone stays the same on F1–F12
+        _timerEnd = end + by;
+        return left + by;
+    }
+
     /// <summary>Whether the F1–F12 timer is running.</summary>
     public bool TimerRunning => _timerEnd is not null;
 

@@ -61,6 +61,9 @@ public static class AppActions
         new("knobmute", "Mute the app in front on/off", "Sound", KnobOnly: true),
         new("rewind", "Rewind", "Sound", KnobOnly: true),
         new("forward", "Fast-forward", "Sound", KnobOnly: true),
+        new("timemore", "Timer: more minutes", "Lighting", KnobOnly: true),
+        new("timeless", "Timer: fewer minutes", "Lighting", KnobOnly: true),
+        new("knobtimer", "Timer start/stop", "Lighting", KnobOnly: true),
     ];
 
     /// <summary>What one click of the knob changes an app's volume by: the same as Windows' own volume.</summary>
@@ -107,6 +110,9 @@ public static class AppActions
                 "knobmute" => FrontIsSilent(Front) ? WindowsVolume(0) : MuteFront(),
                 "rewind" => Seek(-1),
                 "forward" => Seek(+1),
+                "timemore" => TurnTimer(+1),
+                "timeless" => TurnTimer(-1),
+                "knobtimer" => Timer(_knobMinutes.ToString()),
                 "mutefront" => MuteFront(),
                 "muteapp" => MuteApp(setting),
                 "voice" => NextVoiceSource(),
@@ -418,6 +424,26 @@ public static class AppActions
         live.StartTimer(TimeSpan.FromMinutes(m));
         return $"⏱ Timer: {m} min";
     }
+
+    /// <summary>The minutes set with the knob, for its next press.</summary>
+    private static int _knobMinutes = 25;
+    private static (int Turn, long At) _lastTimerTurn;
+
+    /// <summary>One click of the knob: sets the minutes, or changes the time left while the timer runs.</summary>
+    private static string TurnTimer(int turn)
+    {
+        if (Active.Live is not { } live) return "Live lighting isn't available on this keyboard";
+        long now = Environment.TickCount64;
+        bool fast = _lastTimerTurn.Turn == turn && now - _lastTimerTurn.At < 70;
+        _lastTimerTurn = (turn, now);
+        if (live.ChangeTimer(TimeSpan.FromMinutes(turn * (fast ? 5 : 1))) is { } left) return $"⏱ {Math.Ceiling(left.TotalMinutes - 0.01):0} min left";
+        _knobMinutes = NextMinutes(_knobMinutes, turn, fast);
+        return $"⏱ {_knobMinutes} min · press to start";
+    }
+
+    /// <summary>One minute more or less; turned fast, the next multiple of five. From 1 minute to 3 hours.</summary>
+    internal static int NextMinutes(int minutes, int turn, bool fast) =>
+        Math.Clamp(!fast ? minutes + turn : turn > 0 ? (minutes / 5 + 1) * 5 : ((minutes + 4) / 5 - 1) * 5, 1, 180);
 
     private static string? Lock()
     {

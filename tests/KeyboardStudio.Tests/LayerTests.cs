@@ -20,6 +20,7 @@ internal static class LayerTests
         ("Layers: held remapped keys repeat; ReleaseAll lets go", RepeatAndReleaseAll),
         ("Layers: locking or sleeping doesn't leave a key held", LockLosesReleases),
         ("Knob: rewind / fast-forward stays inside the song", Seeking),
+        ("Knob: setting the timer", KnobTimer),
         ("Layers: settings survive settings.json", SettingsRoundTrip),
         ("Layers: hold keys and the double tap", HoldKeysOnly),
         ("Layers: an older stay-on key becomes a hold key", OldStayOnKey),
@@ -405,6 +406,20 @@ internal static class LayerTests
         core.SetLocked(2);
         core.ReleaseAll();
         Check.Eq(2, core.ActiveLayer, "a layer that stays on is kept");
+    }
+
+    private static void KnobTimer()
+    {
+        static int Next(int m, int turn, bool fast) => KeyboardStudio.Services.AppActions.NextMinutes(m, turn, fast);
+        Check.Eq(26, Next(25, 1, false), "one more");
+        Check.Eq(30, Next(26, 1, true), "fast: up to the next five");
+        Check.Eq(25, Next(26, -1, true), "fast: down to the five below");
+        Check.Eq(20, Next(25, -1, true), "fast from a five");
+        Check.Eq(1, Next(3, -1, true), "at least a minute");
+        Check.Eq(1, Next(1, -1, false), "not below a minute");
+        Check.Eq(5, Next(1, 1, true), "fast from the bottom");
+        Check.Eq(180, Next(180, 1, true), "three hours at most");
+        Outputs(Knob.Move("timer", 0), "press = start/stop", new AppActionKey("knobtimer", true), new AppActionKey("knobtimer", false));
     }
 
     private static void Seeking()
