@@ -35,8 +35,13 @@ public sealed record KeyboardModel
 
     public string FirmwareLightsIntro { get; init; } = "";
     public IReadOnlyList<FirmwareCombo> FirmwareCombos { get; init; } = [];
-    /// <summary>HID codes of the keys whose Fn job the firmware always does, whatever the Fn layer says: not offered for Fn remaps.</summary>
-    public IReadOnlyList<int> FnFixedKeys { get; init; } = [];
+    /// <summary>
+    /// Keys (HID code) the firmware uses together with Fn, and for what. It does that job even with a Fn remap on the key,
+    /// and most have no other control, so they are not offered for Fn remaps.
+    /// </summary>
+    public IReadOnlyDictionary<int, string> FnFixedKeys { get; init; } = new Dictionary<int, string>();
+    /// <summary>Fn combinations another version's manual lists, not confirmed on this one: remaps are allowed, with a note.</summary>
+    public IReadOnlyDictionary<int, string> FnMaybeUsed { get; init; } = new Dictionary<int, string>();
     /// <summary>How to reset the keyboard to factory settings, if the manual documents it.</summary>
     public string? FactoryReset { get; init; }
     /// <summary>The real-time lighting stream (opcode 0x20, <see cref="RealtimeFrame"/>) was traced in this model's stock driver build.</summary>
@@ -100,8 +105,22 @@ public sealed record KeyboardModel
             new("Fn + knob", "Knob: screen menu ↔ volume (knob light on = volume)"),
             new("Fn + Esc 3 s", "Factory reset"),
         ],
-        // 1-5 switch the connection (Bluetooth, 2.4G, cable), also with a Fn remap on them (seen on the keyboard).
-        FnFixedKeys = [0x1E, 0x1F, 0x20, 0x21, 0x22],
+        // 1-5 were seen on the keyboard (they switch the connection even with a Fn remap on them), the rest is from the manual.
+        FnFixedKeys = new Dictionary<int, string>
+        {
+            [0x1E] = "connection", [0x1F] = "connection", [0x20] = "connection", [0x21] = "connection", [0x22] = "connection",
+            [0x29] = "factory reset",
+            [0x2B] = "backlight color", [0x31] = "backlight effect",
+            [0x52] = "backlight brightness", [0x51] = "backlight brightness", [0x50] = "backlight speed", [0x4F] = "backlight speed",
+            [0xE1] = "light bar effect", [0xE0] = "light bar speed", [0xE2] = "light bar brightness", [0x1D] = "light bar color",
+            [0xE5] = "side light effect", [0xE4] = "side light speed", [0xE6] = "side light brightness", [0x38] = "side light color",
+        },
+        // From the Epomaker F108 Pro guide.
+        FnMaybeUsed = new Dictionary<int, string>
+        {
+            [0x3F] = "backlight brightness", [0x40] = "previous track", [0x41] = "play/pause", [0x42] = "next track",
+            [0x43] = "mute", [0x44] = "volume down", [0x45] = "volume up", [0xE3] = "Win key lock",
+        },
         FactoryReset = "Holding Fn + Esc for 3 s resets the keyboard to factory settings.",
         // Traced in the AULA F108 Pro driver 1.0.0.1 (0x432920 / 0x427fe0, transport 0x44efb0).
         RealtimeLighting = true,

@@ -83,7 +83,7 @@ public static partial class StockImporter
             int v1 = int.Parse(r[3]), v2 = int.Parse(r[4]), v3 = int.Parse(r[5]);
             var key = layout.Keys.FirstOrDefault(k => k.Code == code);
             var action = ConvertStock(type, v1, v2, v3, macroIds);
-            if (key is null || action is null || fn == 1 && model.FnFixedKeys.Contains(code))
+            if (key is null || action is null || fn == 1 && model.FnFixedKeys.ContainsKey(code))
             {
                 result.Skipped.Add($"{(fn == 1 ? "Fn+" : "")}{key?.Name ?? $"key 0x{code:X2}"}: {r[6]}");
                 continue;

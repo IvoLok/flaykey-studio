@@ -56,9 +56,9 @@ public partial class KeysPage : UserControl
 
     private Dictionary<int, KeyAction> Map => _layer == KeyMapLayer.Fn ? App.Device.KeyMapFn : App.Device.KeyMapTop;
 
-    /// <summary>The keyboard does this Fn combination itself, so a remap would do nothing.</summary>
+    /// <summary>The keyboard uses this Fn combination itself, also with a remap on it.</summary>
     private static bool Fixed(KeyMapLayer layer, LayoutKey? key) =>
-        layer == KeyMapLayer.Fn && key is not null && App.Model.FnFixedKeys.Contains(key.Code);
+        layer == KeyMapLayer.Fn && key is not null && App.Model.FnFixedKeys.ContainsKey(key.Code);
 
     private IReadOnlyList<string> MacroNames => App.Device.Macros.Select((m, i) => $"{i}: {m.Name}").ToList();
 
@@ -108,7 +108,8 @@ public partial class KeysPage : UserControl
         if (isFixed) PickHint.Visibility = Visibility.Collapsed;
         else PickHint.ClearValue(VisibilityProperty);
         KeyTitle.Text = _layer == KeyMapLayer.Fn ? $"Fn + {key.Name}" : key.Name;
-        KeyHint.Text = isFixed ? "The keyboard uses Fn + 1–5 to switch its connection, so they can't be remapped. Pick another key."
+        KeyHint.Text = isFixed ? $"The keyboard uses this one itself ({App.Model.FnFixedKeys[key.Code]}), so it can't be remapped. Pick another key."
+            : _layer == KeyMapLayer.Fn && App.Model.FnMaybeUsed.TryGetValue(key.Code, out var use) ? $"The keyboard may already use this one ({use}). Try your remap after sending it."
             : _layer == KeyMapLayer.Fn
             ? "Normal function: whatever the firmware does with Fn + this key."
             : $"Normal function: {key.Name}.";

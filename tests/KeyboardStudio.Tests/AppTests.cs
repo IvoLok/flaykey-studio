@@ -12,7 +12,7 @@ internal static class AppTests
     public static IEnumerable<(string Name, Action Run)> All() =>
     [
         ("new versions: tags, junk answers and the daily check", NewVersions),
-        ("remaps: Fn + 1-5 are the F108 Pro's own keys", FnFixedKeys),
+        ("remaps: the F108 Pro's own Fn keys are kept free", FnFixedKeys),
         ("setup file: export and import round trip", SetupRoundTrip),
         ("setup file: refuses keys this keyboard doesn't have", SetupStrictKeys),
         ("setup file: refuses another keyboard's setup", SetupOtherModel),
@@ -948,8 +948,12 @@ internal static class AppTests
 
     private static void FnFixedKeys()
     {
-        var keys = Sonix.Keyboard.Layout.KeyboardLayout.Load(KeyboardModel.F108Pro).Keys.Where(k => KeyboardModel.F108Pro.FnFixedKeys.Contains(k.Code)).Select(k => k.Name).ToList();
-        Check.Eq("!1 @2 #3 $4 %5", string.Join(" ", keys), "the number row 1-5, not the number pad");
+        var model = KeyboardModel.F108Pro;
+        var keys = Sonix.Keyboard.Layout.KeyboardLayout.Load(model).Keys;
+        string Names(IReadOnlyDictionary<int, string> d) => string.Join(" ", keys.Where(k => d.ContainsKey(k.Code)).Select(k => k.Name));
+        Check.Eq("Esc !1 @2 #3 $4 %5 Tab |\\ Shift Z /? Shift ↑ Ctrl Alt Alt Ctrl ← ↓ →", Names(model.FnFixedKeys), "blocked, each once");
+        Check.Eq("F6 F7 F8 F9 F10 F11 F12 Win", Names(model.FnMaybeUsed), "allowed with a note");
+        Check.True(!model.FnFixedKeys.Keys.Intersect(model.FnMaybeUsed.Keys).Any(), "in one list only");
         Check.Eq(0, KeyboardModel.Ak980.FnFixedKeys.Count, "AK980: not known, nothing blocked");
     }
 }
