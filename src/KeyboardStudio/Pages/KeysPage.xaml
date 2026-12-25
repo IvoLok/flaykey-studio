@@ -9,6 +9,16 @@
             <TextBlock Style="{StaticResource PageHint}" TextWrapping="Wrap"
                        Text="Give any key a new job, alone or with Fn. Stored in the keyboard, so it works on any computer."/>
 
+            <!-- The same picker as on Macros: remaps and macros switch together. -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="16,12">
+                <WrapPanel>
+                    <TextBlock Text="Profile" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="KeysProfileBox" Width="220" VerticalAlignment="Center" SelectionChanged="KeysProfile_Changed"
+                              AutomationProperties.AutomationId="keys-profile" AutomationProperties.Name="Keys and macros profile"/>
+                    <TextBlock x:Name="ProfileState" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold"/>
+                </WrapPanel>
+            </Border>
+
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition/>

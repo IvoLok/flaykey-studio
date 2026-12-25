@@ -456,12 +456,19 @@ public partial class MacrosPage : UserControl
     private bool AskToSave(string leaving)
     {
         if (!App.Device.MacrosUnsaved) return true;
-        var answer = MessageBox.Show(Window.GetWindow(this), $"Save the macro changes in “{App.Device.ActiveKeyProfile}” first?\n\nNo leaves that profile as it was saved.",
-            "FlayKey Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Cancel) return false;
-        if (answer == MessageBoxResult.Yes) App.Device.SaveMacros();
-        Status.Text = answer == MessageBoxResult.Yes ? $"Saved the changes in “{leaving}”." : "";
+        if (AskToSaveMacros(Window.GetWindow(this)) is not bool saved) return false;
+        Status.Text = saved ? $"Saved the changes in “{leaving}”." : "";
         return true;
+    }
+
+    /// <summary>Asks about unsaved macros and saves them on Yes. True: saved, false: left as they were, null: cancelled.</summary>
+    internal static bool? AskToSaveMacros(Window? owner)
+    {
+        var answer = MessageBox.Show(owner!, $"Save the macro changes in “{App.Device.ActiveKeyProfile}” first?\n\nNo leaves that profile as it was saved.",
+            "FlayKey Studio", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Cancel) return null;
+        if (answer == MessageBoxResult.Yes) App.Device.SaveMacros();
+        return answer == MessageBoxResult.Yes;
     }
 
     private async void KeysProfile_Changed(object sender, SelectionChangedEventArgs e)

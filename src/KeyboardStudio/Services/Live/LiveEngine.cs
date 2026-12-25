@@ -43,7 +43,7 @@ public sealed partial class LiveEngine : IDisposable
         _minY = _keys.Min(k => k.Y + k.H / 2f);
         _maxY = _keys.Max(k => k.Y + k.H / 2f);
         _cfg = device.Settings.Live;
-        _effectOn = _cfg.StartWithApp && _cfg.Effect != LiveEffect.Off;
+        _effectOn = device.Settings.LivePlaysOnStart();
         device.Settings.LivePlaying = _effectOn;
         // A lighting profile with its own live effect was loaded: play it (or stop) as that profile keeps it.
         DeviceSettings.LiveLookLoaded += s =>
@@ -69,8 +69,10 @@ public sealed partial class LiveEngine : IDisposable
         get => _effectOn;
         set
         {
+            bool changed = _effectOn != value;
             _effectOn = value;
             _device.Settings.LivePlaying = value;
+            if (changed) _device.Settings.Save(); // the next start goes on from here, also after a crash or a shutdown
         }
     }
 
@@ -257,13 +259,17 @@ public sealed partial class LiveEngine : IDisposable
     {
         try
         {
-            return _device.Settings.KeyMapTop.Keys.ToArray();
+            return RemappedOn(_device.Settings);
         }
         catch (InvalidOperationException)
         {
             return [];
         }
     }
+
+    /// <summary>The keys remapped on the keyboard, not changes that weren't sent yet (the app's own remaps if it isn't known what the keyboard holds).</summary>
+    internal static int[] RemappedOn(DeviceSettings s) =>
+        (s.OnKeyboard.KeyMapTop ?? s.KeyMapTop).Where(kv => !kv.Value.IsDefault).Select(kv => kv.Key).ToArray();
 
     /// <summary>Effects that make sense as a still picture (music and starlight depend on what happened before).</summary>
     public static bool CanSnapshot(LiveEffect e) => e is LiveEffect.RainbowWave or LiveEffect.Breathing or LiveEffect.Ripples;

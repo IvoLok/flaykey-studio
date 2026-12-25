@@ -29,7 +29,7 @@ public sealed class FlareKeyButton : Button
         Padding = new Thickness(10, 3, 10, 3);
         MinWidth = 0;
         AutomationProperties.SetName(this, $"Key for {flare.Name}");
-        Click += (_, _) => OnClick();
+        Click += (_, _) => PickOrMenu();
         Refresh();
     }
 
@@ -68,7 +68,7 @@ public sealed class FlareKeyButton : Button
             : string.Join("\n", keys.Select(k => Label(k.Layer, k.Code))) + (S.Enabled ? "" : "\nLayers are off: turn them on on the Layers page for the key to work.");
     }
 
-    private void OnClick()
+    private void PickOrMenu()
     {
         var keys = Assigned();
         if (keys.Count == 0)

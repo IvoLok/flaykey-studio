@@ -20,15 +20,15 @@ FlayKey Studio is built and tested on the AULA F108 Pro only. The AJAZZ AK980 V2
 
 The app asks GitHub once a day whether a newer version is out and shows a Download button if so. Nothing installs by itself, and Settings → Updates turns it off.
 
-Nothing is sent to a keyboard when the app starts unless you turn that on. Coming from the stock app or AK980/F108 Studio, the first start imports your remaps, macros and animations.
+Nothing is stored on a keyboard when the app starts unless you turn that on. Coming from the stock app or AK980/F108 Studio, the first start imports your remaps, macros and animations.
 
 ## Features
 
 - **Effects:** all 19 built-in effects with their own controls, presets and lighting profiles.
 - **Per-key colors:** paint the real layout live, saved layouts, color palettes with gradients, zones (your own zone shapes too), rows and scatter.
-- **Live lighting** (F108 Pro): music visualizer, animations, screen glow, typing effects, CPU load.
+- **Live lighting** (F108 Pro): music visualizer, animations, screen glow, typing effects, CPU load. It picks up where you left off when the app starts.
 - **Flares:** the keyboard reacts to what's going on: notifications, mic mute, volume, Caps Lock, Discord voice and pings, World of Warcraft keybinds, Steam downloads, PC stats, CPU temperature/voltage warnings (via HWiNFO), dimming when you're away or at night.
-- **Remap keys and macros:** on the normal and Fn layers, stored on the keyboard.
+- **Remap keys and macros:** on the normal and Fn layers, stored on the keyboard, with a profile picker on both pages to switch sets.
 - **Software layers:** five extra layers you reach by holding a key (double tap it to stay on the layer), tap/hold keys, macros, and keys that turn flares on and off. They work on the cable and in 2.4G, and nothing is written to the keyboard.
 - **The volume knob:** a job of its own on every layer: one app's volume, the app in front, previous / next track, rewind / fast-forward, a timer, zoom, scroll, undo, brightness, effects or lighting profiles.
 - **Key actions:** any layer key can mute the mic, push-to-talk, switch the sound output, change an app's volume, switch lighting profiles or effects, dim the lights, start a timer, open a program, or lock, sleep, restart or shut down the PC.

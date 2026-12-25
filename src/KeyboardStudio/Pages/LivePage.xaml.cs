@@ -188,6 +188,7 @@ public partial class LivePage : UserControl
         Status.Text = status;
         StatusDot.SetResourceReference(Shape.FillProperty, frame is null ? "Fg2" : status.StartsWith("Playing") || status.StartsWith("Showing") ? "Good" : "Warn");
         PlayButton.Content = _engine!.EffectOn ? "Stop" : "Start";
+        ShowStart();
         // The effect hotkeys change the effect while the page is open: show it.
         var playing = _engine.Settings.Effect;
         if (_effectButtons.FirstOrDefault(b => b.IsChecked == true)?.Tag is LiveEffect shown && shown != playing
@@ -466,9 +467,18 @@ public partial class LivePage : UserControl
         ProfileBox.Refresh();
     }
 
+    /// <summary>"Start with app" is only a choice when the lighting profile keeps no effect of its own.</summary>
+    private void ShowStart()
+    {
+        bool profile = _device.Settings.ProfileKeepsLive;
+        StartWithAppBox.IsEnabled = !profile;
+        StartHint.Visibility = profile ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>Shows only the controls the chosen effect uses.</summary>
     private void UpdateControls()
     {
+        ShowStart();
         var s = Read();
         bool music = s.Effect == LiveEffect.Music;
         MusicOptions.Visibility = music ? Visibility.Visible : Visibility.Collapsed;

@@ -143,6 +143,23 @@ public sealed partial class LiveEngine
         return _preview;
     }
 
+    /// <summary>What the keyboard shows by itself, as far as the app knows: the per-key colors stored on it, or a reading of it. Null if neither.</summary>
+    private Dictionary<int, (byte R, byte G, byte B)>? StoredColors()
+    {
+        if (StoredColors(_device.Settings.OnKeyboard, _keys.Select(k => k.Led)) is { } stored) return stored;
+        return OwnColorsValid ? _keys.Select(k => k.Led).Distinct().ToDictionary(led => led, led => _ownColors!.GetValueOrDefault(led).ToBytes()) : null;
+    }
+
+    /// <summary>The per-key colors of <paramref name="onKeyboard"/> at their brightness (keys without one are dark), or null if it holds an effect.</summary>
+    internal static Dictionary<int, (byte R, byte G, byte B)>? StoredColors(KeyboardSetup onKeyboard, IEnumerable<int> leds)
+    {
+        if (onKeyboard is not { Lighting: LightingKind.PerKey, PerKeyColors: { } colors }) return null;
+        double level = Math.Clamp(onKeyboard.PerKeyBrightness ?? LightSettings.MaxLevel, 0, LightSettings.MaxLevel) / (double)LightSettings.MaxLevel;
+        return leds.Distinct().ToDictionary(led => led, led =>
+            colors.TryGetValue(led, out var hex) && KeyboardSetup.TryParseColor(hex, out var c)
+                ? (new Rgb(c.R / 255.0, c.G / 255.0, c.B / 255.0) * level).ToBytes() : ((byte)0, (byte)0, (byte)0));
+    }
+
     private void EnsureBase(Dictionary<int, Rgb> colors, bool onKeyboard = false)
     {
         if (colors.Count > 0) return;

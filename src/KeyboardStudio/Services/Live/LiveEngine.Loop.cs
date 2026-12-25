@@ -31,6 +31,7 @@ public sealed partial class LiveEngine
         string? currentLanguage = null;
         var heartbeat = Stopwatch.StartNew();
         var colors = new Dictionary<int, Rgb>();
+        bool leftOwnColors = false;
 
         while (_running)
         {
@@ -440,8 +441,19 @@ public sealed partial class LiveEngine
                     // already at its own brightness.
                     byte factor = effect ? (byte)Math.Clamp(cfg.Brightness * 255 / 100, 0, 255) : (byte)255;
                     var service = _device.Service;
+                    if (!service.LiveHeld) leftOwnColors = false;
                     if (!service.IsConnected) status = service.IsWireless ? "Live lighting needs the USB cable (the keyboard is in 2.4G mode)." : "Keyboard not connected by USB.";
                     else if (service.IsBusy) status = "Paused while the keyboard is busy.";
+                    else if (service.LiveHeld)
+                    {
+                        status = "Paused while Remap keys is open.";
+                        // The keyboard keeps showing the last frame for about 5 s: make that its own colors, so the lights
+                        // seem to stop at once. Once is enough; a frame it didn't take is tried again.
+                        if (!leftOwnColors)
+                            leftOwnColors = StoredColors() is not { } stored
+                                || service.SendLiveFrame(RealtimeFrame.Encode(stored.OrderBy(kv => kv.Key), 255), out timing, out _, last: true);
+                    }
+                    else if (service.LivePaused) status = "Paused while keys or macros are saved.";
                     else
                     {
                         long s0 = clock.ElapsedMilliseconds;

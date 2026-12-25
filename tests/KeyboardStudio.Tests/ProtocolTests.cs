@@ -213,6 +213,7 @@ internal static class ProtocolTests
         var seq = hid.Sequence();
         Check.Eq($"set 04 19 | get | set 04 15 00 00 00 00 00 00 {pages:X2} | get", string.Join(" | ", seq.Take(4)), "19, then 15 with the page count, no 04 18");
         Check.Eq("set 04 02 | get", string.Join(" | ", seq.Skip(4 + pages)), "commit");
+        Check.Eq($"1 macros, {pages} packets; 19: 01, 15: 01, 02: FF", kb.LastMacroReplies, "the keyboard's replies are kept for the log");
         Check.Bytes(image, hid.Sent().Skip(2).Take(pages).SelectMany(p => p).ToArray(), "data packets are the macro image");
     }
 

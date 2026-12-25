@@ -160,8 +160,8 @@ public static class DiscordPings
                     capture = voicePid == 0 ? null : new LoopbackCapture(voicePid);
                     capturePid = voicePid;
                 }
-                bool captured = capture is not null && capture.Pull();
-                if (captured)
+                bool captured = capture?.Pull() == true;
+                if (captured && capture is not null)
                 {
                     capture.Latest(samples);
                     voicePeak = pingSounding ? 0 : samples.Max(Math.Abs); // a message sound isn't someone talking

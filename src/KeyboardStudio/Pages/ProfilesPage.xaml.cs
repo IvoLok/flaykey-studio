@@ -79,6 +79,7 @@ public partial class ProfilesPage : UserControl
                 {
                     SectionState.Sent => "✓ On the keyboard",
                     SectionState.NotSent => "● Changed here, not sent yet",
+                    SectionState.NotOnAKey => "Nothing to send: the changed macros aren't on a key",
                     _ => "Unknown: not sent since backups were added",
                 },
             };

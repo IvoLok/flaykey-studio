@@ -31,6 +31,8 @@ public enum SectionState
     Sent,
     /// <summary>Changed in the app but not written yet.</summary>
     NotSent,
+    /// <summary>Macros only: the ones that differ aren't on a key, so there is nothing to send.</summary>
+    NotOnAKey,
     /// <summary>Not written by this version yet, so the app can't tell what the keyboard holds.</summary>
     Unknown,
 }
@@ -139,6 +141,55 @@ public sealed class KeyboardSetup
                 Options = c.Options;
                 break;
         }
+    }
+
+    /// <summary>
+    /// The sections to write, with the macros added when the keys being written play macros. Senders often pass only what
+    /// changed, so macros this setup doesn't have are taken from <paramref name="onKeyboard"/>.
+    /// </summary>
+    public List<SetupSection> WithMacrosForKeys(List<SetupSection> sections, KeyboardSetup onKeyboard)
+    {
+        if (!sections.Contains(SetupSection.Keys) || sections.Contains(SetupSection.Macros)) return sections;
+        if (!KeyMapTop!.Values.Concat(KeyMapFn!.Values).Any(a => a.Kind == KeyActionKind.Macro)) return sections;
+        if (!Has(SetupSection.Macros)) CopySection(onKeyboard, SetupSection.Macros);
+        if (!Has(SetupSection.Macros)) return sections; // nothing known to send
+        return SendOrder.Where(s => s == SetupSection.Macros || sections.Contains(s)).ToList();
+    }
+
+    /// <summary>
+    /// Every macro this setup's keys play is on the keyboard already. A macro no key plays does nothing there, so it is no
+    /// reason to write. Without keys in this setup the keyboard's own count; if those aren't known either: false.
+    /// </summary>
+    public bool PlayedMacrosOn(KeyboardSetup onKeyboard)
+    {
+        var keys = Has(SetupSection.Keys) ? this : onKeyboard;
+        if (Macros is null || !keys.Has(SetupSection.Keys)) return false;
+        return keys.KeyMapTop!.Values.Concat(keys.KeyMapFn!.Values)
+            .Where(a => a.Kind == KeyActionKind.Macro).Select(a => a.MacroIndex).Distinct()
+            .All(slot => onKeyboard.Macros is { } there && slot >= 0 && slot < Macros.Count && slot < there.Count
+                         && MacrosFingerprint([Macros[slot]]) == MacrosFingerprint([there[slot]]));
+    }
+
+    /// <summary>
+    /// Why the keys and macros the keyboard would hold after writing <paramref name="sections"/> aren't safe, or null.
+    /// A key must never play a macro that is empty or missing: the F108 Pro dropped off USB again and again with one
+    /// (2026-12-25).
+    /// </summary>
+    public string? MacroKeyProblem(IReadOnlyCollection<SetupSection> sections, KeyboardSetup onKeyboard, KeyboardLayout layout)
+    {
+        if (!sections.Contains(SetupSection.Keys) && !sections.Contains(SetupSection.Macros)) return null;
+        var keys = sections.Contains(SetupSection.Keys) ? this : onKeyboard;
+        var macros = (sections.Contains(SetupSection.Macros) ? this : onKeyboard).Macros;
+        if (!keys.Has(SetupSection.Keys) || macros is null) return null; // unknown: nothing to check against
+        foreach (var (map, prefix) in new[] { (keys.KeyMapTop!, ""), (keys.KeyMapFn!, "Fn + ") })
+            foreach (var (index, a) in map)
+            {
+                if (a.Kind != KeyActionKind.Macro) continue;
+                string key = prefix + (layout.ByIndex(index)?.Name ?? $"key {index}");
+                if (a.MacroIndex < 0 || a.MacroIndex >= macros.Count) return $"{key} plays a macro that doesn't exist. Pick another one for it.";
+                if (macros[a.MacroIndex].Steps.Count == 0) return $"“{macros[a.MacroIndex].Name}” is empty and {key} plays it. Add steps to it or take it off the key.";
+            }
+        return null;
     }
 
     public KeyboardSetup Clone() => JsonSerializer.Deserialize<KeyboardSetup>(JsonSerializer.Serialize(this, Json), Json)!;

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using KeyboardStudio.Services;
 using Sonix.Keyboard;
 using Sonix.Keyboard.Layout;
 using KeyboardStudio.Controls;
@@ -31,12 +32,16 @@ public partial class KeysPage : UserControl
     /// <summary>Stock play-mode names (strings 242..247) in combo order.</summary>
     private static readonly string[] PlayModes = ["Play once", "Play several times", "Stop when the key is pressed again", "Play while held (release to stop)", "Click to play"];
 
-    private KeyMapLayer _layer = KeyMapLayer.Top;
+    /// <summary>The layer shown last: switching profiles rebuilds the page, which then stays on it.</summary>
+    private static KeyMapLayer _lastLayer = KeyMapLayer.Top;
+    private KeyMapLayer _layer = _lastLayer;
     private LayoutKey? _key;
     private bool _loading;
     private bool _capturing;
     private byte _pendingModifier;
     private Button? _captureButton;
+    private readonly KeyboardService _keyboard = App.Keyboard;
+    private Window? _window;
 
     public KeysPage()
     {
@@ -44,14 +49,89 @@ public partial class KeysPage : UserControl
         foreach (var (label, layer) in new[] { ("Normal", KeyMapLayer.Top), ("While Fn is held", KeyMapLayer.Fn) })
         {
             var rb = new RadioButton { Content = label, GroupName = "layer", Style = (Style)FindResource("Segment"), IsChecked = layer == _layer, Tag = layer };
-            rb.Checked += (_, _) => { _layer = (KeyMapLayer)rb.Tag; StopCapture(); Refresh(); if (_key is not null) Select(_key); };
+            rb.Checked += (_, _) => { _layer = _lastLayer = (KeyMapLayer)rb.Tag; StopCapture(); Refresh(); if (_key is not null) Select(_key); };
             LayerPanel.Children.Add(rb);
         }
         foreach (var (label, _) in Kinds) KindBox.Items.Add(label);
         Board.KeyClicked += Select;
         if (App.Model.FactoryReset is { } reset) ApplyHint.Text += " " + reset;
-        IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) Refresh();
+            if (_window is not null) _window.StateChanged -= OnWindowState;
+            _window = IsVisible ? Window.GetWindow(this) : null;
+            if (_window is not null) _window.StateChanged += OnWindowState;
+            HoldLights();
+            DeviceSettings.Saved -= OnSaved;
+            _keyboard.StatusChanged -= ShowProfileState;
+            if (!IsVisible) return;
+            DeviceSettings.Saved += OnSaved;
+            _keyboard.StatusChanged += ShowProfileState;
+            ShowProfile();
+        };
         Refresh();
+    }
+
+    // ------------------------------------------------------------ profile
+
+    private void OnSaved(DeviceSettings s)
+    {
+        if (s == App.Device) ShowProfileState();
+    }
+
+    private void ShowProfile()
+    {
+        var s = App.Device;
+        bool was = _loading;
+        _loading = true;
+        KeysProfileBox.Items.Clear();
+        foreach (var p in s.ProfilesOf(ProfileKind.Keys)) KeysProfileBox.Items.Add(new ComboBoxItem { Content = p.Name, Tag = p.Name });
+        if (KeysProfileBox.Items.Count == 0) KeysProfileBox.Items.Add(new ComboBoxItem { Content = "(none yet)", Tag = null, IsEnabled = false });
+        KeysProfileBox.SelectedItem = KeysProfileBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == s.ActiveKeyProfile);
+        _loading = was;
+        ShowProfileState();
+    }
+
+    /// <summary>Whether the keyboard has this profile's keys and macros yet.</summary>
+    private void ShowProfileState()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(ShowProfileState);
+            return;
+        }
+        bool busy = _keyboard.IsBusy;
+        bool notSent = App.Device.NotSent().Any(x => x is SetupSection.Keys or SetupSection.Macros);
+        KeysProfileBox.IsEnabled = !busy;
+        ProfileState.Text = busy ? "Working…" : notSent ? "● Not on the keyboard yet" : "✓ On the keyboard";
+        ProfileState.SetResourceReference(TextBlock.ForegroundProperty, busy ? "Fg2" : notSent ? "Warn" : "Good");
+    }
+
+    private async void KeysProfile_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || KeysProfileBox.SelectedItem is not ComboBoxItem { Tag: string name } || name == App.Device.ActiveKeyProfile) return;
+        StopCapture();
+        var device = App.Devices.FirstOrDefault(d => d.Settings == App.Device);
+        if (device is null || App.Device.Find(ProfileKind.Keys, name) is not { } target
+            || App.Device.MacrosUnsaved && MacrosPage.AskToSaveMacros(Window.GetWindow(this)) is null)
+        {
+            ShowProfile();
+            return;
+        }
+        // Rebuilds this page (ProfileManager.DataReplaced); the new one shows how the sending goes.
+        await ProfileManager.SwitchAsync(device, target);
+    }
+
+    private void OnWindowState(object? sender, EventArgs e) => HoldLights();
+
+    /// <summary>Live lights are off while this page is open: the keyboard only stores keys a few seconds after the last live frame.</summary>
+    private void HoldLights()
+    {
+        if (Shown()) _keyboard.HoldLive(this);
+        // A moment later: when a profile switch rebuilds the page, the new one takes over and no live frame slips in between.
+        else Dispatcher.BeginInvoke(() => { if (!Shown()) _keyboard.ReleaseLive(this); }, System.Windows.Threading.DispatcherPriority.Background);
+
+        bool Shown() => IsVisible && _window?.WindowState != WindowState.Minimized;
     }
 
     private Dictionary<int, KeyAction> Map => _layer == KeyMapLayer.Fn ? App.Device.KeyMapFn : App.Device.KeyMapTop;

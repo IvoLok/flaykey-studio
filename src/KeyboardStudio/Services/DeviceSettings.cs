@@ -95,9 +95,33 @@ public sealed class DeviceSettings
     /// <summary>Live lighting choices (not part of profiles: nothing of it is stored on the keyboard).</summary>
     public KeyboardStudio.Services.Live.LiveSettings Live { get; set; } = new();
 
-    /// <summary>Whether the live effect is playing now (kept by the engine; not saved: the engine starts from Start with app).</summary>
+    /// <summary>Whether the live effect is playing now (kept by the engine).</summary>
     [JsonIgnore]
-    public bool LivePlaying { get; set; }
+    public bool LivePlaying
+    {
+        get => _livePlaying;
+        set
+        {
+            _livePlaying = value;
+            LiveWasPlaying = value;
+        }
+    }
+    private bool _livePlaying;
+
+    /// <summary>What <see cref="LivePlaying"/> was when the settings were last saved, for the next start (null: from before this was kept).</summary>
+    public bool? LiveWasPlaying { get; set; }
+
+    /// <summary>The lighting profile in use keeps a live effect: Start with app has no say then.</summary>
+    [JsonIgnore]
+    public bool ProfileKeepsLive => ActiveOf(ProfileKind.Lighting)?.Setup.Live is not null;
+
+    /// <summary>
+    /// Whether the live effect plays when the app starts: if it did when the app closed. Otherwise the profile's effect
+    /// stays off, and without one in the profile Start with app decides.
+    /// </summary>
+    public bool LivePlaysOnStart() =>
+        Live.Effect != KeyboardStudio.Services.Live.LiveEffect.Off
+        && (ActiveOf(ProfileKind.Lighting)?.Setup.Live is { } look ? LiveWasPlaying ?? look.On : LiveWasPlaying == true || Live.StartWithApp);
 
     /// <summary>A profile's live effect was loaded (switch, undo): the engine and the Live tab pick it up.</summary>
     public static event Action<DeviceSettings>? LiveLookLoaded;
@@ -354,6 +378,12 @@ public sealed class DeviceSettings
     public SectionState StateOf(SetupSection s, KeyboardSetup? current = null)
     {
         current ??= CurrentSetup();
+        var state = WholeStateOf(s, current);
+        return s == SetupSection.Macros && state == SectionState.NotSent && current.PlayedMacrosOn(OnKeyboard) ? SectionState.NotOnAKey : state;
+    }
+
+    private SectionState WholeStateOf(SetupSection s, KeyboardSetup current)
+    {
         if (OnKeyboard.Has(s)) return OnKeyboard.Fingerprint(s) == current.Fingerprint(s) ? SectionState.Sent : SectionState.NotSent;
         // Older settings files only have hashes for keys and macros.
         return s switch

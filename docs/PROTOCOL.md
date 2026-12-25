@@ -40,6 +40,8 @@ Key entries (stock 0x418030 / 0x4183e0; all zero = firmware default). A layer wr
 | `06 SLOT MODE COUNT` | macro: MODE 0 once, 1 COUNT times (1–255), 2 until pressed again, 3 while held, 4 click to play |
 | `07 K1 K2 K3` | up to three keys pressed together |
 
+After live frames (`04 20`) the keyboard needs a break before keys or macros are written: up to 4 s after the last frame every command is still acknowledged but the remap isn't used, after 5 s it works (F108 Pro, verified, 3 out of 3; saving twice or reading the colors back first doesn't help).
+
 The stock apps' "open program", "open website" and "send text" functions only work while they run, so they are not offered. Keys that have their own firmware Fn function may ignore a Fn-layer remap (seen with Fn+Home on the AK980).
 
 Macro image (stock 0x42d820): a 100 × 4-byte directory (macro offset LE16 + `00 00`; `FF FF FF FF` for an empty macro), then from offset 400 one record per macro: event count LE16, 6 × `00`, events. Each recorded step becomes two 4-byte events: `00 00 CODE TYPE` (TYPE `B0` key down, `30` key up, `90` mouse down, `10` mouse up; CODE is the HID usage or the mouse button mask) and `MS_LO MS_HI 00 50`, the pause after it (at least 10 ms). PAGES = size / 64 + 1, or + 2 when the size isn't a multiple of 64; the last two bytes are `AA 55`. The stock apps refuse more than 0xA8C bytes of (steps + macros) × 8.

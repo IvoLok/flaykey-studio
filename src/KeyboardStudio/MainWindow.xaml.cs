@@ -175,6 +175,11 @@ public partial class MainWindow : Window
             ApplyStatus.Visibility = Visibility.Collapsed;
             return;
         }
+        if (_refusedShown is not null && d.Service.Refused != _refusedShown)
+        {
+            if (ApplyStatus.Text == _refusedShown) ApplyStatus.Visibility = Visibility.Collapsed; // fixed since
+            _refusedShown = null;
+        }
         var list = SendChanges.List(notSent);
         bool save = SendChanges.UnsavedOf(d.Settings, notSent).Count > 0;
         ApplyText.Text = save ? $"Not saved or on the keyboard yet: {list}." : $"Not on the keyboard yet: {list}.";
@@ -186,12 +191,16 @@ public partial class MainWindow : Window
         ApplyBar.Visibility = Visibility.Visible;
     }
 
+    /// <summary>The refused send the bar is telling about, see <see cref="KeyboardService.Refused"/>.</summary>
+    private string? _refusedShown;
+
     private async void ApplySend_Click(object sender, RoutedEventArgs e)
     {
         ApplyStatus.Text = "Sending…";
         ApplyStatus.Visibility = Visibility.Visible;
         var result = await SendChanges.RunAsync(this, App.ActiveDevice);
         ApplyStatus.Text = result ?? "";
+        _refusedShown = result is not null && result == App.Keyboard.Refused ? result : null;
         ApplyStatus.Visibility = string.IsNullOrEmpty(result) ? Visibility.Collapsed : Visibility.Visible;
         UpdateApplyBar();
     }

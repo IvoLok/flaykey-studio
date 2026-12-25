@@ -114,7 +114,7 @@ public sealed class SonixKeyboard : IDisposable
         }
     }
 
-    private void SendCommand(byte op, byte arg = 0, int count = 0, params (int Index, byte Value)[] extra)
+    private byte[] SendCommand(byte op, byte arg = 0, int count = 0, params (int Index, byte Value)[] extra)
     {
         var p = new byte[64];
         p[0] = CmdPrefix;
@@ -123,12 +123,12 @@ public sealed class SonixKeyboard : IDisposable
         p[8] = (byte)count;
         p[9] = (byte)(count >> 8);
         foreach (var (i, v) in extra) p[i] = v;
-        SendPacket(p);
+        return SendPacket(p);
     }
 
     private void Begin() => SendCommand(OpBegin);
 
-    private void Commit() => SendCommand(OpCommit);
+    private byte[] Commit() => SendCommand(OpCommit);
 
     /// <summary>Sends packets without the GetFeature read-back (the stock app does this for data and 0xF0 apply packets).</summary>
     private void SendNoAck(ReadOnlySpan<byte> packet64)
@@ -447,15 +447,21 @@ public sealed class SonixKeyboard : IDisposable
         var data = MacroCodec.Encode(macros, out int pages);
         lock (_io)
         {
-            SendCommand(OpMacroBegin);
-            SendCommand(OpMacroData, count: pages);
+            var begin = SendCommand(OpMacroBegin);
+            var announce = SendCommand(OpMacroData, count: pages);
             Thread.Sleep(30);
             for (int i = 0; i < pages; i++)
                 SendNoAck(data.AsSpan(i * 64, 64));
             Thread.Sleep(30);
-            Commit();
+            var commit = Commit();
+            LastMacroReplies = $"{macros.Count} macros, {pages} packets; 19: {Status(begin)}, 15: {Status(announce)}, 02: {Status(commit)}";
         }
+
+        static string Status(byte[] reply) => reply.Length > 4 ? reply[4].ToString("X2") : "none";
     }
+
+    /// <summary>The keyboard's status bytes for the last <see cref="SetMacros"/> (the byte the stock transport checks for 01), for the log.</summary>
+    public string? LastMacroReplies { get; private set; }
 
     // ---------------------------------------------------------------- LCD
 

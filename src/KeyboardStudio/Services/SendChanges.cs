@@ -48,8 +48,17 @@ public static class SendChanges
         var unsaved = UnsavedOf(device.Settings, sections);
         if (unsaved.Count > 0)
             msg += $"\n\n{Cap(List(unsaved))} also get saved in {string.Join(" and ", unsaved.Select(s => $"“{device.Settings.ActiveOf(DeviceSettings.KindOf(s))!.Name}”").Distinct())}.";
-        if (MessageBox.Show(owner!, msg, "FlayKey Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return null;
+        // Keys and macros can only be stored a few seconds after the last live frame: the time spent on this question
+        // already counts. The save sets its own pause when it's done.
+        if (sections.Contains(SetupSection.Keys) || sections.Contains(SetupSection.Macros)) keyboard.PauseLive(60_000);
+        if (MessageBox.Show(owner!, msg, "FlayKey Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+        {
+            keyboard.PauseLive(0);
+            return null;
+        }
         foreach (var s in unsaved) device.Settings.SaveSection(s);
-        return await keyboard.SendSetupAsync(target, "Send changes") ? "Done. The keyboard is up to date." : keyboard.Status;
+        if (await keyboard.SendSetupAsync(target, "Send changes")) return "Done. The keyboard is up to date.";
+        keyboard.PauseLive(0);
+        return keyboard.Status;
     }
 }

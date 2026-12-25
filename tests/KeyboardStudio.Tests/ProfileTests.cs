@@ -14,6 +14,12 @@ internal static class ProfileTests
         ("Profiles: old general profiles split into lighting + shared keys, apps go to the lighting", Split),
         ("Profiles: macros go into their keys profile only on Save; Undo brings the saved ones back", MacroSave),
         ("Profiles: lighting goes into its profile only on Save; Undo brings it back", LightingSave),
+        ("Sending: keys that play macros take the macros along, also when only the keys changed", MacrosWithKeys),
+        ("Sending: a key never goes out playing an empty or missing macro", EmptyMacroKeys),
+        ("Sending: macros no key plays are not left to send", UnassignedMacros),
+        ("Live effect: starts with the app if it was playing when the app closed", LiveOnStart),
+        ("Remap keys: the last live frame is what the keyboard holds, not what the app shows", LastFrame),
+        ("Remapped keys flare: lights what is on the keyboard, not unsent changes", RemappedFlare),
         ("Palettes: gradients blend all colors, WASD gets the accent, zones and scatter use the palette", PalettePatterns),
         ("Profiles: loading a lighting profile leaves the keys alone", LoadLeavesKeys),
         ("Profiles: older profiles (no kind) are general ones", OldFiles),
@@ -27,6 +33,149 @@ internal static class ProfileTests
         s.PerKeyColors = new() { [1] = "#FF0000" };
         s.KeyMapFn = new() { [47] = new KeyAction { Kind = KeyActionKind.Key, Code = 0x04 } };
         return s;
+    }
+
+    private static void MacrosWithKeys()
+    {
+        var macro = new Macro { Name = "abc", Steps = [new(MacroAction.KeyDown, 0x04), new(MacroAction.KeyUp, 0x04)] };
+        var onKeyboard = new KeyboardSetup { Macros = [macro], KeyMapTop = new(), KeyMapFn = new() };
+        KeyboardSetup Keys(KeyAction a) => new() { KeyMapTop = new(), KeyMapFn = new() { [47] = a } };
+
+        // What the bottom bar passes: only the changed section, without the macros.
+        var target = Keys(new KeyAction { Kind = KeyActionKind.Macro });
+        var sections = target.WithMacrosForKeys([SetupSection.Keys], onKeyboard);
+        Check.Eq("Macros,Keys", string.Join(",", sections), "macros first, then the keys");
+        Check.Eq(1, target.Macros!.Count, "the macros come from what the keyboard holds");
+
+        var plain = Keys(new KeyAction { Kind = KeyActionKind.Key, Code = 0x04 });
+        Check.Eq("Keys", string.Join(",", plain.WithMacrosForKeys([SetupSection.Keys], onKeyboard)), "no macro keys: only the keys");
+        var light = Keys(new KeyAction { Kind = KeyActionKind.Macro });
+        Check.Eq("Lighting", string.Join(",", light.WithMacrosForKeys([SetupSection.Lighting], onKeyboard)), "keys not written: no macros");
+    }
+
+    private static void EmptyMacroKeys()
+    {
+        var layout = Sonix.Keyboard.Layout.KeyboardLayout.Load(KeyboardModel.F108Pro);
+        Macro Full(string n) => new() { Name = n, Steps = [new(MacroAction.KeyDown, 0x04), new(MacroAction.KeyUp, 0x04)] };
+        KeyboardSetup Setup(int slot, params Macro[] macros) => new()
+        {
+            Macros = [.. macros], KeyMapTop = new(), KeyMapFn = new() { [46] = new KeyAction { Kind = KeyActionKind.Macro, MacroIndex = slot } },
+        };
+        SetupSection[] both = [SetupSection.Macros, SetupSection.Keys];
+        var none = new KeyboardSetup();
+
+        Check.Eq<string?>(null, Setup(1, Full("A"), Full("B")).MacroKeyProblem(both, none, layout), "macros with steps are fine");
+        var empty = Setup(1, Full("A"), new Macro { Name = "B" }).MacroKeyProblem(both, none, layout);
+        Check.True(empty is not null && empty.Contains("“B”") && empty.Contains("Fn + O"), "an empty macro is refused and named with its key");
+        Check.True(Setup(2, Full("A")).MacroKeyProblem(both, none, layout) is not null, "a missing macro is refused");
+        Check.Eq<string?>(null, Setup(0, Full("A"), new Macro { Name = "B" }).MacroKeyProblem(both, none, layout), "an empty macro no key plays is fine");
+
+        // The message goes away once the key plays a macro with steps, and not before.
+        var bad = Setup(1, Full("A"), new Macro { Name = "B" });
+        string refused = "Not sent. " + empty;
+        Check.True(KeyboardService.StillRefused(refused, bad, none, KeyboardModel.F108Pro), "still empty: the message stays");
+        bad.KeyMapFn![46] = new KeyAction { Kind = KeyActionKind.Macro, MacroIndex = 0 };
+        Check.True(!KeyboardService.StillRefused(refused, bad, none, KeyboardModel.F108Pro), "another macro picked: the message goes");
+
+        // Only the macros are sent, but a key on the keyboard plays the one that was emptied.
+        var onlyMacros = new KeyboardSetup { Macros = [new Macro { Name = "A" }] };
+        Check.True(onlyMacros.MacroKeyProblem([SetupSection.Macros], Setup(0, Full("A")), layout) is not null, "emptying a macro in use is refused");
+        Check.Eq<string?>(null, onlyMacros.MacroKeyProblem([SetupSection.Lighting], Setup(0, Full("A")), layout), "lighting isn't held up by it");
+    }
+
+    private static void UnassignedMacros()
+    {
+        Macro Typing(string n, byte code) => new() { Name = n, Steps = [new(MacroAction.KeyDown, code), new(MacroAction.KeyUp, code)] };
+        KeyAction Plays(int slot) => new() { Kind = KeyActionKind.Macro, MacroIndex = slot };
+        var s = new DeviceSettings { Macros = [Typing("A", 0x04)], KeyMapFn = new() { [47] = Plays(0) } };
+        s.OnKeyboard = s.CurrentSetup();
+        string Left() => string.Join(",", s.NotSent().Where(x => x is SetupSection.Keys or SetupSection.Macros));
+
+        s.Macros.Add(Typing("B", 0x05));
+        Check.Eq("", Left(), "a new macro on no key isn't offered");
+        Check.Eq(SectionState.NotOnAKey, s.StateOf(SetupSection.Macros), "and isn't shown as on the keyboard");
+        s.Macros[1].Steps.Add(new(MacroAction.KeyDown, 0x06));
+        Check.Eq("", Left(), "nor is an edit to it");
+
+        s.KeyMapFn[46] = Plays(1);
+        Check.Eq("Keys,Macros", Left(), "put on a key, both are offered");
+        s.KeyMapFn.Remove(46);
+        Check.Eq("", Left(), "taken off again, nothing is");
+
+        s.Macros[0].Steps.Add(new(MacroAction.KeyDown, 0x07));
+        Check.Eq("Macros", Left(), "an edit to a macro on a key is offered");
+
+        // Deleting an earlier macro moves the others: the slot the key plays then holds something else on the keyboard.
+        s.Macros = [Typing("A", 0x04), Typing("B", 0x05)];
+        s.KeyMapFn = new() { [47] = Plays(1) };
+        s.OnKeyboard = s.CurrentSetup();
+        s.Macros.RemoveAt(0);
+        s.KeyMapFn[47] = Plays(0);
+        Check.Eq("Keys,Macros", Left(), "moved slots are offered");
+
+        s.OnKeyboard.KeyMapTop = s.OnKeyboard.KeyMapFn = null;
+        Check.True(!new KeyboardSetup { Macros = s.Macros }.PlayedMacrosOn(s.OnKeyboard), "keys not known: the macros are sent to be safe");
+    }
+
+    private static void LiveOnStart()
+    {
+        // As the app does: settings written on closing, read on the next start.
+        static DeviceSettings Reopen(DeviceSettings s) =>
+            System.Text.Json.JsonSerializer.Deserialize<DeviceSettings>(System.Text.Json.JsonSerializer.Serialize(s, AppSettings.Json), AppSettings.Json)!;
+        static DeviceSettings Settings(bool playing, bool? profileOn, bool startWithApp = false)
+        {
+            var s = Device();
+            s.Live = s.Live with { Effect = KeyboardStudio.Services.Live.LiveEffect.Ripples, StartWithApp = startWithApp };
+            s.LivePlaying = profileOn ?? playing;
+            var setup = Profile.Part(s.CurrentSetup(), ProfileKind.Lighting);
+            if (profileOn is null) setup.Live = null;
+            s.Profiles.Add(new Profile { Name = "P", Kind = ProfileKind.Lighting, Setup = setup });
+            s.Activate(ProfileKind.Lighting, "P");
+            s.LivePlaying = playing;
+            return s;
+        }
+
+        var on = Reopen(Settings(playing: true, profileOn: true));
+        Check.True(on.LivePlaysOnStart(), "was playing: starts");
+        on.LivePlaying = on.LivePlaysOnStart();
+        Check.True(!on.Unsaved(SetupSection.Lighting), "and nothing shows as unsaved");
+        Check.True(!Reopen(Settings(playing: false, profileOn: true)).LivePlaysOnStart(), "stopped by hand: stays off");
+        Check.True(Reopen(Settings(playing: true, profileOn: false)).LivePlaysOnStart(), "started by hand: starts");
+        Check.True(!Reopen(Settings(playing: false, profileOn: false, startWithApp: true)).LivePlaysOnStart(), "the profile's stopped effect wins over Start with app");
+
+        var older = Settings(playing: false, profileOn: true);
+        older.LiveWasPlaying = null;
+        Check.True(Reopen(older).LivePlaysOnStart(), "settings from before this: as the profile was saved");
+
+        Check.True(Reopen(Settings(playing: false, profileOn: null, startWithApp: true)).LivePlaysOnStart(), "no effect in the profile: Start with app");
+        Check.True(!Reopen(Settings(playing: false, profileOn: null)).LivePlaysOnStart(), "no effect in the profile, not playing: off");
+    }
+
+    private static void LastFrame()
+    {
+        var held = new KeyboardSetup { Lighting = LightingKind.PerKey, PerKeyColors = new() { [1] = "#FF0000" }, PerKeyBrightness = Sonix.Keyboard.LightSettings.MaxLevel };
+        var colors = KeyboardStudio.Services.Live.LiveEngine.StoredColors(held, [1, 2, 2])!;
+        Check.Eq(((byte)255, (byte)0, (byte)0), colors[1], "the stored color");
+        Check.Eq(((byte)0, (byte)0, (byte)0), colors[2], "a key without one is dark");
+        held.PerKeyBrightness = 0;
+        Check.Eq(((byte)0, (byte)0, (byte)0), KeyboardStudio.Services.Live.LiveEngine.StoredColors(held, [1])![1], "at the stored brightness");
+        held.Lighting = LightingKind.Effect;
+        Check.True(KeyboardStudio.Services.Live.LiveEngine.StoredColors(held, [1]) is null, "an effect stored on it: nothing to show");
+    }
+
+    private static void RemappedFlare()
+    {
+        static string Lit(DeviceSettings s) => string.Join(",", KeyboardStudio.Services.Live.LiveEngine.RemappedOn(s).Order());
+        var s = new DeviceSettings { KeyMapTop = new() { [10] = new KeyAction { Kind = KeyActionKind.Key, Code = 0x04 } } };
+        s.OnKeyboard = new KeyboardSetup { KeyMapTop = new(), KeyMapFn = new() };
+        Check.Eq("", Lit(s), "changed but not sent: dark");
+        s.OnKeyboard.CopySection(s.CurrentSetup(), SetupSection.Keys);
+        Check.Eq("10", Lit(s), "sent: lit");
+        s.KeyMapTop.Clear();
+        Check.Eq("10", Lit(s), "removed but not sent: still lit");
+        s.KeyMapTop[11] = new KeyAction { Kind = KeyActionKind.Key, Code = 0x05 };
+        s.OnKeyboard = new KeyboardSetup();
+        Check.Eq("11", Lit(s), "not known what the keyboard holds: the app's remaps");
     }
 
     private static void Parts()

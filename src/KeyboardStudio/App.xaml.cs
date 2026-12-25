@@ -127,7 +127,7 @@ public partial class App : Application
         {
             var s = DeviceSettings.Load(m);
             var d = new DeviceContext(m, s, new KeyboardService(m, Settings, s));
-            // Set before anything keys a dictionary by the record (its hash includes Live). Starts nothing unless the user chose "start with the app".
+            // Set before anything keys a dictionary by the record (its hash includes Live). Plays the live effect if it was playing when the app closed.
             if (m.RealtimeLighting) d.Live = new Services.Live.LiveEngine(d);
             return d;
         }).ToList();
