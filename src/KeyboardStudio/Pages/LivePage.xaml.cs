@@ -48,7 +48,7 @@ public partial class LivePage : UserControl
     {
         InitializeComponent();
         // A "Key…" button on each flare that a software-layer key can turn on and off.
-        _flareBoxes = [(CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys"), (NumLockBox, "numlock"), (LanguageBox, "language"), (RemapBox, "remap"), (ClipboardBox, "copy"), (StatsPadBox, "statspad")];
+        _flareBoxes = [(CpuSensorBox, "cpu"), (NightBox, "night"), (LockedBox, "away"), (AttentionBox, "pulse"), (DiscordVoiceBox, "discordvoice"), (DiscordSoundBox, "discordsound"), (WowBox, "wow"), (ShortcutBox, "shortcuts"), (MicBox, "mic"), (VolumeBox, "volume"), (CapsBox, "caps"), (SteamBox, "steam"), (HotkeyBox, "effecthotkeys"), (NumLockBox, "numlock"), (LanguageBox, "language"), (RemapBox, "remap"), (LayerBox, "layer"), (ClipboardBox, "copy"), (StatsPadBox, "statspad")];
         foreach (var (box, id) in _flareBoxes)
             if (Controls.FlareKeyButton.Attach(box, id) is { } b) _flareKeys.Add(b);
         _engine = _device.Live;
@@ -125,6 +125,7 @@ public partial class LivePage : UserControl
         VolumeAppsBox.Changed += apps => SaveLive(Read() with { VolumeApps = apps });
         CapsBox.IsChecked = s.CapsLockAlert;
         RemapBox.IsChecked = s.RemapHighlight;
+        LayerBox.IsChecked = s.LayerHighlight;
         AttentionBox.IsChecked = s.AttentionAlert;
         AttentionRepeatBox.SelectedItem = AttentionRepeatBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => int.Parse((string)i.Tag) == s.AttentionRepeatSeconds) ?? AttentionRepeatBox.Items[2];
         DiscordSoundBox.IsChecked = s.DiscordSoundAlert;
@@ -147,6 +148,7 @@ public partial class LivePage : UserControl
         NumLockColorButton.Color = ThemeManager.ParseColor(s.NumLockColor, Colors.Orange);
         CapsColorButton.Color = ThemeManager.ParseColor(s.CapsLockColor, Colors.Orange);
         RemapColorButton.Color = ThemeManager.ParseColor(s.RemapColor, Color.FromRgb(0x00, 0xD9, 0xFF));
+        LayerColorButton.Color = ThemeManager.ParseColor(s.LayerColor, Color.FromRgb(0x99, 0x33, 0xFF));
         LockedSlider.Value = s.LockedLevel;
         TimerSlider.Value = 25;
         TimerBarBox.IsChecked = s.TimerBar;
@@ -296,6 +298,7 @@ public partial class LivePage : UserControl
         VolumeMinColor = Hex(VolumeMinColorButton.Color),
         CapsLockAlert = CapsBox.IsChecked == true,
         RemapHighlight = RemapBox.IsChecked == true,
+        LayerHighlight = LayerBox.IsChecked == true,
         AttentionAlert = AttentionBox.IsChecked == true,
         AttentionRepeatSeconds = AttentionRepeatBox.SelectedItem is ComboBoxItem { Tag: string rep } ? int.Parse(rep) : 30,
         DiscordSoundAlert = DiscordSoundBox.IsChecked == true,
@@ -318,6 +321,7 @@ public partial class LivePage : UserControl
         NumLockColor = Hex(NumLockColorButton.Color),
         CapsLockColor = Hex(CapsColorButton.Color),
         RemapColor = Hex(RemapColorButton.Color),
+        LayerColor = Hex(LayerColorButton.Color),
         LockedLevel = (int)LockedSlider.Value,
         TimerBar = TimerBarBox.IsChecked == true,
         TimerColor = Hex(TimerColorButton.Color),

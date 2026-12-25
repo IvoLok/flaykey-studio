@@ -246,6 +246,7 @@ public sealed partial class LiveEngine : IDisposable
     private DateTime? _attentionUntil;
     private static readonly Rgb Amber = new(1, 0.62, 0);
     private static readonly Rgb Remapped = new(0, 0.85, 1);
+    private static readonly Rgb LayerPurple = new(0.6, 0.2, 1);
     private static readonly Rgb AttentionBlue = new(0.15, 0.35, 1); // the default; LiveSettings.AttentionColor
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -270,6 +271,27 @@ public sealed partial class LiveEngine : IDisposable
     /// <summary>The keys remapped on the keyboard, not changes that weren't sent yet (the app's own remaps if it isn't known what the keyboard holds).</summary>
     internal static int[] RemappedOn(DeviceSettings s) =>
         (s.OnKeyboard.KeyMapTop ?? s.KeyMapTop).Where(kv => !kv.Value.IsDefault).Select(kv => kv.Key).ToArray();
+
+    /// <summary>
+    /// The keys with a job on the software layer that is on now, or null on the normal layer. The UI thread may be editing
+    /// the layer, so a failed copy just skips a frame.
+    /// </summary>
+    private static int[]? LayerKeysNow()
+    {
+        if (!Layers.SoftLayers.Running) return null;
+        try
+        {
+            return KeysOnLayer(Layers.SoftLayers.Settings, Layers.SoftLayers.ActiveLayer);
+        }
+        catch (InvalidOperationException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Key codes with a job on <paramref name="layer"/>; null for the normal layer.</summary>
+    internal static int[]? KeysOnLayer(Layers.LayerSettings s, int layer) =>
+        layer <= 0 || layer >= s.Layers.Count ? null : s.Layers[layer].Keys.Where(kv => !kv.Value.HasNoJob).Select(kv => kv.Key).ToArray();
 
     /// <summary>Effects that make sense as a still picture (music and starlight depend on what happened before).</summary>
     public static bool CanSnapshot(LiveEffect e) => e is LiveEffect.RainbowWave or LiveEffect.Breathing or LiveEffect.Ripples;

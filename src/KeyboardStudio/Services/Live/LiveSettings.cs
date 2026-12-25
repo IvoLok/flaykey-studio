@@ -127,6 +127,9 @@ public sealed record LiveSettings
     /// <summary>Keys with a remap on the normal layer glow in <see cref="RemapColor"/>.</summary>
     public bool RemapHighlight { get; init; }
     public string RemapColor { get; init; } = "#00D9FF";
+    /// <summary>While a software layer is on, the keys with a job on it glow in <see cref="LayerColor"/>.</summary>
+    public bool LayerHighlight { get; init; }
+    public string LayerColor { get; init; } = "#9933FF";
     /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses in that app's color.</summary>
     public bool AttentionAlert { get; init; }
     /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → pulse color; others pulse <see cref="AttentionColor"/>.</summary>
@@ -222,7 +225,7 @@ public sealed record LiveSettings
 
     /// <summary>Whether any alert is on (they need the keyboard's own colors as a base).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || AttentionAlert || ShortcutHelper
+    public bool AnyAlert => MicMuteAlert || VolumeAlert || CapsLockAlert || RemapHighlight || LayerHighlight || AttentionAlert || ShortcutHelper
                             || LanguageAlert || ClipboardAlert || NumLockAlert || LockedGlow || SteamDownloadBar || DiscordSoundAlert || StatsPad || CpuSensorAlert
                             || NightDim || DiscordVoice || WowKeybinds;
 

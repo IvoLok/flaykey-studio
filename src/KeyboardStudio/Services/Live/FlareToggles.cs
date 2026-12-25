@@ -26,6 +26,7 @@ public static class FlareToggles
         new("numlock", "Num Lock off", s => s.NumLockAlert, (s, on) => s with { NumLockAlert = on }, Steady: true),
         new("language", "Other language", s => s.LanguageAlert, (s, on) => s with { LanguageAlert = on }, Steady: true),
         new("remap", "Remapped keys", s => s.RemapHighlight, (s, on) => s with { RemapHighlight = on }, Steady: true),
+        new("layer", "Layer keys", s => s.LayerHighlight, (s, on) => s with { LayerHighlight = on }, Steady: true),
         new("copy", "Copy flash", s => s.ClipboardAlert, (s, on) => s with { ClipboardAlert = on }),
         new("statspad", "PC stats on the number pad", s => s.StatsPad, (s, on) => s with { StatsPad = on }, Steady: true),
         new("effecthotkeys", "Effect cycling hotkeys", s => s.EffectHotkeys, (s, on) => s with { EffectHotkeys = on }),

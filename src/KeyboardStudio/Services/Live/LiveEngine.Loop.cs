@@ -212,7 +212,9 @@ public sealed partial class LiveEngine
                         colors[k.Led] = new Rgb(1, 0, 0) * pulse;
                     alert = true;
                 }
-                if (cfg.RemapHighlight && RemappedLeds() is { Count: > 0 } remapped)
+                // While a layer is on, only its keys glow, not the ones remapped on the normal layer.
+                var layerKeys = cfg.LayerHighlight ? LayerKeysNow() : null;
+                if (cfg.RemapHighlight && layerKeys is null && RemappedLeds() is { Count: > 0 } remapped)
                 {
                     EnsureBase(colors);
                     var remapColor = ColorOr(cfg.RemapColor, Remapped);
@@ -278,6 +280,13 @@ public sealed partial class LiveEngine
                     EnsureBase(colors);
                     foreach (var k in _keys.Where(k => k.Code is >= 0x04 and <= 0x1D or 0x39)) // A..Z, Caps Lock
                         colors[k.Led] = ColorOr(cfg.CapsLockColor, Amber);
+                    alert = true;
+                }
+                if (layerKeys is { Length: > 0 })
+                {
+                    EnsureBase(colors);
+                    var layerColor = ColorOr(cfg.LayerColor, LayerPurple);
+                    foreach (var k in _keys.Where(k => layerKeys.Contains(k.Code))) colors[k.Led] = layerColor;
                     alert = true;
                 }
                 // In WoW, Ctrl, Shift and Alt show the game's bindings instead.

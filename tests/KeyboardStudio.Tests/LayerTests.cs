@@ -338,6 +338,19 @@ internal static class LayerTests
         // A fresh install: every flare is off and nothing lights the keyboard until the user turns something on.
         var fresh = new KeyboardStudio.Services.Live.LiveSettings();
         Check.True(!fresh.AnyAlert && !fresh.StartWithApp && KeyboardStudio.Services.Live.FlareToggles.All.All(f => !f.Get(fresh)), "all flares are off by default");
+        // The "Layer keys" flare: the keys with a job on the layer that is on.
+        var lit = new LayerSettings();
+        lit.Layers[0].Keys[0x39] = new SoftKey { HoldLayer = 1 };
+        lit.Layers[1].Keys[0x04] = new SoftKey { TapFlare = "night" };
+        lit.Layers[1].Keys[0x05] = new SoftKey();
+        lit.Layers[2].Keys[0x06] = new SoftKey { TapAction = "mic" };
+        string? Glow(int layer) => KeyboardStudio.Services.Live.LiveEngine.KeysOnLayer(lit, layer) is { } codes ? string.Join(",", codes) : null;
+        Check.True(Glow(0) is null, "the normal layer: no layer glow");
+        Check.Eq("4", Glow(1), "only that layer's keys, not one without a job");
+        Check.Eq("6", Glow(2), "another layer's own keys");
+        Check.Eq("", Glow(3), "an empty layer lights nothing");
+        Check.True(Glow(9) is null, "an unknown layer: no layer glow");
+        Check.True(new KeyboardStudio.Services.Live.LiveSettings { LayerHighlight = true }.AnyAlert, "the flare alone keeps the keyboard's colors read");
     }
 
     private static void ReleaseFollowsPress()
