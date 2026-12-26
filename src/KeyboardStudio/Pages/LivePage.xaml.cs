@@ -148,7 +148,8 @@ public partial class LivePage : UserControl
         NumLockColorButton.Color = ThemeManager.ParseColor(s.NumLockColor, Colors.Orange);
         CapsColorButton.Color = ThemeManager.ParseColor(s.CapsLockColor, Colors.Orange);
         RemapColorButton.Color = ThemeManager.ParseColor(s.RemapColor, Color.FromRgb(0x00, 0xD9, 0xFF));
-        LayerColorButton.Color = ThemeManager.ParseColor(s.LayerColor, Color.FromRgb(0x99, 0x33, 0xFF));
+        BuildLayerColors(s);
+        LayerDimSlider.Value = s.LayerDim;
         LockedSlider.Value = s.LockedLevel;
         TimerSlider.Value = 25;
         TimerBarBox.IsChecked = s.TimerBar;
@@ -321,7 +322,8 @@ public partial class LivePage : UserControl
         NumLockColor = Hex(NumLockColorButton.Color),
         CapsLockColor = Hex(CapsColorButton.Color),
         RemapColor = Hex(RemapColorButton.Color),
-        LayerColor = Hex(LayerColorButton.Color),
+        LayerLooks = _layerRows.Select(r => new LayerLook(Hex(r.Keys.Color), r.Own ? Hex(r.Others.Color) : null)).ToList(),
+        LayerDim = (int)LayerDimSlider.Value,
         LockedLevel = (int)LockedSlider.Value,
         TimerBar = TimerBarBox.IsChecked == true,
         TimerColor = Hex(TimerColorButton.Color),
@@ -413,6 +415,51 @@ public partial class LivePage : UserControl
         UpdateControls();
     }
 
+    /// <summary>The Layer keys flare: a row per layer with the color of its keys and of all the others.</summary>
+    private sealed class LayerRow
+    {
+        public required TextBlock Name;
+        public required Controls.ColorButton Keys, Others;
+        /// <summary>The others have a color of their own; until then they follow the keys.</summary>
+        public bool Own;
+    }
+
+    private readonly List<LayerRow> _layerRows = new();
+
+    private void BuildLayerColors(LiveSettings s)
+    {
+        for (int i = 1; i <= Services.Layers.LayerSettings.Count; i++)
+        {
+            var (keys, others) = s.LayerColorsFor(i);
+            var purple = Color.FromRgb(0x99, 0x33, 0xFF);
+            var row = new LayerRow
+            {
+                Name = new TextBlock { Style = (Style)FindResource("OptionLabel"), TextTrimming = TextTrimming.CharacterEllipsis, Padding = new Thickness(0, 0, 8, 0) },
+                Keys = new Controls.ColorButton { ShowHex = false, Color = ThemeManager.ParseColor(keys, purple) },
+                Others = new Controls.ColorButton { ShowHex = false, Color = ThemeManager.ParseColor(others, purple) },
+                Own = s.LayerLooks?.ElementAtOrDefault(i - 1)?.Others is not null,
+            };
+            row.Keys.ColorChanged += (o, e) => { if (!row.Own) row.Others.Color = row.Keys.Color; Setting_Changed(o, e); };
+            row.Others.ColorChanged += (o, e) => { row.Own = true; Setting_Changed(o, e); };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            line.Children.Add(row.Name);
+            line.Children.Add(new TextBlock { Text = "Keys", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            line.Children.Add(row.Keys);
+            line.Children.Add(new TextBlock { Text = "Others", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20, 0, 8, 0) });
+            line.Children.Add(row.Others);
+            LayerColorsPanel.Children.Add(line);
+            _layerRows.Add(row);
+        }
+        NameLayerRows();
+    }
+
+    /// <summary>The names may have changed on the Layers page.</summary>
+    private void NameLayerRows()
+    {
+        for (int i = 0; i < _layerRows.Count; i++)
+            _layerRows[i].Name.ToolTip = _layerRows[i].Name.Text = App.Settings.Layers.LayerName(i + 1);
+    }
+
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
 
@@ -426,6 +473,7 @@ public partial class LivePage : UserControl
             if (Services.Live.FlareToggles.Find(id) is { } flare) box.IsChecked = flare.Get(s);
         (s.DiscordVoiceSource switch { VoiceSource.Mine => VoiceMine, VoiceSource.Both => VoiceBoth, _ => VoiceOthers }).IsChecked = true; // a key may switch it
         foreach (var b in _flareKeys) b.Refresh();
+        NameLayerRows();
         _loading = false;
         UpdateControls();
     }

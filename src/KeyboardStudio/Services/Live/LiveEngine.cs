@@ -273,20 +273,29 @@ public sealed partial class LiveEngine : IDisposable
         (s.OnKeyboard.KeyMapTop ?? s.KeyMapTop).Where(kv => !kv.Value.IsDefault).Select(kv => kv.Key).ToArray();
 
     /// <summary>
-    /// The keys with a job on the software layer that is on now, or null on the normal layer. The UI thread may be editing
-    /// the layer, so a failed copy just skips a frame.
+    /// The software layer that is on now and the keys with a job on it, or null on the normal layer. The UI thread may be
+    /// editing the layer: after a failed copy the keys of the last frame are used once more.
     /// </summary>
-    private static int[]? LayerKeysNow()
+    private (int Layer, int[] Keys)? LayerNow()
     {
-        if (!Layers.SoftLayers.Running) return null;
+        int layer = Layers.SoftLayers.Running ? Layers.SoftLayers.ActiveLayer : 0;
         try
         {
-            return KeysOnLayer(Layers.SoftLayers.Settings, Layers.SoftLayers.ActiveLayer);
+            return _layerNow = KeysOnLayer(Layers.SoftLayers.Settings, layer) is { } keys ? (layer, keys) : null;
         }
         catch (InvalidOperationException)
         {
-            return [];
+            return _layerNow is { } last && last.Layer == layer ? last : (layer, []);
         }
+    }
+
+    private (int Layer, int[] Keys)? _layerNow;
+
+    /// <summary>What a key shows while <paramref name="layer"/> is on: its layer's color, dimmed for keys without a job.</summary>
+    internal static Rgb LayerKeyColor(LiveSettings cfg, int layer, bool hasJob)
+    {
+        var (keys, others) = cfg.LayerColorsFor(layer);
+        return hasJob ? ColorOr(keys, LayerPurple) : ColorOr(others, LayerPurple) * (Math.Clamp(cfg.LayerDim, 0, 100) / 100.0);
     }
 
     /// <summary>Key codes with a job on <paramref name="layer"/>; null for the normal layer.</summary>

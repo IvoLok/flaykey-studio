@@ -127,9 +127,22 @@ public sealed record LiveSettings
     /// <summary>Keys with a remap on the normal layer glow in <see cref="RemapColor"/>.</summary>
     public bool RemapHighlight { get; init; }
     public string RemapColor { get; init; } = "#00D9FF";
-    /// <summary>While a software layer is on, the keys with a job on it glow in <see cref="LayerColor"/>.</summary>
+    /// <summary>While a software layer is on, the whole keyboard shows its colors: the keys with a job on it bright, the others dimmer.</summary>
     public bool LayerHighlight { get; init; }
+    /// <summary>For layers without colors of their own in <see cref="LayerLooks"/>.</summary>
     public string LayerColor { get; init; } = "#9933FF";
+    /// <summary>Layer 1, 2, … in order.</summary>
+    public List<LayerLook> LayerLooks { get; init; } = [];
+    /// <summary>How bright the keys without a job are on a layer, 0–100%.</summary>
+    public int LayerDim { get; init; } = 20;
+
+    /// <summary>The colors of a layer: its keys with a job, and all the others (the same color until another is picked).</summary>
+    public (string Keys, string Others) LayerColorsFor(int layer)
+    {
+        var look = LayerLooks is { } l && layer >= 1 && layer <= l.Count ? l[layer - 1] : null;
+        string keys = look?.Keys ?? LayerColor;
+        return (keys, look?.Others ?? keys);
+    }
     /// <summary>When an app asks for attention (its taskbar button blinks), the keyboard pulses in that app's color.</summary>
     public bool AttentionAlert { get; init; }
     /// <summary>App (program name, as <see cref="AutoSwitcher.NormalizeApp"/> gives it) → pulse color; others pulse <see cref="AttentionColor"/>.</summary>
@@ -277,3 +290,6 @@ public sealed record LiveLook
         Enum.IsDefined(Effect) && Enum.IsDefined(Style) && Speed is >= 1 and <= 10 && Brightness is >= 10 and <= 100
         && Sensitivity is >= 1 and <= 10 && KeyboardSetup.TryParseColor(Color1, out _) && KeyboardSetup.TryParseColor(Color2, out _);
 }
+
+/// <summary>A layer's colors on the keyboard: its keys with a job, and all the others (null: the same color).</summary>
+public sealed record LayerLook(string Keys, string? Others = null);

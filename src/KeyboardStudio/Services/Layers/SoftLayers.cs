@@ -22,7 +22,11 @@ public static class SoftLayers
         "GameMon64", "xcoronahost.xem", "nProtect", "PnkBstrA", "ACE-Tray", "SGuard64",
     ];
 
-    private static readonly DispatcherTimer Watch = new() { Interval = TimeSpan.FromSeconds(1) };
+    /// <summary>
+    /// Made in <see cref="Start"/>, on the UI thread: the live engine reads this class from its own thread, maybe before
+    /// that, and a timer made there would never tick (layers would stay paused).
+    /// </summary>
+    private static DispatcherTimer? _watch;
     private static Dispatcher? _hookThread;
     private static DispatcherTimer? _coreTimer;
     private static LayerCore? _core;
@@ -60,8 +64,9 @@ public static class SoftLayers
     public static void Start()
     {
         Settings.Normalize();
-        Watch.Tick += (_, _) => Check();
-        Watch.Start();
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _watch.Tick += (_, _) => Check();
+        _watch.Start();
         Check();
     }
 
@@ -78,7 +83,7 @@ public static class SoftLayers
 
     public static void Stop()
     {
-        Watch.Stop();
+        _watch?.Stop();
         SetHook(false);
         _hookThread?.InvokeShutdown();
     }

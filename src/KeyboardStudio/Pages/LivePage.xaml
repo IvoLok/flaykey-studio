@@ -197,12 +197,12 @@
                                         <c:FluentIcon Style="{StaticResource RowIcon}" Regular="{StaticResource Ic.Layer}" Foreground="{DynamicResource Fg1}"/>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource RowTitle}" Text="Layer keys"/>
-                                            <TextBlock Style="{StaticResource RowHint}" Text="While a layer is on, the keys you set on it glow"/>
+                                            <TextBlock Style="{StaticResource RowHint}" Text="While a layer is on, the keyboard shows its colors, with the keys you set on it bright"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <StackPanel Style="{StaticResource RowOptions}" Orientation="Horizontal" Visibility="{Binding IsChecked, ElementName=LayerBox, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="Color" Style="{StaticResource OptionLabel}"/>
-                                        <c:ColorButton x:Name="LayerColorButton" ColorChanged="Setting_Changed"/>
+                                    <StackPanel Style="{StaticResource RowOptions}" Visibility="{Binding IsChecked, ElementName=LayerBox, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel x:Name="LayerColorsPanel"/>
+                                        <c:LabeledSlider x:Name="LayerDimSlider" Label="Other keys" Minimum="0" Maximum="100" Integer="True" Format="{}{0:0}%" ValueChanged="Setting_Changed"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

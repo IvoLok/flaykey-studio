@@ -22,6 +22,7 @@ public readonly record struct LayerDecision(bool Swallow, IReadOnlyList<LayerOut
 /// <summary>
 /// The software layers as a state machine with no Windows calls, so the tests can drive it.
 /// <para>Double tap a layer's hold key: the layer stays on; one tap of it goes back to normal.</para>
+/// <para>Menu and Win open something when tapped, so as hold keys their tap waits until no second one can follow.</para>
 /// <para>Fn + 1…5 arrive as F13…F17: they switch to that layer, or back to normal if it's already on.</para>
 /// <para>Tap/hold keys wait <see cref="LayerSettings.HoldMs"/>: released sooner = tap; held longer, or another key
 /// pressed meanwhile = hold. For keys you type with (<see cref="LayerSettings.IsTyped"/>) fast typing overlaps, so the keys
@@ -48,6 +49,8 @@ public sealed class LayerCore
     private readonly List<LayerKeyEvent> _queue = new();
     /// <summary>The last plain tap of a hold-only key (a key whose only job is holding a layer), for a double tap.</summary>
     private (int Code, uint Time)? _lastTap;
+    /// <summary>A tap of Menu or Win kept back until <c>Due</c>: with a second tap it locks the layer and opens nothing.</summary>
+    private (RawKey Down, RawKey Up, uint Due)? _heldBackTap;
     private bool _fakeCtrlSwallowed;
     private LayerSettings _cfg;
 
@@ -69,7 +72,9 @@ public sealed class LayerCore
     public int ActiveLayer => _momentary.Count > 0 ? _momentary[^1].Layer : LockedLayer;
 
     /// <summary>When <see cref="OnTimer"/> should be called next (hook time, ms), or null.</summary>
-    public uint? TimerDue => _pending?.Due;
+    public uint? TimerDue => _pending is { } p
+        ? _heldBackTap is { } t && unchecked((int)(t.Due - p.Due)) < 0 ? t.Due : p.Due
+        : _heldBackTap?.Due;
 
     public LayerDecision OnKey(LayerKeyEvent e)
     {
@@ -88,6 +93,7 @@ public sealed class LayerCore
     public IReadOnlyList<LayerOutput> OnTimer(uint now)
     {
         var outs = new List<LayerOutput>();
+        if (_heldBackTap is { } tap && Due(now, tap.Due)) SendHeldBackTap(outs);
         while (_pending is { } p && Due(now, p.Due))
         {
             ResolveHold(outs);
@@ -116,6 +122,7 @@ public sealed class LayerCore
         _momentary.Clear();
         _pending = null;
         _lastTap = null;
+        _heldBackTap = null; // Windows saw neither its press nor its release
         _fakeCtrlSwallowed = false;
         return outs;
     }
@@ -189,6 +196,12 @@ public sealed class LayerCore
 
         if (_held.TryGetValue(code, out var repeat)) return Repeat(repeat, outs);
 
+        // The same key again in time: a double tap (or a tap and a hold), so the first tap opens nothing. Otherwise it goes out before this key.
+        if (_heldBackTap is { } tapped)
+        {
+            if (_lastTap?.Code == code && !Due(e.Time, tapped.Due)) _heldBackTap = null;
+            else SendHeldBackTap(outs);
+        }
         // Two taps with another key in between (typing "nan") are no double tap.
         if (_lastTap is { } last && last.Code != code) _lastTap = null;
 
@@ -275,9 +288,17 @@ public sealed class LayerCore
                 {
                     // A tap types the key itself. The second of two quick taps types it again (so a key that toggles,
                     // like Win's Start menu or Caps Lock, ends as it was) and locks the layer on.
-                    bool second = key.HoldLayer is not null && _lastTap is (int c, uint t) && c == code && unchecked((int)(press.Time - t)) <= DoubleTapMs;
-                    outs.Add(new RawKey(press.Vk, press.Scan, press.Extended, true));
-                    outs.Add(new RawKey(e.Vk, e.Scan, e.Extended, false));
+                    bool second = key.HoldLayer is not null && _lastTap is (int c, uint t) && c == code && unchecked((int)(press.Time - t)) < DoubleTapMs;
+                    var down = new RawKey(press.Vk, press.Scan, press.Extended, true);
+                    var up = new RawKey(e.Vk, e.Scan, e.Extended, false);
+                    // Menu and Win would open their menu on the first tap already. Together with another held key (Shift + Menu) it goes out at once.
+                    bool opensMenu = key.HoldLayer is not null && code is 0x65 or 0xE3 or 0xE7;
+                    if (opensMenu && !second && _held.Count == 0) _heldBackTap = (down, up, unchecked(e.Time + DoubleTapMs));
+                    else if (!opensMenu || !second)
+                    {
+                        outs.Add(down);
+                        outs.Add(up);
+                    }
                     if (second)
                     {
                         LockedLayer = key.HoldLayer!.Value;
@@ -293,6 +314,15 @@ public sealed class LayerCore
             default:
                 return true;
         }
+    }
+
+    private void SendHeldBackTap(List<LayerOutput> outs)
+    {
+        if (_heldBackTap is not { } t) return;
+        _heldBackTap = null;
+        _lastTap = null;
+        outs.Add(t.Down);
+        outs.Add(t.Up);
     }
 
     private void Press(SoftKey key, List<LayerOutput> outs)

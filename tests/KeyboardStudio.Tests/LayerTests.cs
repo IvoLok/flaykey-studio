@@ -23,6 +23,7 @@ internal static class LayerTests
         ("Knob: setting the timer", KnobTimer),
         ("Layers: settings survive settings.json", SettingsRoundTrip),
         ("Layers: hold keys and the double tap", HoldKeysOnly),
+        ("Layers: Menu and Win as hold keys open nothing on a double tap", MenuDoubleTap),
         ("Layers: an older stay-on key becomes a hold key", OldStayOnKey),
         ("Layers: typing keys can't hold a layer", TypingKeys),
         ("Layers: a macro key starts on press and gets its release (for while-held macros)", MacroKey),
@@ -69,6 +70,63 @@ internal static class LayerTests
         FlareKey f => $"flare {f.Id}",
         _ => "?",
     };
+
+    private static void MenuDoubleTap()
+    {
+        const int LeftWin = 0xE3, RightWin = 0xE7, Shift = 0xE1;
+        foreach (int key in new[] { Menu, LeftWin, RightWin })
+        {
+            LayerCore New() => new(Cfg(s => { s.Layers[0].Keys.Clear(); s.Layers[0].Keys[key] = new SoftKey { HoldLayer = 1 }; }));
+            LayerOutput Raw(int code, bool down) => new RawKey(code, 0, false, down);
+            void Tap(LayerCore c, string what) { Outputs(c.OnKey(Ev(key, true)), what + ": press"); Outputs(c.OnKey(Ev(key, false)), what + ": release"); }
+
+            var core = New();
+            Tap(core, "first tap");
+            Tap(core, "second tap");
+            Check.Eq(1, core.LockedLayer, "locked without opening anything");
+            Outputs(core.OnTimer(_t + 1000), "nothing comes later either");
+            Tap(core, "one tap goes back");
+            Check.Eq(0, core.LockedLayer, "normal again");
+            Outputs(core.OnTimer(_t + 1000), "going back opens nothing");
+
+            core = New();
+            Tap(core, "single tap");
+            uint due = _t + LayerCore.DoubleTapMs;
+            Check.Eq(due, core.TimerDue ?? 0, "waits for a second tap");
+            Outputs(core.OnTimer(due - 1), "not yet");
+            Outputs(core.OnTimer(due), "then it opens", Raw(key, true), Raw(key, false));
+            Outputs(core.OnTimer(due + 1000), "once");
+            _t = due + 1000;
+
+            core = New();
+            Tap(core, "tap, then a letter");
+            Outputs(core.OnKey(Ev(A, true)), "the tap goes first", Raw(key, true), Raw(key, false), Raw(A, true));
+            core.OnKey(Ev(A, false));
+            Tap(core, "a tap after that");
+            Check.Eq(0, core.LockedLayer, "is a first one again");
+
+            core = New();
+            Tap(core, "tap, then hold");
+            core.OnKey(Ev(key, true));
+            Outputs(core.OnTimer(_t + 1000), "holding opens nothing");
+            Check.Eq(1, core.ActiveLayer, "the layer is on while held");
+            _t += 1000;
+            core.OnKey(Ev(key, false));
+            Check.Eq(0, core.ActiveLayer, "and off after");
+
+            core = New();
+            Tap(core, "a late second tap");
+            _t += LayerCore.DoubleTapMs + 50; // the timer was late too
+            Outputs(core.OnKey(Ev(key, true)), "the first one opens", Raw(key, true), Raw(key, false));
+            core.OnKey(Ev(key, false));
+            Check.Eq(0, core.LockedLayer, "two slow taps don't lock");
+
+            core = New();
+            Passed(core.OnKey(Ev(Shift, true)), "Shift");
+            core.OnKey(Ev(key, true));
+            Outputs(core.OnKey(Ev(key, false)), "with Shift held: at once", Raw(key, true), Raw(key, false));
+        }
+    }
 
     private static void HoldLayerKey()
     {
@@ -338,6 +396,12 @@ internal static class LayerTests
         // A fresh install: every flare is off and nothing lights the keyboard until the user turns something on.
         var fresh = new KeyboardStudio.Services.Live.LiveSettings();
         Check.True(!fresh.AnyAlert && !fresh.StartWithApp && KeyboardStudio.Services.Live.FlareToggles.All.All(f => !f.Get(fresh)), "all flares are off by default");
+        // The live engine may read the layers first, on its own thread: no timer may be made there (it would never tick).
+        var early = new Thread(() => _ = SoftLayers.Running);
+        early.Start();
+        early.Join();
+        Check.True(typeof(SoftLayers).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .All(f => f.GetValue(null) is not System.Windows.Threading.DispatcherTimer), "reading the layers early makes no timer");
         // The "Layer keys" flare: the keys with a job on the layer that is on.
         var lit = new LayerSettings();
         lit.Layers[0].Keys[0x39] = new SoftKey { HoldLayer = 1 };
@@ -350,6 +414,16 @@ internal static class LayerTests
         Check.Eq("6", Glow(2), "another layer's own keys");
         Check.Eq("", Glow(3), "an empty layer lights nothing");
         Check.True(Glow(9) is null, "an unknown layer: no layer glow");
+        var look = new KeyboardStudio.Services.Live.LiveSettings { LayerColor = "#00FF00", LayerDim = 50, LayerLooks = [new("#FF0000"), new("#FF0000", "#0000FF")] };
+        look = System.Text.Json.JsonSerializer.Deserialize<KeyboardStudio.Services.Live.LiveSettings>(System.Text.Json.JsonSerializer.Serialize(look))!;
+        (byte, byte, byte) Shows(int layer, bool job) => KeyboardStudio.Services.Live.LiveEngine.LayerKeyColor(look, layer, job).ToBytes();
+        Check.Eq(((byte)255, (byte)0, (byte)0), Shows(1, true), "a key with a job: the layer's color, bright");
+        Check.True(Shows(1, false) is ( > 0 and < 255, 0, 0), "the others: the same color, dimmer");
+        Check.True(Shows(2, false) is (0, 0, > 0 and < 255), "the others in a color of their own");
+        Check.Eq(((byte)0, (byte)255, (byte)0), Shows(3, true), "a layer without colors: the shared one");
+        look = look with { LayerDim = 0 };
+        Check.Eq(((byte)0, (byte)0, (byte)0), Shows(2, false), "0%: the others are off");
+        Check.Eq(((byte)255, (byte)0, (byte)0), Shows(2, true), "0%: its keys stay bright");
         Check.True(new KeyboardStudio.Services.Live.LiveSettings { LayerHighlight = true }.AnyAlert, "the flare alone keeps the keyboard's colors read");
     }
 

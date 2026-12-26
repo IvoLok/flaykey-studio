@@ -92,6 +92,16 @@ public sealed partial class LiveEngine
                         alert = true;
                     }
                 }
+                // A software layer is on: the whole keyboard shows its colors, instead of the effect, the remapped keys and the
+                // Caps Lock, Num Lock and language colors. What comes after this draws over it, but the layer's own keys only
+                // give way to short flashes (see below).
+                var layer = cfg.LayerHighlight ? LayerNow() : null;
+                bool flashing = false;
+                if (layer is { } on1)
+                {
+                    foreach (var k in _keys) colors[k.Led] = LayerKeyColor(cfg, on1.Layer, on1.Keys.Contains(k.Code));
+                    alert = true;
+                }
                 if (cfg.DiscordVoice && VoiceHistory(DiscordPings.VoiceLevel, DiscordPings.MyLevel))
                 {
                     // Someone talks: the number pad becomes a scrolling level meter (alerts after this draw over it).
@@ -146,6 +156,7 @@ public sealed partial class LiveEngine
                     if (DateTime.Now < rowUntil)
                     {
                         EnsureBase(colors);
+                        flashing = true;
                         // Three flashes of the F row over 1.8 s.
                         bool on = (rowUntil - DateTime.Now).TotalSeconds % 0.6 > 0.3;
                         foreach (var k in FRow()) colors[k.Led] = on ? _rowFlashColor : _rowFlashColor * 0.08;
@@ -159,6 +170,7 @@ public sealed partial class LiveEngine
                     if (DateTime.Now < until)
                     {
                         EnsureBase(colors);
+                        flashing = true;
                         // Three flashes.
                         double phase = (until - DateTime.Now).TotalSeconds % 0.6;
                         var flashColor = ColorOr(_flashHex, Rgb.White);
@@ -192,6 +204,7 @@ public sealed partial class LiveEngine
                     if (DateTime.Now < volumeShownUntil)
                     {
                         EnsureBase(colors);
+                        flashing = true;
                         var now = DateTime.Now;
                         int flash = now < _volumeMinUntil && _volumeMinUntil > _volumeMaxUntil ? -1 : now < _volumeMaxUntil ? 1 : 0;
                         DrawVolume(colors, cfg.VolumeColorsFor(null), level, muted, flash, ((flash < 0 ? _volumeMinUntil : _volumeMaxUntil) - now).TotalSeconds);
@@ -201,6 +214,7 @@ public sealed partial class LiveEngine
                 if (cfg.VolumeAlert && _appVolume is { } av && (DateTime.Now - av.At).TotalSeconds is < 1.5 and var shown)
                 {
                     EnsureBase(colors);
+                    flashing = true;
                     DrawVolume(colors, cfg.VolumeColorsFor(av.App), av.Level, av.Muted, av.End, 0.6 - shown);
                     alert = true;
                 }
@@ -212,16 +226,14 @@ public sealed partial class LiveEngine
                         colors[k.Led] = new Rgb(1, 0, 0) * pulse;
                     alert = true;
                 }
-                // While a layer is on, only its keys glow, not the ones remapped on the normal layer.
-                var layerKeys = cfg.LayerHighlight ? LayerKeysNow() : null;
-                if (cfg.RemapHighlight && layerKeys is null && RemappedLeds() is { Count: > 0 } remapped)
+                if (cfg.RemapHighlight && layer is null && RemappedLeds() is { Count: > 0 } remapped)
                 {
                     EnsureBase(colors);
                     var remapColor = ColorOr(cfg.RemapColor, Remapped);
                     foreach (var led in remapped) colors[led] = remapColor;
                     alert = true;
                 }
-                if (cfg.NumLockAlert && !SystemSignals.NumLockOn())
+                if (cfg.NumLockAlert && layer is null && !SystemSignals.NumLockOn())
                 {
                     EnsureBase(colors);
                     foreach (var k in _keys.Where(k => k.Code is >= 0x53 and <= 0x63)) // Num Lock and the number pad
@@ -254,7 +266,7 @@ public sealed partial class LiveEngine
                             currentLanguage = now;
                         }
                     }
-                    if (otherLanguage)
+                    if (otherLanguage && layer is null)
                     {
                         EnsureBase(colors);
                         var langColor = ColorOr(LanguageColorFor(cfg, currentLanguage), LanguagePink);
@@ -275,20 +287,16 @@ public sealed partial class LiveEngine
                     LiveLog.Write($"running (state: {lastState})");
                     heartbeat.Restart();
                 }
-                if (cfg.CapsLockAlert && caps)
+                if (cfg.CapsLockAlert && caps && layer is null)
                 {
                     EnsureBase(colors);
                     foreach (var k in _keys.Where(k => k.Code is >= 0x04 and <= 0x1D or 0x39)) // A..Z, Caps Lock
                         colors[k.Led] = ColorOr(cfg.CapsLockColor, Amber);
                     alert = true;
                 }
-                if (layerKeys is { Length: > 0 })
-                {
-                    EnsureBase(colors);
-                    var layerColor = ColorOr(cfg.LayerColor, LayerPurple);
-                    foreach (var k in _keys.Where(k => layerKeys.Contains(k.Code))) colors[k.Led] = layerColor;
-                    alert = true;
-                }
+                // The layer's keys stay visible under bars and meters that stay on for long.
+                if (layer is { } on2 && !flashing)
+                    foreach (var k in _keys.Where(k => on2.Keys.Contains(k.Code))) colors[k.Led] = LayerKeyColor(cfg, on2.Layer, hasJob: true);
                 // In WoW, Ctrl, Shift and Alt show the game's bindings instead.
                 if (cfg.ShortcutHelper && !(wow && !SystemSignals.WinHeld()))
                 {
