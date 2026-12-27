@@ -111,15 +111,16 @@ public static class AttentionWatcher
         LastPulse[window] = now;
         foreach (var stale in LastPulse.Where(kv => now - kv.Value > TimeSpan.FromMinutes(5)).Select(kv => kv.Key).ToList()) LastPulse.Remove(stale);
         string? app = AppName(pid);
+        if (App.Devices.Any(d => d.Live is not null && d.Settings.Live.AttentionAlert)) LiveLog.Write($"notification pulse: {app ?? "unknown app"} asked for attention");
         PulseFor(app, discord: false);
-        Remind(app, discord: false);
+        Remind(app, discord: false, window, pid);
     }
 
 
     // ------------------------------------------------------------ reminders
 
     /// <summary>An app that asked for attention and wasn't opened yet: its pulse repeats (AttentionRepeatSeconds).</summary>
-    private sealed record Reminder(string? App, bool Discord, DateTime Since)
+    private sealed record Reminder(string? App, bool Discord, DateTime Since, IntPtr Window, uint Pid)
     {
         public DateTime Last { get; set; } = Since;
     }
@@ -138,18 +139,18 @@ public static class AttentionWatcher
     }
 
     /// <summary>Starts (or restarts) the reminder for an app that just asked for attention (UI thread).</summary>
-    internal static void Remind(string? app, bool discord)
+    internal static void Remind(string? app, bool discord, IntPtr window = default, uint pid = 0)
     {
         // Discord pings are heard on a background thread: the timer only ticks on the UI thread.
         var ui = System.Windows.Application.Current?.Dispatcher;
         if (ui is not null && !ui.CheckAccess())
         {
-            ui.BeginInvoke(() => Remind(app, discord));
+            ui.BeginInvoke(() => Remind(app, discord, window, pid));
             return;
         }
         if (Repeat(discord) is null) return;
         string key = discord ? "discord" : app ?? "?";
-        Reminders[key] = new Reminder(app, discord, DateTime.Now);
+        Reminders[key] = new Reminder(app, discord, DateTime.Now, window, pid);
         if (_reminderTimer is null)
         {
             _reminderTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -173,9 +174,9 @@ public static class AttentionWatcher
         string? front = pid == 0 ? null : AppName(pid);
         foreach (var (key, r) in Reminders.ToList())
         {
-            // Opened (seen), turned off, or forgotten: no more reminding.
+            // Opened (seen), closed, turned off, or forgotten: no more reminding.
             bool opened = front is not null && (r.Discord ? front.StartsWith("discord") : front == r.App);
-            if (opened || Repeat(r.Discord) is not { } every || now - r.Since > RemindFor)
+            if (opened || Gone(r) || Repeat(r.Discord) is not { } every || now - r.Since > RemindFor)
             {
                 Reminders.Remove(key);
                 continue;
@@ -186,6 +187,21 @@ public static class AttentionWatcher
         }
         if (Reminders.Count == 0) _reminderTimer?.Stop();
     }
+
+    /// <summary>Whether the window that blinked was closed or hidden (to the tray). Minimized still counts as there. Discord's sounds have no window to check.</summary>
+    private static bool Gone(Reminder r)
+    {
+        if (r.Window == IntPtr.Zero) return false;
+        if (!IsWindow(r.Window) || !IsWindowVisible(r.Window)) return true;
+        GetWindowThreadProcessId(r.Window, out uint owner);
+        return owner != r.Pid; // Windows gave the handle to another app's window
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
