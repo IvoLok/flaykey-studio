@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace KeyboardStudio.Services.Live;
 
@@ -46,32 +47,61 @@ internal readonly record struct SteamAppState(string AppId, string Name, long Fl
 /// Watches Steam's appmanifest files for a download in progress. Steam writes a game's manifest when an update starts
 /// and ends but not in between, so the progress comes from the update's files in steamapps\downloading\<appid>: Steam
 /// creates them at full size as sparse files and fills them as data arrives, so the disk space they really use grows
-/// with the download. Steam's content_log.txt says how much was really allocated at the start. Called from the live-lighting thread; <see cref="Poll"/> does
-/// the work at most every two seconds.
+/// with the download. Steam's content_log.txt says how much was really allocated at the start. Some games' files aren't
+/// sparse and take their full space at once; there the data really written to each file counts. <see cref="Poll"/> is
+/// called from the live-lighting thread and only starts the work, which runs in the background: a big game has
+/// thousands of files and looking at them takes up to a second.
 /// </summary>
 public sealed class SteamDownloads
 {
-    private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(2), MaxEvery = TimeSpan.FromSeconds(10);
     /// <summary>A download whose byte count moved counts as running this long, even if Steam's flags don't say so.</summary>
     private static readonly TimeSpan MovingHold = TimeSpan.FromSeconds(20);
 
     private readonly Dictionary<string, (DateTime Written, SteamAppState State)> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _movedAt = new();
-    private readonly Dictionary<string, (long Allocated, double Fill)> _disk = new();
+    private readonly Dictionary<string, (long Used, double Fill)> _disk = new();
     private readonly Dictionary<string, (long TotalMb, long SparseMb)> _prealloc = new();
     private readonly Dictionary<string, (string Name, DateTime Since)> _ending = new();
     private static readonly TimeSpan EndingWatch = TimeSpan.FromMinutes(15);
     private List<string> _folders = [];
     private DateTime _foldersNext = DateTime.MinValue, _next = DateTime.MinValue;
+    private Task<(string? Finished, TimeSpan Took)>? _scan;
+    private volatile SteamDownload? _current;
 
     /// <summary>The download being shown, or null.</summary>
-    public SteamDownload? Current { get; private set; }
+    public SteamDownload? Current { get => _current; private set => _current = value; }
 
     /// <summary>Returns the name of a game whose download just finished (once), else null. Also updates <see cref="Current"/>.</summary>
     public string? Poll()
     {
+        if (_scan is { } scan)
+        {
+            if (!scan.IsCompleted) return null;
+            _scan = null;
+            if (scan.IsFaulted)
+            {
+                LiveLog.Write($"Steam download check failed: {scan.Exception?.GetBaseException().Message}");
+                _next = DateTime.Now + MaxEvery;
+                return null;
+            }
+            // A slow look (many files, a busy disk) is repeated less often.
+            _next = DateTime.Now + TimeSpan.FromSeconds(Math.Clamp(scan.Result.Took.TotalSeconds * 10, Every.TotalSeconds, MaxEvery.TotalSeconds));
+            return scan.Result.Finished;
+        }
         if (DateTime.Now < _next) return null;
-        _next = DateTime.Now + Every;
+        _scan = Task.Run(() =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var finished = Scan();
+            return (finished, watch.Elapsed);
+        });
+        return null;
+    }
+
+    /// <summary>One look at the manifests and the download folders. Only one runs at a time.</summary>
+    private string? Scan()
+    {
         try
         {
             if (DateTime.Now >= _foldersNext)
@@ -99,20 +129,23 @@ public sealed class SteamDownloads
             // While an update runs, follow its files on disk.
             foreach (var (path, (_, state)) in _files)
             {
-                if (!state.Running) { _disk.Remove(state.AppId); continue; }
+                if (!state.Running) { _disk.Remove(state.AppId); _prealloc.Remove(state.AppId); continue; }
                 var dir = Path.Combine(Path.GetDirectoryName(path)!, "downloading", state.AppId);
                 if (!Directory.Exists(dir)) continue;
-                long allocated = 0, logical = 0;
+                if (Preallocated(path, state.AppId) is { } pre) _prealloc[state.AppId] = pre;
+                var p = _prealloc.TryGetValue(state.AppId, out var pp) ? pp : ((long TotalMb, long SparseMb)?)null;
+                bool sparse = p is { SparseMb: > 0 };
+                long used = 0, logical = 0;
                 foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
-                    allocated += AllocatedSize(file);
-                    try { logical += new FileInfo(file).Length; } catch (IOException) { }
+                    long length = 0;
+                    try { length = new FileInfo(file).Length; } catch (IOException) { }
+                    logical += length;
+                    used += sparse ? AllocatedSize(file) : WrittenSize(file, length) ?? AllocatedSize(file);
                 }
-                if (!_prealloc.ContainsKey(state.AppId) && Preallocated(path, state.AppId) is { } pre) _prealloc[state.AppId] = pre;
-                var p = _prealloc.TryGetValue(state.AppId, out var pp) ? pp : ((long, long)?)null;
-                double fill = DiskFill(allocated, logical, p?.Item1, p?.Item2);
-                if (!_disk.TryGetValue(state.AppId, out var last) || last.Allocated != allocated) _movedAt[state.AppId] = DateTime.Now;
-                _disk[state.AppId] = (allocated, fill);
+                double fill = DiskFill(used, logical, p?.TotalMb, p?.SparseMb);
+                if (!_disk.TryGetValue(state.AppId, out var last) || last.Used != used) _movedAt[state.AppId] = DateTime.Now;
+                _disk[state.AppId] = (used, fill);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -124,26 +157,26 @@ public sealed class SteamDownloads
 
     /// <summary>
     /// How full a download folder is: the space used beyond what was allocated at the start, out of the sparse part.
-    /// Without Steam's numbers, used space out of the files' full size.
+    /// Without a sparse part (or Steam's numbers), what was written out of the files' full size.
     /// </summary>
-    internal static double DiskFill(long allocated, long logical, long? preallocMb, long? sparseMb)
+    internal static double DiskFill(long used, long logical, long? preallocMb, long? sparseMb)
     {
         if (preallocMb is > 0 && sparseMb is > 0)
         {
             double start = (preallocMb.Value - sparseMb.Value) * 1048576.0;
-            return Math.Clamp((allocated - start) / (sparseMb.Value * 1048576.0), 0, 1);
+            return Math.Clamp((used - start) / (sparseMb.Value * 1048576.0), 0, 1);
         }
-        return logical <= 0 ? 0 : Math.Clamp((double)allocated / logical, 0, 1);
+        return logical <= 0 ? 0 : Math.Clamp((double)used / logical, 0, 1);
     }
 
-    private static readonly Regex PreallocLine = new(@"AppID (\d+) preallocated \d+ files \((\d+) MB, (\d+) MB as sparse files\)");
+    private static readonly Regex PreallocLine = new(@"AppID (\d+) preallocated \d+ files \((\d+) MB(?:, (\d+) MB as sparse files)?\)");
 
-    /// <summary>The last "preallocated" line for <paramref name="appId"/> in a piece of content_log.txt.</summary>
+    /// <summary>The last "preallocated" line for <paramref name="appId"/> in a piece of content_log.txt; 0 MB sparse when it names none.</summary>
     internal static (long TotalMb, long SparseMb)? ParsePreallocated(string log, string appId)
     {
         (long, long)? found = null;
         foreach (Match m in PreallocLine.Matches(log))
-            if (m.Groups[1].Value == appId) found = (long.Parse(m.Groups[2].Value), long.Parse(m.Groups[3].Value));
+            if (m.Groups[1].Value == appId) found = (long.Parse(m.Groups[2].Value), m.Groups[3].Success ? long.Parse(m.Groups[3].Value) : 0);
         return found;
     }
 
@@ -173,8 +206,35 @@ public sealed class SteamDownloads
         return ((long)high << 32) | low;
     }
 
+    /// <summary>
+    /// How much of a file holds written data, or null if Windows can't say. Opened for its attributes only: that takes no
+    /// part in file sharing, so it can't get in Steam's way.
+    /// </summary>
+    internal static long? WrittenSize(string file, long length)
+    {
+        if (length == 0) return 0;
+        using var handle = CreateFileW(file, FileReadAttributes, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
+        if (handle.IsInvalid) return null;
+        // FILE_REGION_OUTPUT: flags, total count, count, reserved (4 bytes each), then regions of offset, length (8 each), usage, reserved (4 each).
+        var data = new byte[16 + 24 * 16];
+        if (!DeviceIoControl(handle, FsctlQueryFileRegions, IntPtr.Zero, 0, data, data.Length, out int got, IntPtr.Zero) || got < 16) return null;
+        long written = 0;
+        int count = BitConverter.ToInt32(data, 8);
+        for (int i = 0, at = 16; i < count && at + 24 <= got; i++, at += 24)
+            if ((BitConverter.ToUInt32(data, at + 16) & ValidData) != 0) written += BitConverter.ToInt64(data, at + 8);
+        return Math.Min(written, length);
+    }
+
+    private const uint FileReadAttributes = 0x80, FsctlQueryFileRegions = 0x90284, ValidData = 1;
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetCompressedFileSizeW(string path, out uint high);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, IntPtr input, int inputSize, byte[] output, int outputSize, out int returned, IntPtr overlapped);
 
     /// <summary>Picks the download to show from the manifests' states and reports one that finished. Pure apart from its own state (tests use it).</summary>
     internal string? Update(IReadOnlyList<SteamAppState> states)

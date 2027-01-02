@@ -326,6 +326,26 @@ internal static class AppTests
         Check.True(mid is > 0.38 and < 0.39, $"7.1 GB used is about 38% ({mid:0.000})");
         Check.Eq(0.5, SteamDownloads.DiskFill(50, 100, null, null), "without the log line: used / full size");
 
+        // From the user's XCOM 2 download: no sparse files, so the full space is taken at once. An older sparse line must not count.
+        const string full = "[2026-12-01 10:00:00] AppID 268500 preallocated 3 files (2480 MB, 2253 MB as sparse files) \n" +
+                            "[2027-01-02 02:05:45] AppID 268500 preallocated 9716 files (73706 MB) \n";
+        Check.Eq((73706L, 0L), SteamDownloads.ParsePreallocated(full, "268500")!.Value, "preallocated without sparse files");
+        double written = SteamDownloads.DiskFill(16604303246, 77704499368, 73706, 0);
+        Check.True(written is > 0.21 and < 0.22, $"16.6 GB written is about 21% ({written:0.000})");
+        var temp = Path.GetTempFileName();
+        try
+        {
+            using (var f = new FileStream(temp, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                f.SetLength(8 << 20);
+                f.Write(new byte[1 << 20]);
+                f.Flush(true);
+                // Open and locked by its writer, as with Steam.
+                Check.Eq(1L << 20, SteamDownloads.WrittenSize(temp, 8 << 20), "1 of 8 MB written");
+            }
+        }
+        finally { File.Delete(temp); }
+
         // Flags 1030 (update started) with a manifest that still says 0 bytes: the disk decides.
         var acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"3527290\"\n\t\"name\"\t\t\"PEAK\"\n\t\"StateFlags\"\t\t\"1030\"\n" +
                   "\t\"BytesToDownload\"\t\t\"11572647920\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"BytesToStage\"\t\t\"16456686917\"\n\t\"BytesStaged\"\t\t\"0\"\n}";
